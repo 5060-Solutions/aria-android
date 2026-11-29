@@ -12,7 +12,7 @@ import com.solutions5060.aria.proximity.HandoffNotifier
 import com.solutions5060.aria.proximity.HandoffPrefs
 import com.solutions5060.aria.pbx.withAuth
 import com.solutions5060.aria.service.DiagLog
-import com.solutions5060.aria.service.EngineManager
+import com.solutions5060.aria.service.GatewayDeviceIds
 import com.solutions5060.aria.service.PbxApiClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -113,8 +113,23 @@ object CallMoveCoordinator {
     private val pending get() = session.pending
     private val dismissed = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
+    /** This device's registration id and the `+sip.instance` urn it was read for, as one value. */
+    private data class OwnRegistration(val urn: String, val id: String)
+
     @Volatile
-    private var ownRegistrationId: String? = null
+    private var ownRegistrationCache: OwnRegistration? = null
+
+    /**
+     * This device's registration id, if known for the urn it registers with
+     * now: a new gateway id (failover) means a new registration, so the old id
+     * is never compared against.
+     */
+    private val ownRegistrationId: String?
+        get() {
+            val cached = ownRegistrationCache ?: return null
+            val urn = runCatching { sipInstance(appContext) }.getOrNull()
+            return cached.id.takeIf { cached.urn == urn }
+        }
 
     private var deviceNames = mapOf<String, String>()
 
@@ -396,12 +411,18 @@ object CallMoveCoordinator {
 
     /** This device's registration id: `/me/devices/current` by its `+sip.instance` urn. */
     fun ownRegistration(auth: StoredPbxAuth): String {
-        ownRegistrationId?.let { return it }
-        val api = PbxApiClient(auth.apiUrl())
         val urn = sipInstance(appContext)
-        val device = auth.withAuth { api.currentDevice(it, urn) }
+        ownRegistrationCache?.takeIf { it.urn == urn }?.let { return it.id }
+        val api = PbxApiClient(auth.apiUrl())
+        // A 404 here means the PBX has no registration under this urn, not that
+        // a call ended: report it as a failure, never as "That call has ended".
+        val device = try {
+            auth.withAuth { api.currentDevice(it, urn) }
+        } catch (e: PbxApiClient.HttpException) {
+            if (e.code == 404) throw IllegalStateException("This device is not registered") else throw e
+        }
         val id = MoveJson.device(device)?.registrationId ?: throw IllegalStateException("This device is not registered")
-        ownRegistrationId = id
+        ownRegistrationCache = OwnRegistration(urn, id)
         return id
     }
 
@@ -416,25 +437,23 @@ object CallMoveCoordinator {
 
     /**
      * The `+sip.instance` urn this install registers with: `urn:uuid:` and
-     * the PBX device id the registration returned (a stable per-install id).
+     * the id the push gateway knows this device by, which is what the gateway
+     * puts in its REGISTER to the PBX (not the PBX's own device id; the two
+     * differ, and asking by the PBX's id finds no device).
      */
-    fun sipInstance(context: Context): String {
-        val id = context.getSharedPreferences(EngineManager.PREFS_NAME, Context.MODE_PRIVATE)
-            .getString("device_id", null)
-            ?: throw IllegalStateException("This device is not registered")
-        return "urn:uuid:$id"
+    fun sipInstance(context: Context): String =
+        GatewayDeviceIds.of(context).sipInstance() ?: throw IllegalStateException("This device is not registered")
+
+    /** This device registered again or the network changed: read its registration id afresh next time. */
+    fun forgetOwnRegistration() {
+        ownRegistrationCache = null
     }
 
     /** Clears what belongs to one account (sign-out). */
-    /** This device registered again or the network changed: read its registration id afresh next time. */
-    fun forgetOwnRegistration() {
-        ownRegistrationId = null
-    }
-
     fun reset() {
         session.reset()
         while (_notices.tryReceive().isSuccess) { /* drop what was not shown */ }
-        ownRegistrationId = null
+        ownRegistrationCache = null
         _movingTo.value = null
         _calls.value = emptyList()
         _banner.value = emptyList()

@@ -132,10 +132,11 @@ object BleProximity {
 
         job = AppScope.scope.launch {
             val auth = StoredPbxAuth(app)
-            val sipInstance = CallMoveCoordinator.sipInstance(app)
             while (isActive) {
                 var wait = BleToken.DEFAULT_ROTATE_MS
                 try {
+                    // Read each round: a gateway failover gives this device a new urn.
+                    val sipInstance = CallMoveCoordinator.sipInstance(app)
                     val token = ProximityJson.bleToken(auth.withAuth { PbxApiClient(auth.apiUrl()).bleToken(it, sipInstance) })
                     val uuid = BleToken.toUuid(token.hex)
                     if (uuid != null) {
