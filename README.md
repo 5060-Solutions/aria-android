@@ -101,7 +101,10 @@ present or the build stays unsigned. `keystore.properties`, `*.jks` and
 checkout to a Play testing track in one command: it asks Play for the next free
 version code, builds aria-mobile-core and a signed release bundle with that
 code (`-PariaVersionCode`, so `gradle.properties` is not edited), and uploads it
-to the internal track.
+to a track chosen by the tag on HEAD: no release tag goes to the internal
+track, `v1.2.0-beta.3` goes to closed testing (`alpha`, the beta programme),
+and `v1.2.0` is saved to production as a draft for a manual roll-out. A tag
+also becomes the versionName.
 
 ```sh
 scripts/play-release.sh                      # internal track, core from ../aria-mobile-core

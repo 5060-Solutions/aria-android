@@ -4,7 +4,7 @@
 # OAuth token is minted here from its JSON key.
 #
 # Usage:
-#   scripts/play-upload.sh [--track internal] [--notes "text"] [--name "1.0.0 (2)"] path/to/app.aab
+#   scripts/play-upload.sh [--track internal] [--status completed|draft] [--notes "text"] [--name "1.0.0 (2)"] path/to/app.aab
 #   scripts/play-upload.sh --next-version-code
 #
 # Environment:
@@ -24,6 +24,7 @@ API="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$P
 UPLOAD_API="https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/$PACKAGE"
 
 TRACK="internal"
+STATUS="completed"
 NOTES=""
 NAME=""
 AAB=""
@@ -32,6 +33,7 @@ MODE="upload"
 while [ $# -gt 0 ]; do
   case "$1" in
     --track) TRACK="$2"; shift 2 ;;
+    --status) STATUS="$2"; shift 2 ;;
     --notes) NOTES="$2"; shift 2 ;;
     --name) NAME="$2"; shift 2 ;;
     --next-version-code) MODE="next"; shift ;;
@@ -111,7 +113,7 @@ set_track() { # status
 
 commit() { api POST "$API/edits/$EDIT:commit"; }
 
-set_track completed
+set_track "$STATUS"
 if out=$(commit 2>&1); then
   :
 elif grep -q -i 'draft app' <<<"$out"; then
