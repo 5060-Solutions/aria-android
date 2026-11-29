@@ -441,6 +441,7 @@ private fun MainApp(
     }
 
     val wide = com.solutions5060.aria.ui.adaptive.isWideWindow()
+    val twoPane = com.solutions5060.aria.ui.adaptive.isTwoPaneWindow()
     val activeCall = call
     if (activeCall != null) {
         ManagedCallScreen(activeCall)
@@ -537,8 +538,8 @@ private fun MainApp(
                 ) { entry ->
                     val did = entry.arguments?.getString("did").orEmpty()
                     val number = entry.arguments?.getString("number").orEmpty()
-                    if (wide) {
-                        // Wide windows show the thread beside the list.
+                    if (twoPane) {
+                        // Windows with room for both panes show the thread beside the list.
                         MessagesScreen(
                             onOpenThread = { _, _ -> },
                             onCall = { placeCall(it) },

@@ -31,6 +31,14 @@ data class KeypadMetrics(val key: Dp, val gapH: Dp, val gapV: Dp) {
         val MinKey = 56.dp
         val MaxKey = 120.dp
 
+        /**
+         * The cap on a tablet or unfolded foldable (a medium or expanded
+         * window): the pad is a tool on a big screen, not its subject, so the
+         * keys stop a little above the design size instead of filling a
+         * 440 dp column with 120 dp circles.
+         */
+        val WideMaxKey = 96.dp
+
         private const val GAP_H = 12f / 76f
         private const val GAP_V = 14f / 76f
 
@@ -38,14 +46,21 @@ data class KeypadMetrics(val key: Dp, val gapH: Dp, val gapV: Dp) {
          * @param width room for the three columns
          * @param height room for the four key rows, the call row and the [rowSpacing] between
          * @param callRow false when the call row is placed elsewhere (landscape phones)
+         * @param maxKey the largest key: [MaxKey], or [WideMaxKey] on a tablet
          */
-        fun forSpace(width: Dp, height: Dp, rowSpacing: Dp, callRow: Boolean = true): KeypadMetrics {
+        fun forSpace(
+            width: Dp,
+            height: Dp,
+            rowSpacing: Dp,
+            callRow: Boolean = true,
+            maxKey: Dp = MaxKey,
+        ): KeypadMetrics {
             val byWidth = width.value / (3f + 2f * GAP_H)
             val rows = if (callRow) 5f else 4f
             val gaps = 3f * GAP_V
             val usable = height.value - if (callRow) rowSpacing.value else 0f
             val byHeight = usable / (rows + gaps)
-            val key = minOf(byWidth, byHeight).dp.coerceIn(MinKey, MaxKey)
+            val key = minOf(byWidth, byHeight).dp.coerceIn(MinKey, maxOf(MinKey, maxKey))
             return KeypadMetrics(key, key * GAP_H, key * GAP_V)
         }
     }

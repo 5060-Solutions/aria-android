@@ -261,9 +261,11 @@ fun SettingsScreen(
     AriaScreen(title = stringResource(R.string.ui_tab_settings)) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             Column(
+                // widthIn before fillMaxWidth: the other way round the fixed incoming
+                // width wins and the column stretches across a tablet.
                 modifier = Modifier
+                    .widthIn(max = SettingsMaxWidth)
                     .fillMaxWidth()
-                    .widthIn(max = 640.dp)
                     .fillMaxHeight()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = Spacing.screen)
@@ -457,6 +459,9 @@ fun SettingsScreen(
         }
     }
 }
+
+/** The widest the settings column gets; on a tablet it is centred rather than stretched. */
+internal val SettingsMaxWidth = 640.dp
 
 /** An identifier row: shortened, tap to copy (clears from the clipboard after a minute). */
 @Composable

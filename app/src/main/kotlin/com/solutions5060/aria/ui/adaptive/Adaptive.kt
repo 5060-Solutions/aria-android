@@ -9,8 +9,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowSize
 import androidx.compose.foundation.layout.Box
 import androidx.window.core.layout.WindowSizeClass
 
@@ -32,8 +35,41 @@ fun rememberWidthClass(): WidthClass {
 fun isWideWindow(): Boolean = rememberWidthClass() != WidthClass.Compact
 
 /**
- * List on the left, detail on the right, side by side. The list takes 40 % of
- * the width, between 300 and 420 dp.
+ * How the list-detail screens (History, Voicemail, Messages) split the width.
+ * The list takes 40 % of the width, between [ListMin] and [ListMax]; two panes
+ * are only used when the detail still gets [DetailMin] beside the list, so a
+ * 7-inch tablet in portrait (600 dp, about 500 dp beside the rail) keeps the
+ * single-column phone layout instead of a detail pane too narrow for its
+ * buttons. [ListMin] is the narrowest list whose rows keep a readable name.
+ */
+object PaneLayout {
+    val ListMin = 340.dp
+    val ListMax = 420.dp
+    val DetailMin = 360.dp
+
+    /** The collapsed navigation rail beside the content on medium and expanded windows. */
+    val RailWidth = 96.dp
+
+    /** The list pane's width in [total], the width both panes share. */
+    fun listWidth(total: Dp): Dp = (total * 0.4f).coerceIn(ListMin, ListMax)
+
+    /** True when [total] holds the list and a detail of at least [DetailMin]. */
+    fun fitsTwoPanes(total: Dp): Boolean = total - listWidth(total) >= DetailMin
+
+    /** True when a window of [windowWidth], less the rail, holds both panes. */
+    fun twoPaneWindow(windowWidth: Dp): Boolean = fitsTwoPanes(windowWidth - RailWidth)
+}
+
+/** True when the list-detail screens show their detail beside the list (see [PaneLayout]). */
+@Composable
+fun isTwoPaneWindow(): Boolean {
+    val width = with(LocalDensity.current) { currentWindowSize().width.toDp() }
+    return isWideWindow() && PaneLayout.twoPaneWindow(width)
+}
+
+/**
+ * List on the left, detail on the right, side by side. The list's width comes
+ * from [PaneLayout.listWidth].
  */
 @Composable
 fun ListDetail(
@@ -42,7 +78,7 @@ fun ListDetail(
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val listWidth = (maxWidth * 0.4f).coerceIn(300.dp, 420.dp)
+        val listWidth = PaneLayout.listWidth(maxWidth)
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.width(listWidth).fillMaxHeight()) { list() }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -50,3 +86,11 @@ fun ListDetail(
         }
     }
 }
+
+/**
+ * The item a detail pane shows: the one the user chose while it is still in
+ * the list, else the first (newest), so a wide window never opens on an empty
+ * "select something" pane while there is something to show.
+ */
+fun selectedOrFirst(chosenId: String?, ids: List<String>): String? =
+    chosenId?.takeIf { it in ids } ?: ids.firstOrNull()

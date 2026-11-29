@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -53,7 +56,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.solutions5060.aria.R
 import com.solutions5060.aria.ui.adaptive.ListDetail
-import com.solutions5060.aria.ui.adaptive.isWideWindow
+import com.solutions5060.aria.ui.adaptive.isTwoPaneWindow
+import com.solutions5060.aria.ui.adaptive.selectedOrFirst
 import com.solutions5060.aria.fixtures.Fixtures
 import com.solutions5060.aria.ui.SecureWindow
 import com.solutions5060.aria.ui.components.AriaButton
@@ -80,6 +84,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val TAG = "VoicemailScreen"
+
+/** Below this width the voicemail's Call back and Delete stack instead of sharing a row. */
+internal val StackedActionsWidth = 280.dp
 
 /** m:ss for the player. */
 fun playerTime(ms: Int): String = VoicemailJson.displayDuration(ms / 1000)
@@ -114,9 +121,11 @@ fun VoicemailScreen(onCall: (String) -> Unit) {
     var expandedId by rememberSaveable { mutableStateOf(fixture?.voicemailPlayingId) }
     var confirmDelete by remember { mutableStateOf<VoicemailMessage?>(null) }
     val player = remember { VoicemailPlayer(context) }
-    val twoPane = isWideWindow()
-    // Back closes the open message before it leaves the tab.
-    BackHandler(enabled = twoPane && expandedId != null) { expandedId = null }
+    val twoPane = isTwoPaneWindow()
+    // Beside the list, the detail shows the chosen message, else the newest.
+    val shownId = if (twoPane) selectedOrFirst(expandedId, messages.map { it.id }) else null
+    // Back returns from a chosen message to the newest before it leaves the tab.
+    BackHandler(enabled = twoPane && expandedId != null && expandedId != messages.firstOrNull()?.id) { expandedId = null }
     val contacts by androidx.compose.runtime.produceState(emptyList<com.solutions5060.aria.ui.contacts.Contact>()) {
         value = withContext(Dispatchers.IO) {
             runCatching { com.solutions5060.aria.ui.contacts.ContactsSource.load(context) }.getOrDefault(emptyList())
@@ -264,7 +273,7 @@ fun VoicemailScreen(onCall: (String) -> Unit) {
                             message = message,
                             caller = callerName(message, contacts),
                             expanded = expandedId == message.id && !twoPane,
-                            selected = expandedId == message.id && twoPane,
+                            selected = shownId == message.id,
                             player = player,
                             onToggle = { expandedId = if (expandedId == message.id && !twoPane) null else message.id },
                             onPlayPause = { playPause(message) },
@@ -277,7 +286,7 @@ fun VoicemailScreen(onCall: (String) -> Unit) {
             }
         }
         Box(Modifier.fillMaxSize().padding(padding)) {
-            val selected = messages.firstOrNull { it.id == expandedId }
+            val selected = messages.firstOrNull { it.id == shownId }
             if (twoPane && messages.isNotEmpty()) {
                 ListDetail(
                     list = listContent,
@@ -344,11 +353,9 @@ private fun VoicemailRow(
     val preparing = loaded && player.preparing
     val unreadLabel = stringResource(R.string.ui_voicemail_unread_marker)
     AriaListItem(
-        modifier = if (selected) {
-            modifier.background(MaterialTheme.colorScheme.secondaryContainer, AriaShapes.contentRow)
-        } else {
-            modifier
-        },
+        modifier = modifier,
+        // The row's own container, so the selection shows (a background behind it is painted over).
+        containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         headline = caller,
         emphasized = !message.read,
         supporting = "${VoicemailJson.displayDuration(message.durationSecs)} · ${VoicemailJson.displayTime(message.createdAt)}",
@@ -419,22 +426,38 @@ private fun VoicemailDetail(
             }
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        AriaButton(
-            stringResource(R.string.ui_history_call_back),
-            onCallBack,
-            style = AriaButtonStyle.Standard,
-            icon = AriaIcons.Call,
-            modifier = Modifier.weight(1f),
-        )
-        AriaButton(
-            stringResource(R.string.ui_delete),
-            onDelete,
-            style = AriaButtonStyle.Destructive,
-            size = AriaButtonSize.Secondary,
-            icon = AriaIcons.Delete,
-            modifier = Modifier.weight(1f),
-        )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val callBack: @Composable (Modifier) -> Unit = { buttonModifier ->
+            AriaButton(
+                stringResource(R.string.ui_history_call_back),
+                onCallBack,
+                style = AriaButtonStyle.Standard,
+                icon = AriaIcons.Call,
+                modifier = buttonModifier,
+            )
+        }
+        val delete: @Composable (Modifier) -> Unit = { buttonModifier ->
+            AriaButton(
+                stringResource(R.string.ui_delete),
+                onDelete,
+                style = AriaButtonStyle.Destructive,
+                size = AriaButtonSize.Secondary,
+                icon = AriaIcons.Delete,
+                modifier = buttonModifier,
+            )
+        }
+        // Side by side while each button keeps room for its label; stacked below that.
+        if (maxWidth < StackedActionsWidth) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                callBack(Modifier.fillMaxWidth())
+                delete(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                callBack(Modifier.weight(1f))
+                delete(Modifier.weight(1f))
+            }
+        }
     }
 }
 }
@@ -456,6 +479,7 @@ private fun PlayButton(playing: Boolean, preparing: Boolean, onClick: () -> Unit
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InlinePlayer(message: VoicemailMessage, player: VoicemailPlayer, loaded: Boolean) {
     val total = if (loaded && player.durationMs > 0) player.durationMs else message.durationSecs * 1000
@@ -474,12 +498,14 @@ private fun InlinePlayer(message: VoicemailMessage, player: VoicemailPlayer, loa
             Text(playerTime(position), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(playerTime(total), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Row(
+        // Speed and speaker share a line, and wrap onto two in a narrow pane rather than clip.
+        FlowRow(
             Modifier
                 .fillMaxWidth()
                 .padding(top = Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
             ConnectedToggleGroup(
                 options = VoicemailSpeeds.map { ToggleOption(speedLabel(it)) },
