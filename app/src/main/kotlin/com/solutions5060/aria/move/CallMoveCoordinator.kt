@@ -40,6 +40,9 @@ object CallMoveCoordinator {
     private const val TAG = "CallMove"
     const val POLL_MS = 15_000L
 
+    /** How long "Moving to…" outlasts a confirmed move, in case the leg here is not hung up. */
+    private const val MOVING_GRACE_MS = 10_000L
+
     private lateinit var appContext: Context
 
     private val _calls = MutableStateFlow<List<ActiveCall>>(emptyList())
@@ -62,7 +65,17 @@ object CallMoveCoordinator {
     /** Things to tell the user (a refused or failed move), each delivered once, so a repeat still shows. */
     val notices: Flow<MoveNotice> = _notices.receiveAsFlow()
 
+    private val _movingTo = MutableStateFlow<String?>(null)
+
+    /**
+     * The label of the device this phone's own call is being sent to, from the
+     * tap until the call ends here (or the move fails): the call screen shows
+     * "Moving to <device>…" for it. Null when no move of this phone's call is under way.
+     */
+    val movingTo: StateFlow<String?> = _movingTo.asStateFlow()
+
     private fun tell(notice: MoveNotice) {
+        _movingTo.value = null
         _notices.trySend(notice)
     }
 
@@ -76,7 +89,16 @@ object CallMoveCoordinator {
         },
         notify = { DiagLog.log("call", "move failed"); tell(it) },
         onConfirmedLabel = { number, label -> CallManager.markMovedForNumber(number, label) },
-        onSettled = { refresh() },
+        // A confirmed move keeps "Moving to…" up until the leg here ends; a failed one has told already.
+        onSettled = {
+            if (_movingTo.value != null) {
+                AppScope.scope.launch {
+                    delay(MOVING_GRACE_MS)
+                    _movingTo.value = null
+                }
+            }
+            refresh()
+        },
     )
 
     private val _devices = MutableStateFlow<List<MoveDevice>>(emptyList())
@@ -312,6 +334,8 @@ object CallMoveCoordinator {
 
     /** "Move to…": send this device's own call to [target]; the leg here then ends as "Moved to …". */
     fun moveTo(localRemoteNumber: String?, target: MoveDevice) {
+        // At once, so the call screen answers the tap before the network does.
+        _movingTo.value = target.label
         AppScope.scope.launch {
             try {
                 val auth = StoredPbxAuth(appContext)
@@ -402,6 +426,7 @@ object CallMoveCoordinator {
         session.reset()
         while (_notices.tryReceive().isSuccess) { /* drop what was not shown */ }
         ownRegistrationId = null
+        _movingTo.value = null
         _calls.value = emptyList()
         _banner.value = emptyList()
         _suggested.value = null

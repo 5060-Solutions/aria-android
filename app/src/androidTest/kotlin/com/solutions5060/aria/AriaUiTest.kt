@@ -28,6 +28,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.intent.Intents
@@ -45,6 +47,7 @@ import com.solutions5060.aria.pbx.ForwardType
 import com.solutions5060.aria.pbx.SelfServiceState
 import com.solutions5060.aria.provisioning.DeepLinks
 import com.solutions5060.aria.ui.call.CallScreenTags
+import com.solutions5060.aria.ui.call.KeypadTags
 import com.solutions5060.aria.ui.forwarding.ForwardingTags
 import com.solutions5060.aria.ui.settings.CallingSectionTags
 import com.solutions5060.aria.ui.setup.ManualSetupTags
@@ -242,6 +245,42 @@ class AriaUiTest {
         val (older, newer) = CallManager.calls.value
         assertTrue(older.onHold)
         assertTrue(!newer.onHold)
+    }
+
+    // ── In-call layout ───────────────────────────────────────────────
+
+    @Test
+    fun theControlsAreSixInThePhoneAppsOrderAndTransferIsInTheOverflow() {
+        launch("in-call")
+        val labels = listOf(R.string.ui_call_mute, R.string.ui_call_keypad, R.string.ui_call_speaker, R.string.ui_call_hold, R.string.ui_call_add_call, R.string.move_button)
+        val bounds = labels.map { compose.onNodeWithContentDescription(str(it)).fetchSemanticsNode().boundsInRoot }
+        // Two rows of three: the first three share a top, the last three share a lower one, left to right.
+        assertEquals(bounds[0].top, bounds[1].top, 1f)
+        assertEquals(bounds[1].top, bounds[2].top, 1f)
+        assertEquals(bounds[3].top, bounds[4].top, 1f)
+        assertTrue(bounds[3].top > bounds[0].top)
+        assertTrue(bounds[0].left < bounds[1].left && bounds[1].left < bounds[2].left)
+        assertTrue(bounds[3].left < bounds[4].left && bounds[4].left < bounds[5].left)
+        // Equal cells.
+        assertTrue(bounds.all { Math.abs(it.width - bounds[0].width) < 1f })
+        compose.onAllNodesWithContentDescription(str(R.string.ui_call_transfer)).assertCountEquals(0)
+        compose.onNodeWithContentDescription(str(R.string.ui_call_more)).performClick()
+        compose.onNode(hasText(str(R.string.ui_call_transfer)) and hasClickAction()).assertExists()
+    }
+
+    @Test
+    fun theKeypadReplacesTheGridInPlaceAndHideBringsItBack() {
+        launch("in-call")
+        compose.onNodeWithContentDescription(str(R.string.ui_call_keypad)).performClick()
+        compose.onNodeWithTag(KeypadTags.PANEL).assertExists()
+        compose.onAllNodesWithContentDescription(str(R.string.ui_call_mute)).assertCountEquals(0)
+        compose.onNodeWithText(str(R.string.ui_call_hide_keypad)).assertExists()
+        compose.onNodeWithContentDescription("5, J K L").performClick()
+        compose.onNodeWithContentDescription("5, J K L").performClick()
+        compose.onNodeWithText("55").assertExists()
+        compose.onNodeWithTag(KeypadTags.HIDE).performClick()
+        compose.onNodeWithTag(KeypadTags.PANEL).assertDoesNotExist()
+        compose.onNodeWithContentDescription(str(R.string.ui_call_mute)).assertExists()
     }
 
     // ── Call encryption callout ──────────────────────────────────────

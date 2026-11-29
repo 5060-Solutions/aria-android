@@ -6,12 +6,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
@@ -32,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -44,8 +40,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import com.solutions5060.aria.R
 import com.solutions5060.aria.call.AudioRouteOption
 import com.solutions5060.aria.call.AudioRouteState
@@ -54,12 +48,9 @@ import com.solutions5060.aria.ui.components.AriaButton
 import com.solutions5060.aria.ui.components.AriaButtonStyle
 import com.solutions5060.aria.ui.components.AriaIcon
 import com.solutions5060.aria.ui.components.AriaListItem
-import com.solutions5060.aria.ui.components.DialKey
 import com.solutions5060.aria.ui.components.RowIcon
 import com.solutions5060.aria.ui.theme.AriaIcons
 import com.solutions5060.aria.ui.theme.AriaShapes
-import com.solutions5060.aria.ui.theme.AriaType
-import com.solutions5060.aria.ui.theme.Sizes
 import com.solutions5060.aria.ui.theme.Spacing
 
 /** The sheet chrome every call-screen sheet shares: 28 dp top corners, title, side margins. */
@@ -279,44 +270,6 @@ internal fun MoveToSheet(
                         onClick = { onSelect(device) },
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     )
-                }
-            }
-        }
-    }
-}
-
-/** In-call keypad (DTMF): slides up as a sheet over the controls; shows what was sent. */
-@Composable
-internal fun KeypadSheet(onDigit: (String) -> Unit, onDismiss: () -> Unit) {
-    var sent by rememberSaveable { mutableStateOf("") }
-    CallSheet(title = stringResource(R.string.ui_call_keypad), onDismiss = onDismiss) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = Sizes.primaryButton),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                sent,
-                style = AriaType.display.copy(textAlign = TextAlign.Center),
-                maxLines = 1,
-                overflow = TextOverflow.StartEllipsis,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Sizes.dialKeyGapV),
-        ) {
-            listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("*", "0", "#")).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(Sizes.dialKeyGapH)) {
-                    row.forEach { digit ->
-                        DialKey(digit = digit, onClick = {
-                            sent += digit
-                            onDigit(digit)
-                        })
-                    }
                 }
             }
         }

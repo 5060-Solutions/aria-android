@@ -261,4 +261,5 @@
     <string name="ui_pane_voicemail_body">Choose a message from the list to play it here.</string>
     <string name="ui_pane_call_title">Select a call</string>
     <string name="ui_pane_call_body">Choose a call from the list to see its details here.</string>
+    <string name="notif_hang_up">Hang up</string>
 </resources>

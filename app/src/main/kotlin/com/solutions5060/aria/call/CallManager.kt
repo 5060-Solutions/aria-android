@@ -137,6 +137,9 @@ object CallManager {
     /** How long "Call Ended" stays on screen before the call screen closes. */
     private const val ENDED_LINGER_MS = 1_000L
 
+    /** A call that was moved to another device says "Moved to …" for this much longer, so it reads. */
+    private const val MOVED_LINGER_MS = 1_500L
+
     /**
      * Ring for at most this long. The engine reports a caller who gives up,
      * so this is only a backstop for a push whose call the gateway lost. The
@@ -228,6 +231,7 @@ object CallManager {
         var codec: String? = null
         var movingFrom: String? = null
         var movedTo: String? = null
+        var movedLingered = false
         var finishedAtElapsed: Long? = null
         var originalStartMillis: Long? = null
         var holdReturnId: String? = null
@@ -358,6 +362,8 @@ object CallManager {
                 rec.awaitingMoveOffer = false
                 rec.moveAutoAnswer = true
                 rec.originalStartMillis = d.callStartedAtMillis
+                // "Moved from <device>" on the call screen once it is up here.
+                rec.movingFrom = com.solutions5060.aria.move.CallMoveCoordinator.movingFromLabel(rec.remoteUri)
                 com.solutions5060.aria.move.CallMoveCoordinator.claim(moveId.orEmpty())
                 cancelRingTimeout(rec)
                 rec.connection?.let { if (it.state != Connection.STATE_ACTIVE) it.setActive() }
@@ -544,6 +550,11 @@ object CallManager {
         }
         cancelRingTimeout(rec)
         syncIncomingNotifier()
+        // The in-call notification starts its timer, from the call's real start.
+        rec.connectedAtElapsed?.let { at ->
+            val wall = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - at)
+            com.solutions5060.aria.call.OngoingCallNotification.refresh(appContext, rec.displayName(), wall)
+        }
         val callId = rec.callId ?: return
         // Encryption comes with the call's events (CallInfo.encrypted), as
         // negotiated; see onEngineCallState.
@@ -1494,10 +1505,20 @@ object CallManager {
         )
         publishAll()
         mainHandler.postDelayed({
-            if (records[rec.key] === rec) {
-                records.remove(rec.key)
-                publishAll()
+            if (records[rec.key] !== rec) return@postDelayed
+            if (rec.movedTo != null && !rec.movedLingered) {
+                // Moved: let "Moved to …" be read before the screen closes.
+                rec.movedLingered = true
+                mainHandler.postDelayed({
+                    if (records[rec.key] === rec) {
+                        records.remove(rec.key)
+                        publishAll()
+                    }
+                }, MOVED_LINGER_MS)
+                return@postDelayed
             }
+            records.remove(rec.key)
+            publishAll()
         }, ENDED_LINGER_MS)
     }
 

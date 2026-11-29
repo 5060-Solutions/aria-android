@@ -235,4 +235,5 @@
     <string name="ui_pane_voicemail_body">Wähle links eine Nachricht, um sie hier abzuspielen.</string>
     <string name="ui_pane_call_title">Anruf auswählen</string>
     <string name="ui_pane_call_body">Wähle links einen Anruf, um hier die Details zu sehen.</string>
+    <string name="notif_hang_up">Auflegen</string>
 </resources>

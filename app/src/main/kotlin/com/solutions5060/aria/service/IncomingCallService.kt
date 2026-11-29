@@ -11,7 +11,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.solutions5060.aria.AriaApplication
-import com.solutions5060.aria.call.CallActivity
+import com.solutions5060.aria.call.OngoingCallNotification
 import com.solutions5060.aria.R
 
 /**
@@ -36,15 +36,17 @@ class IncomingCallService : Service() {
         private const val TAG = "IncomingCallService"
         const val EXTRA_CALL_TOKEN = "call_token"
         const val EXTRA_CALLER_NAME = "caller_name"
+        const val EXTRA_CONNECTED_AT = "connected_at_wall"
         private const val ACTION_STOP = "com.solutions5060.aria.STOP_CALL_SERVICE"
 
         /** Set while a start has been requested and no stop sent yet. Main-thread only. */
         private var requested = false
 
         /** Starts (or updates) the in-call foreground service. Call on the main thread. */
-        fun start(context: Context, callerName: String) {
+        fun start(context: Context, callerName: String, connectedAtWallMillis: Long? = null) {
             val intent = Intent(context, IncomingCallService::class.java)
                 .putExtra(EXTRA_CALLER_NAME, callerName)
+                .putExtra(EXTRA_CONNECTED_AT, connectedAtWallMillis ?: 0L)
             try {
                 context.startForegroundService(intent)
                 requested = true
@@ -55,6 +57,9 @@ class IncomingCallService : Service() {
                 Log.w(TAG, "Could not start the call service: ${e.javaClass.simpleName}")
             }
         }
+
+        /** True while a start has been requested and no stop sent yet: the notification is the service's. */
+        fun isRunning(): Boolean = requested
 
         /** Stops the service, after its start command if that is still pending. Main thread. */
         fun stop(context: Context) {
@@ -71,7 +76,7 @@ class IncomingCallService : Service() {
             }
         }
 
-        private const val NOTIFICATION_ID = 2001
+        private const val NOTIFICATION_ID = OngoingCallNotification.NOTIFICATION_ID
 
         /**
          * Call tokens this process has received through the legitimate FCM push
@@ -107,8 +112,9 @@ class IncomingCallService : Service() {
             return START_NOT_STICKY
         }
         val callerName = intent?.getStringExtra(EXTRA_CALLER_NAME) ?: getString(R.string.caller_unknown)
+        val connectedAt = intent?.getLongExtra(EXTRA_CONNECTED_AT, 0L)?.takeIf { it > 0L }
         Log.i(TAG, "Starting active call service")
-        if (!promote(buildActiveNotification(callerName))) stopSelf()
+        if (!promote(buildActiveNotification(callerName, connectedAt))) stopSelf()
         return START_NOT_STICKY
     }
 
@@ -156,24 +162,6 @@ class IncomingCallService : Service() {
         return false
     }
 
-    private fun buildActiveNotification(callerName: String): Notification {
-        // The call screen alone, so tapping this on a locked phone shows the
-        // call without unlocking into the rest of the app.
-        val openIntent = Intent(this, CallActivity::class.java).apply {
-            this.flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }
-        val openPending = PendingIntent.getActivity(
-            this, 0, openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        return NotificationCompat.Builder(this, AriaApplication.CHANNEL_ACTIVE_CALL)
-            .setSmallIcon(R.drawable.ic_phone)
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(R.string.notif_in_call_with, callerName))
-            .setOngoing(true)
-            .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setContentIntent(openPending)
-            .build()
-    }
+    private fun buildActiveNotification(callerName: String, connectedAtWallMillis: Long?): Notification =
+        OngoingCallNotification.build(this, callerName, connectedAtWallMillis)
 }

@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +43,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -76,7 +76,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -94,6 +93,8 @@ import com.solutions5060.aria.call.CallPhase
 import com.solutions5060.aria.call.CallStateMapping
 import com.solutions5060.aria.call.CallUiState
 import com.solutions5060.aria.call.CallWaiting
+import com.solutions5060.aria.call.ProximityScreenOff
+import com.solutions5060.aria.call.ProximityScreenOffEffect
 import com.solutions5060.aria.call.Conference
 import com.solutions5060.aria.fixtures.Fixtures
 import com.solutions5060.aria.ui.SecureWindow
@@ -183,6 +184,8 @@ data class CallContext(
     val holdRingReason: String? = null,
     /** The wait's maximum, for the final ring's "Still waiting after N hours"; null while unknown. */
     val holdMaxWaitSecs: Int? = null,
+    /** The device this phone's call is being moved to, while the move is under way; else null. */
+    val movingTo: String? = null,
 )
 
 /**
@@ -208,6 +211,7 @@ fun CallScreen(
     var addCallError by remember { mutableStateOf<String?>(null) }
     var consultRequested by remember { mutableStateOf(false) }
     var showKeypad by rememberSaveable { mutableStateOf(Fixtures.current?.sheet == "keypad") }
+    var sentDigits by rememberSaveable { mutableStateOf("") }
     var showAudio by rememberSaveable { mutableStateOf(false) }
     var showMove by rememberSaveable { mutableStateOf(false) }
     var showHold by rememberSaveable { mutableStateOf(false) }
@@ -225,6 +229,8 @@ fun CallScreen(
 
     val phase = call.phase
     val active = phase == CallPhase.ACTIVE || phase == CallPhase.HELD
+    // Near the ear on the earpiece the screen goes dark, so a cheek cannot press End or Mute.
+    ProximityScreenOffEffect(ProximityScreenOff.wanted(phase == CallPhase.ACTIVE, call.audio.current?.type) && !Fixtures.active)
     val incoming = phase == CallPhase.INCOMING
 
     var elapsed by remember { mutableLongStateOf(0L) }
@@ -367,7 +373,8 @@ fun CallScreen(
             },
         )
     }
-    if (showKeypad && active) KeypadSheet(onDigit = actions.onDtmf, onDismiss = { showKeypad = false })
+    // The keypad replaces the control grid in place; it ends with the call being up.
+    if (showKeypad && !active) showKeypad = false
     if (showAudio) {
         AudioRouteSheet(
             audio = call.audio,
@@ -434,6 +441,10 @@ fun CallScreen(
                     onAudio = {
                         showMore = false
                         showAudio = true
+                    },
+                    onTransfer = {
+                        showMore = false
+                        showTransfer = true
                     },
                     onHoldForMe = {
                         showMore = false
@@ -510,6 +521,13 @@ fun CallScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                call.movingFrom?.takeIf { call.phase == CallPhase.ACTIVE || call.phase == CallPhase.HELD }?.let { from ->
+                    Text(
+                        stringResource(R.string.move_moved_from, from),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 call.movingFrom?.takeIf { call.phase == CallPhase.INCOMING }?.let { from ->
                     Text(
                         stringResource(R.string.move_incoming_from, from),
@@ -536,33 +554,46 @@ fun CallScreen(
 
         }
         val controls: @Composable () -> Unit = {
-            // Controls
+            // Controls: the grid, or in its place the keypad
             AnimatedVisibility(
                 visible = active,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    ControlGrid(
-                        call = call,
-                        canAddCall = context.canAddCall,
-                        onMute = actions.onToggleMute,
-                        onKeypad = { showKeypad = true },
-                        onSpeaker = {
-                            if (call.audio.options.any { it.type == AudioRouteType.BLUETOOTH || it.type == AudioRouteType.WIRED_HEADSET }) {
-                                showAudio = true
-                            } else {
-                                call.audio.speakerToggleTarget()?.let(actions.onSelectAudioRoute)
-                            }
-                        },
-                        onHold = actions.onToggleHold,
-                        onAddCall = {
-                            addCallError = null
-                            showAddCall = true
-                        },
-                        onTransfer = { showTransfer = true },
-                        onMove = { showMove = true },
-                    )
+                    context.movingTo?.let { MovingStatus(it, Modifier.padding(bottom = Spacing.md)) }
+                    if (showKeypad) {
+                        InCallKeypad(
+                            sent = sentDigits,
+                            onDigit = {
+                                sentDigits += it
+                                actions.onDtmf(it)
+                            },
+                            keySize = if (compact) CompactKeySize else Sizes.dialKey,
+                            modifier = Modifier.testTag(KeypadTags.PANEL),
+                        )
+                    } else {
+                        ControlGrid(
+                            call = call,
+                            canAddCall = context.canAddCall,
+                            moving = context.movingTo != null,
+                            onMute = actions.onToggleMute,
+                            onKeypad = { showKeypad = true },
+                            onSpeaker = {
+                                if (call.audio.options.any { it.type == AudioRouteType.BLUETOOTH || it.type == AudioRouteType.WIRED_HEADSET }) {
+                                    showAudio = true
+                                } else {
+                                    call.audio.speakerToggleTarget()?.let(actions.onSelectAudioRoute)
+                                }
+                            },
+                            onHold = actions.onToggleHold,
+                            onAddCall = {
+                                addCallError = null
+                                showAddCall = true
+                            },
+                            onMove = { showMove = true },
+                        )
+                    }
                     context.transferPair?.let { pair ->
                         CompleteTransfer(pair, onComplete = actions.onCompleteTransfer)
                     }
@@ -573,6 +604,17 @@ fun CallScreen(
         }
         val bottom: @Composable () -> Unit = {
             // Bottom actions
+            if (showKeypad && active) {
+                TextButton(
+                    onClick = { showKeypad = false },
+                    modifier = Modifier
+                        .padding(bottom = Spacing.xs)
+                        .heightIn(min = Sizes.iconButton)
+                        .testTag(KeypadTags.HIDE),
+                ) {
+                    Text(stringResource(R.string.ui_call_hide_keypad), style = MaterialTheme.typography.titleMedium)
+                }
+            }
             if (stillOnHold) {
                 AriaButton(
                     text = stringResource(R.string.ui_hold_still_on_hold),
@@ -653,6 +695,9 @@ fun CallScreen(
 
 /** Below this height the call screen scrolls as one column (DESIGN.md §7: never clip primary actions). */
 private val CompactCallHeight = 720.dp
+
+/** The dial keys on a short screen, where the keypad and End must both fit. */
+private val CompactKeySize = 64.dp
 
 /** From this width, a window wider than tall lays the call out in two columns. */
 private val LandscapeCallWidth = 560.dp
@@ -771,7 +816,11 @@ private fun StateLine(call: CallUiState, elapsed: Long, incomingOverride: String
         style = if (timer) AriaType.display.copy(fontFeatureSettings = "tnum") else MaterialTheme.typography.titleMedium,
         color = when (call.phase) {
             CallPhase.HELD -> MaterialTheme.colorScheme.tertiary
-            CallPhase.ENDED -> if (call.movedTo != null || call.heldForYou) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+            CallPhase.ENDED -> when {
+                call.movedTo != null -> MaterialTheme.colorScheme.primary
+                call.heldForYou -> MaterialTheme.colorScheme.onSurfaceVariant
+                else -> MaterialTheme.colorScheme.error
+            }
             else -> if (timer) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
         },
     )
@@ -854,6 +903,7 @@ private fun TopRow(
 object CallScreenTags {
     const val ENCRYPTED = "call_encrypted"
     const val NOT_ENCRYPTED = "call_not_encrypted"
+    const val MOVING = "call_moving"
 }
 
 /**
@@ -1003,6 +1053,7 @@ private fun MoreMenuItems(
     onMerge: () -> Unit,
     onSplit: () -> Unit,
     onAudio: () -> Unit,
+    onTransfer: () -> Unit,
     onHoldForMe: () -> Unit,
 ) {
     call.codec?.let { codec ->
@@ -1040,6 +1091,12 @@ private fun MoreMenuItems(
         )
     }
     DropdownMenuItem(
+        text = { Text(stringResource(R.string.ui_call_transfer)) },
+        leadingIcon = { AriaIcon(AriaIcons.Transfer, null) },
+        enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.HELD,
+        onClick = onTransfer,
+    )
+    DropdownMenuItem(
         text = { Text(stringResource(R.string.ui_call_audio_output)) },
         leadingIcon = { AriaIcon(routeIcon(call.audio.current?.type ?: AudioRouteType.EARPIECE), null) },
         onClick = onAudio,
@@ -1055,17 +1112,21 @@ private fun MoreMenuItems(
     }
 }
 
-/** The 3×2 control grid (2 columns at accessibility font sizes). */
+/**
+ * The 3×2 control grid, the Phone app's order: Mute, Keypad, Speaker over
+ * Hold, Add call, Move (Transfer is in the overflow menu). Every cell is the
+ * same size; at accessibility font sizes the same six go two to a row.
+ */
 @Composable
 private fun ControlGrid(
     call: CallUiState,
     canAddCall: Boolean,
+    moving: Boolean,
     onMute: () -> Unit,
     onKeypad: () -> Unit,
     onSpeaker: () -> Unit,
     onHold: () -> Unit,
     onAddCall: () -> Unit,
-    onTransfer: () -> Unit,
     onMove: () -> Unit,
 ) {
     val columns = if (isAccessibilityFontScale()) 2 else 3
@@ -1078,50 +1139,78 @@ private fun ControlGrid(
         AudioRouteType.BLUETOOTH, AudioRouteType.WIRED_HEADSET, AudioRouteType.STREAMING -> routeIcon(route.type)
         else -> AriaIcons.Speaker
     }
-    FlowRow(
-        modifier = Modifier.width(Sizes.callControlCell * columns + Spacing.xs * (columns - 1)),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterHorizontally),
+    val connected = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.HELD
+    val cells: List<@Composable () -> Unit> = listOf(
+        {
+            CallControlButton(
+                icon = AriaIcons.Mic,
+                checkedIcon = AriaIcons.MicOff,
+                label = stringResource(R.string.ui_call_mute),
+                checked = call.muted,
+                onClick = onMute,
+            )
+        },
+        { CallControlButton(icon = AriaIcons.Keypad, label = stringResource(R.string.ui_call_keypad), onClick = onKeypad) },
+        {
+            CallControlButton(
+                icon = speakerIcon,
+                label = speakerLabel,
+                checked = route?.type == AudioRouteType.SPEAKER,
+                onClick = onSpeaker,
+            )
+        },
+        {
+            CallControlButton(
+                icon = AriaIcons.Hold,
+                checkedIcon = AriaIcons.Play,
+                label = stringResource(R.string.ui_call_hold),
+                checked = call.onHold,
+                onClick = onHold,
+            )
+        },
+        {
+            CallControlButton(
+                icon = AriaIcons.AddCall,
+                label = stringResource(R.string.ui_call_add_call),
+                enabled = canAddCall,
+                onClick = onAddCall,
+            )
+        },
+        {
+            CallControlButton(
+                icon = AriaIcons.Swap,
+                label = stringResource(R.string.move_button),
+                enabled = connected && !moving,
+                onClick = onMove,
+            )
+        },
+    )
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
-        maxItemsInEachRow = columns,
     ) {
-        CallControlButton(
-            icon = AriaIcons.Mic,
-            checkedIcon = AriaIcons.MicOff,
-            label = stringResource(R.string.ui_call_mute),
-            checked = call.muted,
-            onClick = onMute,
-        )
-        CallControlButton(icon = AriaIcons.Keypad, label = stringResource(R.string.ui_call_keypad), onClick = onKeypad)
-        CallControlButton(
-            icon = speakerIcon,
-            label = speakerLabel,
-            checked = route?.type == AudioRouteType.SPEAKER,
-            onClick = onSpeaker,
-        )
-        CallControlButton(
-            icon = AriaIcons.Hold,
-            checkedIcon = AriaIcons.Play,
-            label = stringResource(R.string.ui_call_hold),
-            checked = call.onHold,
-            onClick = onHold,
-        )
-        CallControlButton(
-            icon = AriaIcons.AddCall,
-            label = stringResource(R.string.ui_call_add_call),
-            enabled = canAddCall,
-            onClick = onAddCall,
-        )
-        CallControlButton(
-            icon = AriaIcons.Transfer,
-            label = stringResource(R.string.ui_call_transfer),
-            enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.HELD,
-            onClick = onTransfer,
-        )
-        CallControlButton(
-            icon = AriaIcons.Swap,
-            label = stringResource(R.string.move_to),
-            enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.HELD,
-            onClick = onMove,
+        cells.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) { row.forEach { it() } }
+        }
+    }
+}
+
+/** "Moving to <device>…" with a spinner, in place of the controls' header while a move is under way. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MovingStatus(device: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .testTag(CallScreenTags.MOVING)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircularWavyProgressIndicator(modifier = Modifier.size(Sizes.icon + Spacing.xs))
+        Text(
+            stringResource(R.string.move_moving_to, device),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
         )
     }
 }
@@ -1331,6 +1420,7 @@ fun ManagedCallScreen(call: CallUiState) {
     val callError by CallManager.error.collectAsState()
     val actionError by CallManager.actionError.collectAsState()
     val quality = rememberCallQuality(call)
+    val movingTo by com.solutions5060.aria.move.CallMoveCoordinator.movingTo.collectAsState()
     val key = call.key
     // The button follows the flag and the PBX's list of calls, which arrive after the call does.
     val holdAvailable by com.solutions5060.aria.hold.HoldForMeCoordinator.available.collectAsState()
@@ -1383,6 +1473,7 @@ fun ManagedCallScreen(call: CallUiState) {
             holdTranscript = holdTranscript,
             holdRingReason = holdWait?.ringReason,
             holdMaxWaitSecs = holdWait?.maxWaitSecs,
+            movingTo = movingTo,
         ),
         onDismissError = { message ->
             if (message == callError) CallManager.clearError()
