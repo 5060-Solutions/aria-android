@@ -96,6 +96,31 @@ present or the build stays unsigned. `keystore.properties`, `*.jks` and
 3. Download `google-services.json` to `app/`
 4. The FCM token is auto-fetched and used during device registration
 
+
+**Uploading to Google Play.** `scripts/play-release.sh` takes the current
+checkout to a Play testing track in one command: it asks Play for the next free
+version code, builds aria-mobile-core and a signed release bundle with that
+code (`-PariaVersionCode`, so `gradle.properties` is not edited), and uploads it
+to a track chosen by the tag on HEAD: no release tag goes to the internal
+track, `v1.2.0-beta.3` goes to closed testing (`alpha`, the beta programme),
+and `v1.2.0` is saved to production as a draft for a manual roll-out. A tag
+also becomes the versionName.
+
+```sh
+scripts/play-release.sh                      # internal track, core from ../aria-mobile-core
+scripts/play-release.sh --track alpha --notes "Call move fixes"
+scripts/play-upload.sh path/to/app.aab       # upload an already-built bundle
+```
+
+It needs a Google Cloud service account with the Google Play Android Developer
+API enabled, invited in Play Console under *Users and permissions* with release
+rights for this app. Keep its JSON key at
+`~/.config/aria/play-upload/service-account.json` or point
+`ARIA_PLAY_SERVICE_ACCOUNT` at it. The upload key comes from the usual signing
+settings above, falling back to `~/.config/aria/play-upload/keystore.properties`.
+The scripts use only bash, curl, jq and openssl. Until the app's first review
+Play accepts only draft releases; the script then saves a draft and the release
+needs one *Roll out* click in Play Console.
 ## Architecture
 
 ```
