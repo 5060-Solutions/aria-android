@@ -59,8 +59,9 @@ internal fun morphCorner(size: Dp, active: Boolean, pressed: Boolean): Dp = when
 
 /**
  * One in-call control (DESIGN.md §3/§5): a 72 dp tonal circle with a
- * label in a 96 dp cell. A toggle ([checked] non-null) morphs to a rounded
- * square and fills with primary while on, and reads "Mute, on" to TalkBack.
+ * label in a 96 dp cell. A toggle ([checked] non-null) stays a circle and fills
+ * with primary while on, and reads "Mute, on" to TalkBack. Only a press squeezes the
+ * circle toward a rounded square.
  */
 @Composable
 fun CallControlButton(

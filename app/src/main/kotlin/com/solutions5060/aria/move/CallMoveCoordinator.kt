@@ -65,14 +65,19 @@ object CallMoveCoordinator {
     /** Things to tell the user (a refused or failed move), each delivered once, so a repeat still shows. */
     val notices: Flow<MoveNotice> = _notices.receiveAsFlow()
 
-    private val _movingTo = MutableStateFlow<String?>(null)
+    private val _movingTo = MutableStateFlow<MovingTo?>(null)
 
     /**
-     * The label of the device this phone's own call is being sent to, from the
-     * tap until the call ends here (or the move fails): the call screen shows
-     * "Moving to <device>…" for it. Null when no move of this phone's call is under way.
+     * The device this phone's own call is being sent to, from the tap until
+     * that call ends or goes from the screen (or the move fails): the call
+     * screen shows "Moving to <device>…" for it, for that call only.
      */
-    val movingTo: StateFlow<String?> = _movingTo.asStateFlow()
+    val movingTo: StateFlow<MovingTo?> = _movingTo.asStateFlow()
+
+    /** The call with [remoteUri] is gone from this phone: a move that was sending it elsewhere is over. */
+    fun onLocalCallRemoved(remoteUri: String) {
+        _movingTo.update { if (it?.appliesTo(remoteUri) == true) null else it }
+    }
 
     private fun tell(notice: MoveNotice) {
         _movingTo.value = null
@@ -91,10 +96,11 @@ object CallMoveCoordinator {
         onConfirmedLabel = { number, label -> CallManager.markMovedForNumber(number, label) },
         // A confirmed move keeps "Moving to…" up until the leg here ends; a failed one has told already.
         onSettled = {
-            if (_movingTo.value != null) {
+            _movingTo.value?.let { moving ->
                 AppScope.scope.launch {
                     delay(MOVING_GRACE_MS)
-                    _movingTo.value = null
+                    // Only this move's state: a later one is not ours to clear.
+                    _movingTo.compareAndSet(moving, null)
                 }
             }
             refresh()
@@ -153,6 +159,8 @@ object CallMoveCoordinator {
             is MoveEvent.CallEnded -> {
                 _calls.update { list -> list.filterNot { it.id == event.callId } }
                 if (_suggested.value?.id == event.callId) _suggested.value = null
+                // The call ended (possibly before the "moved" event): nothing is moving any more.
+                _movingTo.update { if (it?.callId == event.callId) null else it }
                 dismissed.remove(event.callId)
                 session.onCallEnded(event.callId)
                 recompute()
@@ -335,7 +343,7 @@ object CallMoveCoordinator {
     /** "Move to…": send this device's own call to [target]; the leg here then ends as "Moved to …". */
     fun moveTo(localRemoteNumber: String?, target: MoveDevice) {
         // At once, so the call screen answers the tap before the network does.
-        _movingTo.value = target.label
+        _movingTo.value = MovingTo(localRemoteNumber, target.label)
         AppScope.scope.launch {
             try {
                 val auth = StoredPbxAuth(appContext)
@@ -347,6 +355,7 @@ object CallMoveCoordinator {
                 val moveId = MoveJson.moveId(
                     auth.withAuth { PbxApiClient(auth.apiUrl()).moveCall(it, call.id, target.registrationId) },
                 )
+                _movingTo.update { it?.copy(callId = call.id) }
                 // "Moved to X" is set when the move is confirmed, not on the 202.
                 session.begin(
                     PendingMove(moveId, call.id, call.startedAtMillis, System.currentTimeMillis(), call.remoteNumber),
@@ -457,4 +466,10 @@ enum class MoveMessage {
             else -> FAILED
         }
     }
+}
+
+/** A move of this phone's own call under way: the call's number (null: any), the device, and the PBX's id of the call once known. */
+data class MovingTo(val remoteNumber: String?, val label: String, val callId: String? = null) {
+    /** Whether this is the move of the local call with [remoteUri]. */
+    fun appliesTo(remoteUri: String): Boolean = remoteNumber == null || CallMovePolicy.sameNumber(remoteUri, remoteNumber)
 }

@@ -37,16 +37,18 @@ class IncomingCallService : Service() {
         const val EXTRA_CALL_TOKEN = "call_token"
         const val EXTRA_CALLER_NAME = "caller_name"
         const val EXTRA_CONNECTED_AT = "connected_at_wall"
+        const val EXTRA_CALL_KEY = "call_key"
         private const val ACTION_STOP = "com.solutions5060.aria.STOP_CALL_SERVICE"
 
         /** Set while a start has been requested and no stop sent yet. Main-thread only. */
         private var requested = false
 
         /** Starts (or updates) the in-call foreground service. Call on the main thread. */
-        fun start(context: Context, callerName: String, connectedAtWallMillis: Long? = null) {
+        fun start(context: Context, callerName: String, connectedAtWallMillis: Long? = null, callKey: String? = null) {
             val intent = Intent(context, IncomingCallService::class.java)
                 .putExtra(EXTRA_CALLER_NAME, callerName)
                 .putExtra(EXTRA_CONNECTED_AT, connectedAtWallMillis ?: 0L)
+                .putExtra(EXTRA_CALL_KEY, callKey)
             try {
                 context.startForegroundService(intent)
                 requested = true
@@ -114,7 +116,7 @@ class IncomingCallService : Service() {
         val callerName = intent?.getStringExtra(EXTRA_CALLER_NAME) ?: getString(R.string.caller_unknown)
         val connectedAt = intent?.getLongExtra(EXTRA_CONNECTED_AT, 0L)?.takeIf { it > 0L }
         Log.i(TAG, "Starting active call service")
-        if (!promote(buildActiveNotification(callerName, connectedAt))) stopSelf()
+        if (!promote(buildActiveNotification(callerName, connectedAt, intent?.getStringExtra(EXTRA_CALL_KEY)))) stopSelf()
         return START_NOT_STICKY
     }
 
@@ -162,6 +164,6 @@ class IncomingCallService : Service() {
         return false
     }
 
-    private fun buildActiveNotification(callerName: String, connectedAtWallMillis: Long?): Notification =
-        OngoingCallNotification.build(this, callerName, connectedAtWallMillis)
+    private fun buildActiveNotification(callerName: String, connectedAtWallMillis: Long?, callKey: String?): Notification =
+        OngoingCallNotification.build(this, callerName, connectedAtWallMillis, callKey)
 }

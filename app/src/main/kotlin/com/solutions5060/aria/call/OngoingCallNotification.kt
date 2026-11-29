@@ -24,6 +24,7 @@ object OngoingCallNotification {
     private const val TAG = "OngoingCallNotification"
     const val NOTIFICATION_ID = 2001
     const val ACTION_HANG_UP = "com.solutions5060.aria.HANG_UP_CALL"
+    const val EXTRA_CALL_KEY = "call_key"
 
     /** `Notification.EXTRA_REQUEST_PROMOTED_ONGOING`, API 36; the literal keeps older compile classpaths working. */
     private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
@@ -32,10 +33,21 @@ object OngoingCallNotification {
     internal fun requestsPromotion(sdkInt: Int): Boolean = sdkInt >= Build.VERSION_CODES.BAKLAVA
 
     /**
+     * The call the notification is about: a connected one (the one talking, else one on hold, the
+     * oldest first), else one being dialled. Never a call that is only ringing, so call waiting
+     * leaves the notification on the call in progress.
+     */
+    fun pick(calls: List<CallUiState>): CallUiState? {
+        val live = calls.filter { it.phase != CallPhase.ENDED && it.phase != CallPhase.INCOMING }
+        val connected = live.filter { it.connectedAtElapsed != null }.sortedBy { it.connectedAtElapsed }
+        return connected.firstOrNull { it.phase == CallPhase.ACTIVE } ?: connected.firstOrNull() ?: live.firstOrNull()
+    }
+
+    /**
      * Builds the notification for the call with [callerName]. [connectedAtWallMillis] starts the
      * chronometer when the call is connected; null shows no timer yet (still dialling).
      */
-    fun build(context: Context, callerName: String, connectedAtWallMillis: Long?): Notification {
+    fun build(context: Context, callerName: String, connectedAtWallMillis: Long?, callKey: String? = null): Notification {
         // The call screen alone, so tapping this on a locked phone shows the
         // call without unlocking into the rest of the app.
         val open = PendingIntent.getActivity(
@@ -47,7 +59,8 @@ object OngoingCallNotification {
         val hangUp = PendingIntent.getBroadcast(
             context,
             3,
-            Intent(context, CallActionReceiver::class.java).setAction(ACTION_HANG_UP),
+            Intent(context, CallActionReceiver::class.java).setAction(ACTION_HANG_UP)
+                .putExtra(EXTRA_CALL_KEY, callKey),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val caller = Person.Builder().setName(callerName).setImportant(true).build()
@@ -71,12 +84,12 @@ object OngoingCallNotification {
     }
 
     /** Re-posts the notification of the running call service, e.g. when the call connects. */
-    fun refresh(context: Context, callerName: String, connectedAtWallMillis: Long?) {
+    fun refresh(context: Context, callerName: String, connectedAtWallMillis: Long?, callKey: String? = null) {
         // Without the service the notification would outlive the call: nothing removes it.
         if (!com.solutions5060.aria.service.IncomingCallService.isRunning()) return
         try {
             context.getSystemService(NotificationManager::class.java)
-                .notify(NOTIFICATION_ID, build(context, callerName, connectedAtWallMillis))
+                .notify(NOTIFICATION_ID, build(context, callerName, connectedAtWallMillis, callKey))
         } catch (e: SecurityException) {
             Log.w(TAG, "Cannot update the in-call notification: $e")
         }

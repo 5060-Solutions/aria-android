@@ -4,6 +4,13 @@ import android.content.Context
 import android.os.PowerManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalContext
 
 /**
@@ -12,18 +19,35 @@ import androidx.compose.ui.platform.LocalContext
  * is held, so it is held for a connected call on the earpiece and nothing else.
  */
 object ProximityScreenOff {
-    /** True for a connected call on the earpiece; false on speaker, a headset, Bluetooth, or while ringing. */
-    fun wanted(connected: Boolean, route: AudioRouteType?): Boolean =
-        connected && (route == null || route == AudioRouteType.EARPIECE)
+    /**
+     * True for a connected call on the earpiece; false on speaker, a headset, Bluetooth, while
+     * ringing, and while the keypad is open (the phone is then held out in front to be tapped).
+     */
+    fun wanted(connected: Boolean, route: AudioRouteType?, keypadOpen: Boolean = false): Boolean =
+        connected && !keypadOpen && (route == null || route == AudioRouteType.EARPIECE)
 }
 
-/** Holds the proximity wake lock while [enabled] and this composable is on screen. */
+/**
+ * Holds the proximity wake lock while [enabled] and the screen is started: it is let go when the
+ * app leaves the foreground (Home during an earpiece call), so the lock never outlives the screen.
+ */
 @Composable
 fun ProximityScreenOffEffect(enabled: Boolean) {
     val context = LocalContext.current
-    DisposableEffect(enabled) {
+    val owner = LocalLifecycleOwner.current
+    var started by remember { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) started = true
+            if (event == Lifecycle.Event.ON_STOP) started = false
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    val hold = enabled && started
+    DisposableEffect(hold) {
         val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val lock = if (enabled && power?.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK) == true) {
+        val lock = if (hold && power?.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK) == true) {
             power.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "aria:proximity").apply {
                 setReferenceCounted(false)
                 acquire()

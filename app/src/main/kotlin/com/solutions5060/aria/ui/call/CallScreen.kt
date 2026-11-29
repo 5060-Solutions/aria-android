@@ -210,8 +210,9 @@ fun CallScreen(
     var showAddCall by rememberSaveable { mutableStateOf(false) }
     var addCallError by remember { mutableStateOf<String?>(null) }
     var consultRequested by remember { mutableStateOf(false) }
-    var showKeypad by rememberSaveable { mutableStateOf(Fixtures.current?.sheet == "keypad") }
-    var sentDigits by rememberSaveable { mutableStateOf("") }
+    // Per call: a later call starts with the grid and no digits.
+    var showKeypad by rememberSaveable(call.key) { mutableStateOf(Fixtures.current?.sheet == "keypad") }
+    var sentDigits by rememberSaveable(call.key) { mutableStateOf("") }
     var showAudio by rememberSaveable { mutableStateOf(false) }
     var showMove by rememberSaveable { mutableStateOf(false) }
     var showHold by rememberSaveable { mutableStateOf(false) }
@@ -230,7 +231,7 @@ fun CallScreen(
     val phase = call.phase
     val active = phase == CallPhase.ACTIVE || phase == CallPhase.HELD
     // Near the ear on the earpiece the screen goes dark, so a cheek cannot press End or Mute.
-    ProximityScreenOffEffect(ProximityScreenOff.wanted(phase == CallPhase.ACTIVE, call.audio.current?.type) && !Fixtures.active)
+    ProximityScreenOffEffect(ProximityScreenOff.wanted(phase == CallPhase.ACTIVE, call.audio.current?.type, keypadOpen = showKeypad) && !Fixtures.active)
     val incoming = phase == CallPhase.INCOMING
 
     var elapsed by remember { mutableLongStateOf(0L) }
@@ -374,7 +375,7 @@ fun CallScreen(
         )
     }
     // The keypad replaces the control grid in place; it ends with the call being up.
-    if (showKeypad && !active) showKeypad = false
+    LaunchedEffect(active) { if (!active) showKeypad = false }
     if (showAudio) {
         AudioRouteSheet(
             audio = call.audio,
@@ -569,6 +570,7 @@ fun CallScreen(
                                 sentDigits += it
                                 actions.onDtmf(it)
                             },
+                            playTone = call.audio.current?.type != AudioRouteType.SPEAKER,
                             keySize = if (compact) CompactKeySize else Sizes.dialKey,
                             modifier = Modifier.testTag(KeypadTags.PANEL),
                         )
@@ -606,7 +608,10 @@ fun CallScreen(
             // Bottom actions
             if (showKeypad && active) {
                 TextButton(
-                    onClick = { showKeypad = false },
+                    onClick = {
+                        showKeypad = false
+                        sentDigits = ""
+                    },
                     modifier = Modifier
                         .padding(bottom = Spacing.xs)
                         .heightIn(min = Sizes.iconButton)
@@ -1420,7 +1425,9 @@ fun ManagedCallScreen(call: CallUiState) {
     val callError by CallManager.error.collectAsState()
     val actionError by CallManager.actionError.collectAsState()
     val quality = rememberCallQuality(call)
-    val movingTo by com.solutions5060.aria.move.CallMoveCoordinator.movingTo.collectAsState()
+    val moving by com.solutions5060.aria.move.CallMoveCoordinator.movingTo.collectAsState()
+    // Only the call that was being moved shows it: a later call does not inherit it.
+    val movingTo = moving?.takeIf { it.appliesTo(call.remoteUri) }?.label
     val key = call.key
     // The button follows the flag and the PBX's list of calls, which arrive after the call does.
     val holdAvailable by com.solutions5060.aria.hold.HoldForMeCoordinator.available.collectAsState()

@@ -550,11 +550,6 @@ object CallManager {
         }
         cancelRingTimeout(rec)
         syncIncomingNotifier()
-        // The in-call notification starts its timer, from the call's real start.
-        rec.connectedAtElapsed?.let { at ->
-            val wall = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - at)
-            com.solutions5060.aria.call.OngoingCallNotification.refresh(appContext, rec.displayName(), wall)
-        }
         val callId = rec.callId ?: return
         // Encryption comes with the call's events (CallInfo.encrypted), as
         // negotiated; see onEngineCallState.
@@ -1512,12 +1507,14 @@ object CallManager {
                 mainHandler.postDelayed({
                     if (records[rec.key] === rec) {
                         records.remove(rec.key)
+                        com.solutions5060.aria.move.CallMoveCoordinator.onLocalCallRemoved(rec.remoteUri)
                         publishAll()
                     }
                 }, MOVED_LINGER_MS)
                 return@postDelayed
             }
             records.remove(rec.key)
+            com.solutions5060.aria.move.CallMoveCoordinator.onLocalCallRemoved(rec.remoteUri)
             publishAll()
         }, ENDED_LINGER_MS)
     }
@@ -1541,12 +1538,43 @@ object CallManager {
     }
 
     private fun startActiveCallService(rec: CallRecord) {
-        // Keeps the process (and microphone access) alive while the call is up.
-        IncomingCallService.start(appContext, rec.displayName())
+        // Keeps the process (and microphone access) alive while the call is up. The
+        // notification is about the call in progress, which a second call must not replace.
+        val shown = OngoingCallNotification.pick(uiStates())
+        val target = shown ?: rec.toUiState()
+        IncomingCallService.start(appContext, target.displayName, wallStart(target), target.key)
+        lastOngoing = OngoingShown(target.key, target.displayName, wallStart(target))
     }
 
     private fun stopActiveCallService() {
+        lastOngoing = null
         IncomingCallService.stop(appContext)
+    }
+
+    private data class OngoingShown(val key: String, val name: String, val wallStart: Long?)
+
+    /** What the in-call notification shows now, to post it again only on a change. */
+    private var lastOngoing: OngoingShown? = null
+
+    /** The wall-clock time a connected call began, for the notification's chronometer. */
+    private fun wallStart(call: CallUiState): Long? = call.connectedAtElapsed?.let {
+        System.currentTimeMillis() - (SystemClock.elapsedRealtime() - it)
+    }
+
+    /**
+     * Keeps the in-call notification on the call in progress as calls come, connect, hold and end.
+     * Never replaces a running chronometer with none for the same call.
+     */
+    private fun refreshOngoingNotification(states: List<CallUiState>) {
+        if (!IncomingCallService.isRunning()) return
+        val target = OngoingCallNotification.pick(states) ?: return
+        val previous = lastOngoing?.takeIf { it.key == target.key }
+        // The start is read from the clock once and kept, so the same call is not posted again for jitter.
+        val wall = if (target.connectedAtElapsed == null) previous?.wallStart else previous?.wallStart ?: wallStart(target)
+        val shown = OngoingShown(target.key, target.displayName, wall)
+        if (previous == shown) return
+        lastOngoing = shown
+        OngoingCallNotification.refresh(appContext, shown.name, wall, shown.key)
     }
 
     private fun CallRecord.displayName(): String = toUiState().displayName
@@ -1623,5 +1651,6 @@ object CallManager {
         val states = uiStates()
         _calls.value = states
         _state.value = CallWaiting.foreground(states)
+        refreshOngoingNotification(states)
     }
 }

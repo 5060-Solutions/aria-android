@@ -23,4 +23,9 @@ class ProximityScreenOffTest {
     fun aCallThatIsNotConnectedKeepsTheScreenOn() {
         assertFalse(ProximityScreenOff.wanted(connected = false, route = AudioRouteType.EARPIECE))
     }
+
+    @Test
+    fun anOpenKeypadReleasesTheScreen() {
+        assertFalse(ProximityScreenOff.wanted(connected = true, route = AudioRouteType.EARPIECE, keypadOpen = true))
+    }
 }
