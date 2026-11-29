@@ -33,4 +33,7 @@
     <string name="handoff_channel_desc">Bietet an, einen Anruf von einem anderen Ihrer Geräte fortzusetzen.</string>
     <string name="handoff_notification_text">Anruf mit %1$s auf %2$s</string>
     <string name="move_err_with_detail">%1$s (%2$s)</string>
+    <string name="move_button">Verschieben</string>
+    <string name="move_moving_to">Wird auf %1$s verschoben…</string>
+    <string name="move_moved_from">Verschoben von %1$s</string>
 </resources>

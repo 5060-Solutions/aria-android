@@ -37,9 +37,9 @@ object Sizes {
     val callActionIcon = 32.dp
 
     /** In-call control circle, its label cell and icon. */
-    val callControl = 64.dp
+    val callControl = 72.dp
     val callControlCell = 96.dp
-    val callControlIcon = 28.dp
+    val callControlIcon = 30.dp
 
     /** Small icon button and the minimum hit target. */
     val iconButton = 48.dp

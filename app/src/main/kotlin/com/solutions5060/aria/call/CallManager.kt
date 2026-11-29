@@ -137,6 +137,9 @@ object CallManager {
     /** How long "Call Ended" stays on screen before the call screen closes. */
     private const val ENDED_LINGER_MS = 1_000L
 
+    /** A call that was moved to another device says "Moved to …" for this much longer, so it reads. */
+    private const val MOVED_LINGER_MS = 1_500L
+
     /**
      * Ring for at most this long. The engine reports a caller who gives up,
      * so this is only a backstop for a push whose call the gateway lost. The
@@ -228,6 +231,7 @@ object CallManager {
         var codec: String? = null
         var movingFrom: String? = null
         var movedTo: String? = null
+        var movedLingered = false
         var finishedAtElapsed: Long? = null
         var originalStartMillis: Long? = null
         var holdReturnId: String? = null
@@ -358,6 +362,8 @@ object CallManager {
                 rec.awaitingMoveOffer = false
                 rec.moveAutoAnswer = true
                 rec.originalStartMillis = d.callStartedAtMillis
+                // "Moved from <device>" on the call screen once it is up here.
+                rec.movingFrom = com.solutions5060.aria.move.CallMoveCoordinator.movingFromLabel(rec.remoteUri)
                 com.solutions5060.aria.move.CallMoveCoordinator.claim(moveId.orEmpty())
                 cancelRingTimeout(rec)
                 rec.connection?.let { if (it.state != Connection.STATE_ACTIVE) it.setActive() }
@@ -1494,10 +1500,22 @@ object CallManager {
         )
         publishAll()
         mainHandler.postDelayed({
-            if (records[rec.key] === rec) {
-                records.remove(rec.key)
-                publishAll()
+            if (records[rec.key] !== rec) return@postDelayed
+            if (rec.movedTo != null && !rec.movedLingered) {
+                // Moved: let "Moved to …" be read before the screen closes.
+                rec.movedLingered = true
+                mainHandler.postDelayed({
+                    if (records[rec.key] === rec) {
+                        records.remove(rec.key)
+                        com.solutions5060.aria.move.CallMoveCoordinator.onLocalCallRemoved(rec.remoteUri)
+                        publishAll()
+                    }
+                }, MOVED_LINGER_MS)
+                return@postDelayed
             }
+            records.remove(rec.key)
+            com.solutions5060.aria.move.CallMoveCoordinator.onLocalCallRemoved(rec.remoteUri)
+            publishAll()
         }, ENDED_LINGER_MS)
     }
 
@@ -1520,12 +1538,43 @@ object CallManager {
     }
 
     private fun startActiveCallService(rec: CallRecord) {
-        // Keeps the process (and microphone access) alive while the call is up.
-        IncomingCallService.start(appContext, rec.displayName())
+        // Keeps the process (and microphone access) alive while the call is up. The
+        // notification is about the call in progress, which a second call must not replace.
+        val shown = OngoingCallNotification.pick(uiStates())
+        val target = shown ?: rec.toUiState()
+        IncomingCallService.start(appContext, target.displayName, wallStart(target), target.key)
+        lastOngoing = OngoingShown(target.key, target.displayName, wallStart(target))
     }
 
     private fun stopActiveCallService() {
+        lastOngoing = null
         IncomingCallService.stop(appContext)
+    }
+
+    private data class OngoingShown(val key: String, val name: String, val wallStart: Long?)
+
+    /** What the in-call notification shows now, to post it again only on a change. */
+    private var lastOngoing: OngoingShown? = null
+
+    /** The wall-clock time a connected call began, for the notification's chronometer. */
+    private fun wallStart(call: CallUiState): Long? = call.connectedAtElapsed?.let {
+        System.currentTimeMillis() - (SystemClock.elapsedRealtime() - it)
+    }
+
+    /**
+     * Keeps the in-call notification on the call in progress as calls come, connect, hold and end.
+     * Never replaces a running chronometer with none for the same call.
+     */
+    private fun refreshOngoingNotification(states: List<CallUiState>) {
+        if (!IncomingCallService.isRunning()) return
+        val target = OngoingCallNotification.pick(states) ?: return
+        val previous = lastOngoing?.takeIf { it.key == target.key }
+        // The start is read from the clock once and kept, so the same call is not posted again for jitter.
+        val wall = if (target.connectedAtElapsed == null) previous?.wallStart else previous?.wallStart ?: wallStart(target)
+        val shown = OngoingShown(target.key, target.displayName, wall)
+        if (previous == shown) return
+        lastOngoing = shown
+        OngoingCallNotification.refresh(appContext, shown.name, wall, shown.key)
     }
 
     private fun CallRecord.displayName(): String = toUiState().displayName
@@ -1602,5 +1651,6 @@ object CallManager {
         val states = uiStates()
         _calls.value = states
         _state.value = CallWaiting.foreground(states)
+        refreshOngoingNotification(states)
     }
 }

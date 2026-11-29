@@ -237,4 +237,5 @@
     <string name="ui_pane_voicemail_body">Elige un mensaje de la lista para reproducirlo aquí.</string>
     <string name="ui_pane_call_title">Elige una llamada</string>
     <string name="ui_pane_call_body">Elige una llamada de la lista para ver aquí sus detalles.</string>
+    <string name="notif_hang_up">Colgar</string>
 </resources>

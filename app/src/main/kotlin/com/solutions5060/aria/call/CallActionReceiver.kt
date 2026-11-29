@@ -5,13 +5,17 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Handles the incoming-call notification's Decline action. Declining needs no
- * UI, so it does not go through the activity. Not exported: only our own
- * PendingIntent can reach it.
+ * Handles the call notifications' Decline and Hang up actions. Neither needs
+ * UI, so they do not go through the activity. Not exported: only our own
+ * PendingIntents can reach it.
  */
 class CallActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != IncomingCallNotifier.ACTION_DECLINE) return
-        CallManager.reject(intent.getStringExtra(CallManager.EXTRA_CALL_TOKEN))
+        when (intent.action) {
+            IncomingCallNotifier.ACTION_DECLINE -> CallManager.reject(intent.getStringExtra(CallManager.EXTRA_CALL_TOKEN))
+            OngoingCallNotification.ACTION_HANG_UP ->
+                // The call the notification names, not whichever is on screen: with call waiting that may be the ringing one.
+                intent.getStringExtra(OngoingCallNotification.EXTRA_CALL_KEY)?.let { CallManager.hangup(it) }
+        }
     }
 }

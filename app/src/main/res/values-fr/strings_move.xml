@@ -33,4 +33,7 @@
     <string name="handoff_channel_desc">Propose de continuer un appel depuis un autre de vos appareils.</string>
     <string name="handoff_notification_text">Appel avec %1$s sur %2$s</string>
     <string name="move_err_with_detail">%1$s (%2$s)</string>
+    <string name="move_button">Déplacer</string>
+    <string name="move_moving_to">Déplacement vers %1$s…</string>
+    <string name="move_moved_from">Déplacé depuis %1$s</string>
 </resources>

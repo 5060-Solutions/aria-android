@@ -58,9 +58,10 @@ internal fun morphCorner(size: Dp, active: Boolean, pressed: Boolean): Dp = when
 }
 
 /**
- * One in-call control (DESIGN.md §3/§5): a 64 dp tonal circle with a 13 sp
- * label in a 96 dp cell. A toggle ([checked] non-null) morphs to a rounded
- * square and fills with primary while on, and reads "Mute, on" to TalkBack.
+ * One in-call control (DESIGN.md §3/§5): a 72 dp tonal circle with a
+ * label in a 96 dp cell. A toggle ([checked] non-null) stays a circle and fills
+ * with primary while on, and reads "Mute, on" to TalkBack. Only a press squeezes the
+ * circle toward a rounded square.
  */
 @Composable
 fun CallControlButton(
@@ -77,7 +78,8 @@ fun CallControlButton(
     val on = checked == true
     val motion = MaterialTheme.motionScheme
     val corner by animateDpAsState(
-        morphCorner(Sizes.callControl, on, pressed),
+        // A circle whether on or off (on is filled); only a press squeezes it, as in the Phone app.
+        morphCorner(Sizes.callControl, false, pressed),
         motion.fastSpatialSpec(),
         label = "controlCorner",
     )
@@ -147,7 +149,7 @@ fun CallControlButton(
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
             textAlign = TextAlign.Center,
             maxLines = 2,
             modifier = Modifier.clearAndSetSemantics { },

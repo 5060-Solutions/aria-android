@@ -238,4 +238,5 @@
     <string name="ui_pane_voicemail_body">Choisissez un message dans la liste pour l\'écouter ici.</string>
     <string name="ui_pane_call_title">Choisissez un appel</string>
     <string name="ui_pane_call_body">Choisissez un appel dans la liste pour en voir les détails ici.</string>
+    <string name="notif_hang_up">Raccrocher</string>
 </resources>

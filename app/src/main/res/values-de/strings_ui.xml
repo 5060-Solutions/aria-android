@@ -266,4 +266,6 @@
     <string name="ui_hold_call_again">Erneut anrufen</string>
     <string name="ui_hold_missed_title">%1$s hat abgenommen, während Sie weg waren</string>
     <string name="ui_hold_error_save">Speichern fehlgeschlagen. Bitte erneut versuchen.</string>
+    <string name="ui_call_hide_keypad">Tastatur ausblenden</string>
+    <string name="ui_call_keypad_sent">Gesendete Ziffern</string>
 </resources>
