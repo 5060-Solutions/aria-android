@@ -113,11 +113,23 @@ object CallMoveCoordinator {
     private val pending get() = session.pending
     private val dismissed = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
-    @Volatile
-    private var ownRegistrationId: String? = null
+    /** This device's registration id and the `+sip.instance` urn it was read for, as one value. */
+    private data class OwnRegistration(val urn: String, val id: String)
 
-    /** The urn [ownRegistrationId] was read for: a new gateway id means a new registration. */
-    private var ownRegistrationUrn: String? = null
+    @Volatile
+    private var ownRegistrationCache: OwnRegistration? = null
+
+    /**
+     * This device's registration id, if known for the urn it registers with
+     * now: a new gateway id (failover) means a new registration, so the old id
+     * is never compared against.
+     */
+    private val ownRegistrationId: String?
+        get() {
+            val cached = ownRegistrationCache ?: return null
+            val urn = runCatching { sipInstance(appContext) }.getOrNull()
+            return cached.id.takeIf { cached.urn == urn }
+        }
 
     private var deviceNames = mapOf<String, String>()
 
@@ -400,7 +412,7 @@ object CallMoveCoordinator {
     /** This device's registration id: `/me/devices/current` by its `+sip.instance` urn. */
     fun ownRegistration(auth: StoredPbxAuth): String {
         val urn = sipInstance(appContext)
-        ownRegistrationId?.takeIf { ownRegistrationUrn == urn }?.let { return it }
+        ownRegistrationCache?.takeIf { it.urn == urn }?.let { return it.id }
         val api = PbxApiClient(auth.apiUrl())
         // A 404 here means the PBX has no registration under this urn, not that
         // a call ended: report it as a failure, never as "That call has ended".
@@ -410,8 +422,7 @@ object CallMoveCoordinator {
             if (e.code == 404) throw IllegalStateException("This device is not registered") else throw e
         }
         val id = MoveJson.device(device)?.registrationId ?: throw IllegalStateException("This device is not registered")
-        ownRegistrationId = id
-        ownRegistrationUrn = urn
+        ownRegistrationCache = OwnRegistration(urn, id)
         return id
     }
 
@@ -435,14 +446,14 @@ object CallMoveCoordinator {
 
     /** This device registered again or the network changed: read its registration id afresh next time. */
     fun forgetOwnRegistration() {
-        ownRegistrationId = null
+        ownRegistrationCache = null
     }
 
     /** Clears what belongs to one account (sign-out). */
     fun reset() {
         session.reset()
         while (_notices.tryReceive().isSuccess) { /* drop what was not shown */ }
-        ownRegistrationId = null
+        ownRegistrationCache = null
         _movingTo.value = null
         _calls.value = emptyList()
         _banner.value = emptyList()
