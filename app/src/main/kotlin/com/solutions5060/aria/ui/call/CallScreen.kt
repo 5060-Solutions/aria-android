@@ -84,6 +84,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.solutions5060.aria.R
 import com.solutions5060.aria.call.AudioRouteOption
@@ -413,6 +414,10 @@ fun CallScreen(
         // hang-up stays below the controls instead of being pushed over them.
         val compact = maxHeight < CompactCallHeight || isAccessibilityFontScale()
         val landscape = maxWidth > maxHeight && maxWidth >= LandscapeCallWidth
+        // The keypad in one column needs the avatar's height: without it the
+        // caller block would be squeezed and the timer cut.
+        val keypadOpen = showKeypad && active
+        val showAvatar = !(keypadOpen && !landscape && keypadHidesAvatar(maxHeight))
         AmbientBlobs(ringing = incoming || phase == CallPhase.RINGING || phase == CallPhase.CONNECTING)
         val topRow: @Composable () -> Unit = {
             // Top: SRTP lock, overflow.
@@ -482,8 +487,12 @@ fun CallScreen(
                 verticalArrangement = Arrangement.Center,
             ) {
                 Spacer(Modifier.height(Spacing.xl))
-                CallerAvatar(call, animate = incoming)
-                Spacer(Modifier.height(Spacing.lg))
+                AnimatedVisibility(showAvatar, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CallerAvatar(call, animate = incoming)
+                        Spacer(Modifier.height(Spacing.lg))
+                    }
+                }
                 Text(
                     if (call.inConference) {
                         stringResource(R.string.ui_call_conference)
@@ -644,29 +653,34 @@ fun CallScreen(
             }
         }
         if (landscape) {
-            // Wide and short (a phone on its side, a tablet): who is calling on the left, the controls on the right.
-            Row(
+            // Wide and short (a phone on its side, a tablet): who is calling on the left, the controls on
+            // the right, under a top bar that spans both (the capsule centred, the menu at the far edge).
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .padding(horizontal = Spacing.screen),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xl),
             ) {
-                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    topRow()
-                    otherCalls()
-                    identity(Modifier.weight(1f).verticalScroll(rememberScrollState()))
-                    announce()
-                }
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                topRow()
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xl),
                 ) {
-                    controls()
-                    bottom()
-                    Spacer(Modifier.height(Spacing.lg))
+                    Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        otherCalls()
+                        identity(Modifier.weight(1f).verticalScroll(rememberScrollState()))
+                        announce()
+                    }
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        controls()
+                        bottom()
+                        Spacer(Modifier.height(Spacing.lg))
+                    }
                 }
             }
         } else {
@@ -703,6 +717,16 @@ private val CompactCallHeight = 720.dp
 
 /** The dial keys on a short screen, where the keypad and End must both fit. */
 private val CompactKeySize = 64.dp
+
+/**
+ * Below this height the open in-call keypad, in one column, leaves no room for
+ * the caller's avatar as well as the name, number and timer: the avatar folds
+ * away while the keypad is up (it returns with Hide keypad).
+ */
+internal val KeypadWithAvatarHeight = 1040.dp
+
+/** True when the open keypad replaces the avatar in a column [height] tall. */
+internal fun keypadHidesAvatar(height: Dp): Boolean = height < KeypadWithAvatarHeight
 
 /** From this width, a window wider than tall lays the call out in two columns. */
 private val LandscapeCallWidth = 560.dp

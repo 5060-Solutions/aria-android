@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
@@ -67,6 +68,7 @@ import com.solutions5060.aria.fixtures.Fixtures
 import com.solutions5060.aria.pbx.DialCountry
 import com.solutions5060.aria.service.ConnectionState
 import com.solutions5060.aria.ui.adaptive.KeypadMetrics
+import com.solutions5060.aria.ui.adaptive.isWideWindow
 import com.solutions5060.aria.ui.components.AriaIcon
 import com.solutions5060.aria.ui.components.CallActionButton
 import com.solutions5060.aria.ui.components.CallActionKind
@@ -196,6 +198,9 @@ fun DialerScreen(
         // A phone on its side has the height of a small window but the width of a tablet:
         // keypad beside the number, rather than a keypad a thumb wide.
         val sideBySide = maxWidth > maxHeight && maxHeight < SideBySideHeight
+        // Tablets and unfolded foldables: smaller keys, the number and pad centred in the
+        // height, and the brand mark beside the account chip rather than at a far corner.
+        val wide = isWideWindow()
         val padW = Spacing.screen * 2
         val columnWidth = minOf(maxWidth - padW, MaxKeypadWidth)
         val metrics = if (sideBySide) {
@@ -210,8 +215,10 @@ fun DialerScreen(
                 width = columnWidth,
                 height = maxHeight - ChipAndDisplay - Spacing.xl - Spacing.lg,
                 rowSpacing = Spacing.xl,
+                maxKey = if (wide) KeypadMetrics.WideMaxKey else KeypadMetrics.MaxKey,
             )
         }
+        val padInset = if (wide && !sideBySide) centredPadInset(maxHeight, metrics) else 0.dp
         // The number grows with the keys, to a limit; auto-size still shrinks it for a long one.
         val displayStyle = AriaType.display.let {
             val f = metrics.textScale.coerceIn(1f, 1.5f)
@@ -219,9 +226,9 @@ fun DialerScreen(
         }
 
         val chip: @Composable () -> Unit = {
-            // The brand mark at the leading edge is where the splash icon lands.
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                HeaderMark(Modifier.align(Alignment.CenterStart))
+            // The brand mark is where the splash icon lands: at the leading edge on a phone,
+            // beside the account chip on a wide window, where the edge is far from it.
+            val statusChip: @Composable () -> Unit = {
                 StatusChip(
                     accountName = displayName.ifBlank { extensionNumber },
                     status = connection.toRegistrationStatus(),
@@ -229,6 +236,21 @@ fun DialerScreen(
                     forwarding = forwarding,
                     onClick = { showConnection = true },
                 )
+            }
+            if (wide && !sideBySide) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HeaderMark()
+                    Box(Modifier.weight(1f, fill = false)) { statusChip() }
+                }
+            } else {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    HeaderMark(Modifier.align(Alignment.CenterStart))
+                    statusChip()
+                }
             }
         }
 
@@ -417,6 +439,9 @@ fun DialerScreen(
                 Spacer(Modifier.height(Spacing.xl))
                 callRow()
                 Spacer(Modifier.height(Spacing.lg))
+                // On a phone the number sits right above the pad at the bottom (thumb reach);
+                // a tall tablet window splits the spare height above and below instead.
+                Spacer(Modifier.height(padInset))
             }
         }
     }
@@ -430,3 +455,15 @@ private val SideBySideHeight = 480.dp
 
 /** The status chip plus the least the number display needs above the keys. */
 private val ChipAndDisplay = 56.dp + 96.dp
+
+/**
+ * The space left under the call row on a wide window: half of the height the
+ * chip, the number's least room, the pad and the call row leave over, so the
+ * number and pad sit mid-height instead of at the foot with the top empty.
+ * Zero when there is nothing to spare.
+ */
+internal fun centredPadInset(height: Dp, metrics: KeypadMetrics): Dp {
+    val used = Spacing.xs + ChipAndDisplay + Spacing.xl + metrics.key * 4 + metrics.gapV * 3 +
+        Spacing.xl + metrics.callAction + Spacing.lg
+    return ((height - used) / 2).coerceAtLeast(0.dp)
+}

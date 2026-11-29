@@ -49,7 +49,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.solutions5060.aria.R
 import com.solutions5060.aria.ui.adaptive.ListDetail
-import com.solutions5060.aria.ui.adaptive.isWideWindow
+import com.solutions5060.aria.ui.adaptive.isTwoPaneWindow
 import com.solutions5060.aria.fixtures.Fixtures
 import com.solutions5060.aria.messaging.Conversation
 import com.solutions5060.aria.messaging.Inbox
@@ -92,8 +92,8 @@ fun MessagesScreen(
     /** A conversation to show at once on a wide window (a notification's link). */
     initialThread: Pair<String, String>? = null,
 ) {
-    // Medium and expanded windows: the conversation opens beside the list.
-    val twoPane = isWideWindow()
+    // Windows with room for both panes: the conversation opens beside the list.
+    val twoPane = isTwoPaneWindow()
     var openNumber by rememberSaveable { mutableStateOf(initialThread?.second) }
     var openDid by rememberSaveable { mutableStateOf(initialThread?.first) }
     // Back closes the open conversation before it leaves the tab.

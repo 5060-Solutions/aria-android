@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -38,9 +39,12 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.solutions5060.aria.R
 import com.solutions5060.aria.ui.adaptive.ListDetail
-import com.solutions5060.aria.ui.adaptive.isWideWindow
+import com.solutions5060.aria.ui.adaptive.isTwoPaneWindow
+import com.solutions5060.aria.ui.adaptive.selectedOrFirst
 import com.solutions5060.aria.fixtures.Fixtures
 import com.solutions5060.aria.history.CallHistoryEntry
 import com.solutions5060.aria.history.CallHistoryRecorder
@@ -119,9 +123,12 @@ fun HistoryScreen(onCall: (String) -> Unit) {
         }
     }
 
-    val twoPane = isWideWindow()
-    // Back closes the open call before it leaves the tab.
-    BackHandler(enabled = twoPane && info != null) { info = null }
+    val twoPane = isTwoPaneWindow()
+    // Beside the list, the detail shows the chosen call, else the newest one in the current filter.
+    val newestId = days.firstOrNull()?.entries?.firstOrNull()?.id
+    val shownId = if (twoPane) selectedOrFirst(info?.id, days.flatMap { day -> day.entries.map { it.id } }) else null
+    // Back returns from a chosen call to the newest before it leaves the tab.
+    BackHandler(enabled = twoPane && info != null && info?.id != newestId) { info = null }
     info?.takeIf { !twoPane }?.let { entry ->
         CallInfoSheet(
             entry = entry,
@@ -185,6 +192,7 @@ fun HistoryScreen(onCall: (String) -> Unit) {
                                 onCall = { onCall(entry.dialNumber) },
                                 onDelete = { delete(entry) },
                                 onInfo = { info = entry },
+                                selected = entry.id == shownId,
                                 modifier = Modifier.animateItem(),
                             )
                         }
@@ -198,7 +206,7 @@ fun HistoryScreen(onCall: (String) -> Unit) {
             ListDetail(
                 list = { listPane(PaddingValues()) },
                 detail = {
-                    val shown = info?.let { chosen -> history.firstOrNull { it.id == chosen.id } }
+                    val shown = shownId?.let { id -> history.firstOrNull { it.id == id } }
                     if (shown != null) {
                         Column(
                             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.screen),
@@ -270,6 +278,7 @@ private fun SwipeableHistoryRow(
     onDelete: () -> Unit,
     onInfo: () -> Unit,
     modifier: Modifier = Modifier,
+    selected: Boolean = false,
 ) {
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
@@ -323,41 +332,60 @@ private fun SwipeableHistoryRow(
             }
         },
     ) {
-        HistoryRow(entry, name, onCall, onInfo)
+        HistoryRow(entry, name, onCall, onInfo, selected)
     }
 }
 
+/**
+ * Below this row width (the list pane beside a detail, at its narrowest) the
+ * time moves from its own trailing column into the supporting line, so the
+ * name keeps its room and neither wraps a letter at a time.
+ */
+internal val InlineTimeRowWidth = 360.dp
+
+/** The supporting line of a history row: the call summary, and the time when it has no column of its own. */
+internal fun historySupporting(summary: String, time: String, rowWidth: Dp): String =
+    if (rowWidth < InlineTimeRowWidth) "$summary · $time" else summary
+
 @Composable
-private fun HistoryRow(entry: CallHistoryEntry, name: String, onCall: () -> Unit, onInfo: () -> Unit) {
+private fun HistoryRow(entry: CallHistoryEntry, name: String, onCall: () -> Unit, onInfo: () -> Unit, selected: Boolean) {
     val context = LocalContext.current
     val (icon, tint) = directionIcon(entry)
     val missed = entry.missed || entry.rejected
     val time = remember(entry.timestamp) { DateFormat.getTimeFormat(context).format(Date(entry.timestamp)) }
-    AriaListItem(
-        headline = name,
-        headlineColor = if (missed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        supporting = CallHistoryRecorder.summary(entry),
-        supportingIcon = icon,
-        supportingIconTint = tint,
-        supportingIconDescription = directionLabel(entry),
-        leading = { Avatar(name, key = entry.remoteUri) },
-        trailing = {
-            Text(
-                time,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            IconButton(onClick = onInfo) {
-                AriaIcon(
-                    AriaIcons.Info,
-                    stringResource(R.string.ui_history_details, name),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        onClick = onCall,
-        onClickLabel = stringResource(R.string.ui_history_call_back),
-    )
+    BoxWithConstraints {
+        val inlineTime = maxWidth < InlineTimeRowWidth
+        AriaListItem(
+            headline = name,
+            headlineColor = if (missed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            supporting = historySupporting(CallHistoryRecorder.summary(entry), time, maxWidth),
+            supportingIcon = icon,
+            supportingIconTint = tint,
+            supportingIconDescription = directionLabel(entry),
+            leading = { Avatar(name, key = entry.remoteUri) },
+            trailing = {
+                if (!inlineTime) {
+                    Text(
+                        time,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                IconButton(onClick = onInfo) {
+                    AriaIcon(
+                        AriaIcons.Info,
+                        stringResource(R.string.ui_history_details, name),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            onClick = onCall,
+            onClickLabel = stringResource(R.string.ui_history_call_back),
+            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        )
+    }
 }
 
 /** The PBX's name, else the address book's, else the number formatted for reading. */
