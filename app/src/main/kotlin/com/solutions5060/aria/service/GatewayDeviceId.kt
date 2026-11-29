@@ -44,6 +44,12 @@ class GatewayDeviceIds(private val store: Store) {
 
     fun pbx(): String? = store.get(KEY_PBX)
 
+    /**
+     * The `+sip.instance` the PBX holds this device's registration under: the
+     * gateway registers on the device's behalf as `urn:uuid:<gateway id>`.
+     */
+    fun sipInstance(): String? = gateway()?.let { "urn:uuid:$it" }
+
     /** A `registered` event or a `register_device` response: keep the latest id. Returns whether it changed. */
     fun onRegistered(deviceId: String): Boolean {
         if (deviceId.isBlank()) return false

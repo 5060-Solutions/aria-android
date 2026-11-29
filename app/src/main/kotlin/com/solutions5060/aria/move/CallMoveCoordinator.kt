@@ -12,7 +12,7 @@ import com.solutions5060.aria.proximity.HandoffNotifier
 import com.solutions5060.aria.proximity.HandoffPrefs
 import com.solutions5060.aria.pbx.withAuth
 import com.solutions5060.aria.service.DiagLog
-import com.solutions5060.aria.service.EngineManager
+import com.solutions5060.aria.service.GatewayDeviceIds
 import com.solutions5060.aria.service.PbxApiClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -115,6 +115,9 @@ object CallMoveCoordinator {
 
     @Volatile
     private var ownRegistrationId: String? = null
+
+    /** The urn [ownRegistrationId] was read for: a new gateway id means a new registration. */
+    private var ownRegistrationUrn: String? = null
 
     private var deviceNames = mapOf<String, String>()
 
@@ -396,12 +399,19 @@ object CallMoveCoordinator {
 
     /** This device's registration id: `/me/devices/current` by its `+sip.instance` urn. */
     fun ownRegistration(auth: StoredPbxAuth): String {
-        ownRegistrationId?.let { return it }
-        val api = PbxApiClient(auth.apiUrl())
         val urn = sipInstance(appContext)
-        val device = auth.withAuth { api.currentDevice(it, urn) }
+        ownRegistrationId?.takeIf { ownRegistrationUrn == urn }?.let { return it }
+        val api = PbxApiClient(auth.apiUrl())
+        // A 404 here means the PBX has no registration under this urn, not that
+        // a call ended: report it as a failure, never as "That call has ended".
+        val device = try {
+            auth.withAuth { api.currentDevice(it, urn) }
+        } catch (e: PbxApiClient.HttpException) {
+            if (e.code == 404) throw IllegalStateException("This device is not registered") else throw e
+        }
         val id = MoveJson.device(device)?.registrationId ?: throw IllegalStateException("This device is not registered")
         ownRegistrationId = id
+        ownRegistrationUrn = urn
         return id
     }
 
@@ -416,21 +426,19 @@ object CallMoveCoordinator {
 
     /**
      * The `+sip.instance` urn this install registers with: `urn:uuid:` and
-     * the PBX device id the registration returned (a stable per-install id).
+     * the id the push gateway knows this device by, which is what the gateway
+     * puts in its REGISTER to the PBX (not the PBX's own device id; the two
+     * differ, and asking by the PBX's id finds no device).
      */
-    fun sipInstance(context: Context): String {
-        val id = context.getSharedPreferences(EngineManager.PREFS_NAME, Context.MODE_PRIVATE)
-            .getString("device_id", null)
-            ?: throw IllegalStateException("This device is not registered")
-        return "urn:uuid:$id"
-    }
+    fun sipInstance(context: Context): String =
+        GatewayDeviceIds.of(context).sipInstance() ?: throw IllegalStateException("This device is not registered")
 
-    /** Clears what belongs to one account (sign-out). */
     /** This device registered again or the network changed: read its registration id afresh next time. */
     fun forgetOwnRegistration() {
         ownRegistrationId = null
     }
 
+    /** Clears what belongs to one account (sign-out). */
     fun reset() {
         session.reset()
         while (_notices.tryReceive().isSuccess) { /* drop what was not shown */ }

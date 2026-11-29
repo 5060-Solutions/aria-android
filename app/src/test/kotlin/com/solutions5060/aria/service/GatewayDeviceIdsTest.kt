@@ -74,4 +74,25 @@ class GatewayDeviceIdsTest {
         assertNull(map[GatewayDeviceIds.KEY_GATEWAY])
         assertEquals("pbx-1", map[GatewayDeviceIds.KEY_PBX])
     }
+
+    @Test
+    fun theSipInstanceIsTheGatewayIdNotThePbxId() {
+        // The gateway REGISTERs as urn:uuid:<gateway id>; the PBX's own device
+        // id names no registration, so "Move here" found no device by it.
+        map[GatewayDeviceIds.KEY_PBX] = "pbx-1"
+        map[GatewayDeviceIds.KEY_GATEWAY] = "gw-1"
+        assertEquals("urn:uuid:gw-1", ids.sipInstance())
+    }
+
+    @Test
+    fun theSipInstanceFollowsTheLatestGatewayRegistration() {
+        map[GatewayDeviceIds.KEY_GATEWAY] = "gw-1"
+        ids.onRegistered("gw-2")
+        assertEquals("urn:uuid:gw-2", ids.sipInstance())
+    }
+
+    @Test
+    fun noSipInstanceBeforeAnyRegistration() {
+        assertNull(ids.sipInstance())
+    }
 }
