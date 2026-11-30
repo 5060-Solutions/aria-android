@@ -29,6 +29,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -407,11 +410,57 @@ class AriaUiTest {
         compose.onNodeWithTag(com.solutions5060.aria.ui.settings.HoldSettingsTags.ROW).assertDoesNotExist()
     }
 
+    // ── Wide windows and store scenes ────────────────────────────────
+
+    @Test
+    fun theCallTopBarSpansTheWholeWindowWithOneCallOrTwo() {
+        for (scene in listOf("in-call", "two-calls")) {
+            launch(scene)
+            val width = compose.onRoot().fetchSemanticsNode().boundsInRoot.width
+            val capsule = compose.onNodeWithTag(CallScreenTags.ENCRYPTED).fetchSemanticsNode().boundsInRoot
+            val menu = compose.onNodeWithContentDescription(str(R.string.ui_call_more)).fetchSemanticsNode().boundsInRoot
+            // Centred over the window, not over the caller column of a two-column landscape layout.
+            assertEquals("$scene: capsule centre", width / 2, capsule.center.x, width * 0.03f)
+            assertTrue("$scene: the overflow menu sits at the far edge", menu.right > width * 0.85f)
+            scenario?.close()
+        }
+    }
+
+    @Test
+    fun theMoveToSceneOpensTheSheetWithTheSeatsOtherDevices() {
+        launch("move-to")
+        compose.onNodeWithText(str(R.string.move_sheet_title)).assertIsDisplayed()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Desk phone").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Desk phone").assertIsDisplayed()
+        compose.onNodeWithText("Aria on Mac").assertIsDisplayed()
+    }
+
+    @Test
+    fun theMessagesThreadSceneOpensItsConversation() {
+        launch("messages-thread")
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("3 works. Room B on the second floor.", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodesWithText("Perfect, see you at 3. I'll bring the signed copy.", substring = true)
+            .onFirst().assertIsDisplayed()
+    }
+
+    @Test
+    fun contactsShowTheFirstPersonBesideTheListWhenThereIsRoomForTwoPanes() {
+        launch("main", tab = "contacts")
+        val widthDp = context.resources.configuration.screenWidthDp.dp
+        val panes = widthDp >= 600.dp && com.solutions5060.aria.ui.adaptive.PaneLayout.twoPaneWindow(widthDp)
+        // The first person's numbers, each on its own row, appear only in the detail pane (a phone shows them in a sheet).
+        val shown = compose.onAllNodesWithText("(555) 201-4499").fetchSemanticsNodes().isNotEmpty()
+        assertEquals(panes, shown)
+    }
+
     // ── Launch permissions ───────────────────────────────────────────
 
     @Test
     fun noSceneRaisesAPermissionDialogAtLaunch() {
-        for (scene in listOf("onboarding", "main", "incoming", "in-call", "in-call-unencrypted", "two-calls", "call-waiting", "in-call-hold-for-me", "incoming-hold-return")) {
+        for (scene in listOf("onboarding", "main", "incoming", "in-call", "in-call-unencrypted", "two-calls", "call-waiting", "in-call-hold-for-me", "incoming-hold-return", "messages-thread", "move-to")) {
             launch(scene)
             scenario?.close()
         }

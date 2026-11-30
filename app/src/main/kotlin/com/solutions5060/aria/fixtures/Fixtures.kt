@@ -9,6 +9,11 @@ import com.solutions5060.aria.call.AudioRouteType
 import com.solutions5060.aria.call.CallManager
 import com.solutions5060.aria.call.CallPhase
 import com.solutions5060.aria.call.CallUiState
+import com.solutions5060.aria.messaging.Conversation
+import com.solutions5060.aria.messaging.DeliveryStatus
+import com.solutions5060.aria.messaging.Inbox
+import com.solutions5060.aria.messaging.MessageThread
+import com.solutions5060.aria.messaging.ThreadMessage
 import com.solutions5060.aria.history.CallHistoryEntry
 import com.solutions5060.aria.hold.HoldApi
 import com.solutions5060.aria.hold.HoldForMeCoordinator
@@ -18,6 +23,7 @@ import com.solutions5060.aria.hold.HoldWait
 import com.solutions5060.aria.hold.TranscriptLine
 import com.solutions5060.aria.move.ActiveCall
 import com.solutions5060.aria.move.CallMoveCoordinator
+import com.solutions5060.aria.move.MoveDevice
 import com.solutions5060.aria.move.MoveEvent
 import com.solutions5060.aria.ui.contacts.Contact
 import com.solutions5060.aria.voicemail.VoicemailMessage
@@ -59,7 +65,7 @@ object Fixtures {
     /** `--ez aria.fixture.playing true`: the first voicemail is expanded and playing. */
     const val EXTRA_PLAYING = "aria.fixture.playing"
 
-    /** `--es aria.fixture.sheet <name>`: a sheet open on top of the scene (e.g. "connection", "keypad"). */
+    /** `--es aria.fixture.sheet <name>`: a sheet open on top of the scene ("connection", "keypad", "move"). */
     const val EXTRA_SHEET = "aria.fixture.sheet"
 
     /** `--ez aria.fixture.noHoldForMe true`: the PBX does not offer Hold for me (its `features` lacks the flag). */
@@ -169,6 +175,12 @@ enum class FixtureScene(val id: String) {
 
     /** A call ringing in because the business ("Acme Bank") is back, with the assistant's transcript. */
     INCOMING_HOLD_RETURN("incoming-hold-return"),
+
+    /** No call: the Messages tab with a conversation open. */
+    MESSAGES_THREAD("messages-thread"),
+
+    /** One connected call with the Move call sheet open, listing the seat's other devices. */
+    MOVE_TO("move-to"),
 }
 
 data class FixtureAccount(
@@ -200,7 +212,19 @@ data class FixtureSet(
     val sheet: String? = null,
     /** Whether the PBX offers Hold for me to this account (`/me` `features`). */
     val holdForMe: Boolean = false,
+    /** The seat's texting inbox and its conversations; null for a seat without one. */
+    val messages: FixtureMessages? = null,
+    /** The seat's other devices, as the Move call sheet lists them. */
+    val moveTargets: List<MoveDevice> = emptyList(),
 ) {
+    /** The sheet open over the scene: an explicit `aria.fixture.sheet`, else the one the scene is about. */
+    val openSheet: String?
+        get() = sheet ?: if (scene == FixtureScene.MOVE_TO) "move" else null
+
+    /** The conversation open on start, as (inbox id, remote number). */
+    val openThread: Pair<String, String>?
+        get() = if (scene == FixtureScene.MESSAGES_THREAD) messages?.let { it.inbox.didId to it.threadNumber } else null
+
     companion object {
         fun standard(
             scene: FixtureScene = FixtureScene.MAIN,
@@ -221,14 +245,30 @@ data class FixtureSet(
                 contacts = FixtureData.contacts,
                 voicemail = voicemail,
                 calls = FixtureData.calls(scene, nowElapsed),
-                startTab = startTab,
+                startTab = startTab ?: if (scene == FixtureScene.MESSAGES_THREAD) "messages" else null,
                 dialNumber = dialNumber,
                 voicemailPlayingId = if (voicemailPlaying) voicemail.first().id else null,
                 sheet = sheet,
                 holdForMe = holdForMe,
+                messages = FixtureData.messages(nowMillis),
+                moveTargets = FixtureData.moveTargets,
             )
         }
     }
+}
+
+/** A texting seat's one inbox, its conversations (newest first) and their messages. */
+data class FixtureMessages(
+    val inbox: Inbox,
+    val conversations: List<Conversation>,
+    /** Remote numbers whose newest message has not been read. */
+    val unread: Set<String>,
+    /** The conversation the `messages-thread` scene opens. */
+    val threadNumber: String,
+    private val threads: Map<String, List<ThreadMessage>>,
+) {
+    /** The messages with [number], newest first as the server sends them. */
+    fun thread(number: String) = MessageThread(number, optedOut = false, messages = threads[number].orEmpty())
 }
 
 /** The sample data itself. Names and numbers are fictional (555 numbers). */
@@ -332,6 +372,64 @@ object FixtureData {
         )
     }
 
+    /** The seat's other devices: a desk phone and the Mac app, both online. */
+    val moveTargets = listOf(
+        MoveDevice("reg-fixture-desk", "Desk phone", userAgent = null, transport = "udp", online = true),
+        MoveDevice("reg-fixture-mac", "Aria on Mac", userAgent = null, transport = "tls", online = true),
+    )
+
+    /** The seat's texting number and five conversations; the newest, with Amelia Chen, is unread. */
+    fun messages(now: Long): FixtureMessages {
+        fun at(minutesAgo: Long) =
+            OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(now - minutesAgo * 60_000L), ZoneOffset.UTC).toString()
+        fun conversation(number: String, count: Int, body: String, direction: String, minutesAgo: Long) = Conversation(
+            remoteNumber = number,
+            messageCount = count,
+            lastBody = body,
+            lastDirection = direction,
+            lastStatus = if (direction == "inbound") "received" else "delivered",
+            lastAt = at(minutesAgo),
+            lastHasMedia = false,
+            optedOut = false,
+        )
+        fun message(id: String, outbound: Boolean, body: String, minutesAgo: Long) = ThreadMessage(
+            id = id,
+            outbound = outbound,
+            body = body,
+            status = if (outbound) DeliveryStatus.DELIVERED else DeliveryStatus.RECEIVED,
+            errorMessage = null,
+            autoReply = false,
+            createdAt = at(minutesAgo),
+            attachments = emptyList(),
+        )
+        val amelia = "+15552014410"
+        val conversations = listOf(
+            conversation(amelia, 5, "Perfect, see you at 3. I'll bring the signed copy.", "inbound", 4),
+            conversation("+15554027781", 3, "Thanks, contract is attached.", "outbound", 52),
+            conversation("+15556103345", 8, "Rack two is in, phones all registered.", "inbound", 5 * 60),
+            conversation("+15557421108", 2, "Can we move Thursday's call to 11?", "inbound", 26 * 60),
+            conversation("+15553569921", 1, "Your appointment is confirmed for Thursday at 10:30.", "outbound", 50 * 60),
+        )
+        val threads = conversations.associate { c ->
+            c.remoteNumber to listOf(message("fx-${c.remoteNumber}", !c.lastIsInbound, c.lastBody, 60))
+        } + mapOf(
+            amelia to listOf(
+                message("fx-m5", false, "Perfect, see you at 3. I'll bring the signed copy.", 4),
+                message("fx-m4", true, "3 works. Room B on the second floor.", 9),
+                message("fx-m3", false, "Could we push it to 3? My train is running late.", 14),
+                message("fx-m2", true, "Hi Amelia, still on for 2 pm today?", 80),
+                message("fx-m1", false, "Morning! Contract is ready for review.", 180),
+            ),
+        )
+        return FixtureMessages(
+            inbox = Inbox(didId = "did-fixture-1", number = "+15552000100", enabled = true),
+            conversations = conversations,
+            unread = setOf(amelia),
+            threadNumber = amelia,
+            threads = threads,
+        )
+    }
+
     /** The PBX's record of [calls]' outgoing call, as `GET /me/calls/active` lists it. */
     val pbxCall = ActiveCall(
         id = "fixture-pbx-call-a",
@@ -384,7 +482,7 @@ object FixtureData {
             audio = audio,
         )
         return when (scene) {
-            FixtureScene.ONBOARDING, FixtureScene.MAIN, FixtureScene.HOLD_WAITING -> emptyList()
+            FixtureScene.ONBOARDING, FixtureScene.MAIN, FixtureScene.HOLD_WAITING, FixtureScene.MESSAGES_THREAD -> emptyList()
             FixtureScene.INCOMING -> listOf(ben)
             FixtureScene.INCOMING_HOLD_RETURN -> listOf(
                 ben.copy(
@@ -395,7 +493,7 @@ object FixtureData {
                     holdReturnName = "Acme Bank",
                 ),
             )
-            FixtureScene.IN_CALL, FixtureScene.IN_CALL_HOLD_FOR_ME -> listOf(amelia)
+            FixtureScene.IN_CALL, FixtureScene.IN_CALL_HOLD_FOR_ME, FixtureScene.MOVE_TO -> listOf(amelia)
             FixtureScene.IN_CALL_UNENCRYPTED -> listOf(amelia.copy(encrypted = false))
             FixtureScene.TWO_CALLS -> listOf(
                 amelia.copy(phase = CallPhase.HELD, onHold = true),

@@ -72,7 +72,8 @@ object PhoneFormat {
 
     /**
      * A number in a list: national format in [country], international elsewhere. Extensions,
-     * names, star codes, short codes and invalid numbers come back as they are.
+     * names, star codes, short codes and invalid numbers come back as they are; a NANP number
+     * of the right shape is formatted even when its area code is not in the metadata.
      */
     fun display(number: String, country: String = DialCountry.state.value): String {
         if (!isNumberLike(number)) return number
@@ -81,13 +82,27 @@ object PhoneFormat {
         if (s.filter { it.isDigit() }.length < MIN_NATIONAL_DIGITS) return number
         val region = regionOrDefault(country)
         val parsed = parse(s, if (international) null else region) ?: return number
-        if (!util.isValidNumber(parsed)) return number
-        val home = util.getRegionCodeForNumber(parsed) == region
+        val home = when {
+            util.isValidNumber(parsed) -> util.getRegionCodeForNumber(parsed) == region
+            // A well-formed NANP number in an area code the metadata does not list (a new overlay, or the
+            // fictional 555 numbers of samples) still reads "(555) 201-4410", as the dialer shows it typed.
+            isNanpShaped(parsed) -> util.getCountryCodeForRegion(region) == NANP_COUNTRY_CODE
+            else -> return number
+        }
         return util.format(
             parsed,
             if (home) PhoneNumberUtil.PhoneNumberFormat.NATIONAL else PhoneNumberUtil.PhoneNumberFormat.INTERNATIONAL,
         )
     }
+
+    private const val NANP_COUNTRY_CODE = 1
+
+    /** NXX-NXX-XXXX: area code and exchange each start with 2-9. */
+    private val NANP_NATIONAL = Regex("[2-9]\\d{2}[2-9]\\d{6}")
+
+    private fun isNanpShaped(number: com.google.i18n.phonenumbers.Phonenumber.PhoneNumber) =
+        number.countryCode == NANP_COUNTRY_CODE && !number.hasExtension() &&
+            NANP_NATIONAL.matches(util.getNationalSignificantNumber(number))
 
     private fun parse(s: String, region: String?) = try {
         util.parse(s, region)

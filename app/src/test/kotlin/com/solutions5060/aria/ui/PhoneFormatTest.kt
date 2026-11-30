@@ -103,6 +103,20 @@ class PhoneFormatTest {
     }
 
     @Test
+    fun wellFormedNanpNumbersOutsideTheMetadataStillFormat() {
+        // 555 is not an assigned area code, so libphonenumber calls these invalid; the history
+        // detail pane showed "+15552014410" while the dialer typed the same number as "(555) 201-4410".
+        assertEquals("(555) 201-4410", PhoneFormat.display("+15552014410", "US"))
+        assertEquals("(555) 201-4410", PhoneFormat.display("5552014410", "US"))
+        assertEquals("(555) 201-4410", PhoneFormat.display("+15552014410", "CA"))
+        assertEquals("+1 555-201-4410", PhoneFormat.display("+15552014410", "GB"))
+        // Not NANP-shaped (exchange or area code starting 0 or 1): left as they are.
+        listOf("+15550100100", "+11552014410", "0000000000", "+1555201441").forEach {
+            assertEquals(it, PhoneFormat.display(it, "US"))
+        }
+    }
+
+    @Test
     fun listsLeaveNonNumbersAlone() {
         listOf("Front Desk", "1000", "*97", "sip:alice@example.com", "alice@example.com", "911", "", "12345", "+1", "0000000000")
             .forEach { assertEquals(it, PhoneFormat.display(it, "US")) }

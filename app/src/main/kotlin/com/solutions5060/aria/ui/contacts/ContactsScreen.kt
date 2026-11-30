@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +49,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.solutions5060.aria.R
 import com.solutions5060.aria.fixtures.Fixtures
+import com.solutions5060.aria.ui.adaptive.ListDetail
+import com.solutions5060.aria.ui.adaptive.isTwoPaneWindow
+import com.solutions5060.aria.ui.adaptive.selectedOrFirst
 import com.solutions5060.aria.ui.call.CallSheet
 import com.solutions5060.aria.ui.components.AriaIcon
 import com.solutions5060.aria.ui.components.AriaListItem
@@ -94,11 +100,16 @@ fun ContactsScreen(onCall: (String) -> Unit) {
     val shown = remember(people, query) { ContactGrouping.search(people, query) }
     val favorites = remember(people) { people.filter { it.starred } }
 
-    open?.let { person ->
+    // Windows with room for both panes (as History and Voicemail): the chosen person's numbers beside
+    // the list, else the first in it, instead of a list stretched across the width and a sheet.
+    val twoPane = isTwoPaneWindow()
+    val shownKey = if (twoPane) selectedOrFirst(open?.key, shown.map { it.key }) else null
+    BackHandler(enabled = twoPane && open != null && open?.key != shown.firstOrNull()?.key) { open = null }
+    open?.takeIf { !twoPane }?.let { person ->
         ContactSheet(person = person, onCall = { number -> open = null; onCall(number) }, onDismiss = { open = null })
     }
 
-    AriaScreen(title = stringResource(R.string.ui_tab_contacts)) { padding ->
+    val listPane: @Composable (PaddingValues) -> Unit = { padding ->
         Box(
             Modifier
                 .fillMaxSize()
@@ -189,11 +200,37 @@ fun ContactsScreen(onCall: (String) -> Unit) {
                                 modifier = Modifier
                                     .padding(horizontal = Spacing.screen)
                                     .animateItem(),
+                                containerColor = if (person.key == shownKey) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainer
+                                },
                             )
                         }
                     }
                 }
             }
+        }
+    }
+
+    AriaScreen(title = stringResource(R.string.ui_tab_contacts)) { padding ->
+        if (twoPane && hasPermission) {
+            ListDetail(
+                list = { listPane(PaddingValues()) },
+                detail = {
+                    shown.firstOrNull { it.key == shownKey }?.let { person ->
+                        Column(
+                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.screen),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        ) {
+                            ContactContent(person, onCall, showName = true)
+                        }
+                    }
+                },
+                modifier = Modifier.padding(padding),
+            )
+        } else {
+            listPane(padding)
         }
     }
 }
@@ -271,23 +308,41 @@ private fun Favorites(people: List<ContactPerson>, onOpen: (ContactPerson) -> Un
 @Composable
 private fun ContactSheet(person: ContactPerson, onCall: (String) -> Unit, onDismiss: () -> Unit) {
     CallSheet(title = person.name, onDismiss = onDismiss) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Avatar(person.name, key = person.key, size = Sizes.avatarLarge)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.rowGap)) {
-            person.numbers.forEach { number ->
-                AriaListItem(
-                    headline = com.solutions5060.aria.ui.components.PhoneFormat.display(number.phoneNumber),
-                    supporting = number.label,
-                    trailing = {
-                        FilledTonalIconButton(onClick = { onCall(number.phoneNumber) }) {
-                            AriaIcon(AriaIcons.Call, stringResource(R.string.ui_history_call_name, number.phoneNumber))
-                        }
-                    },
-                    onClick = { onCall(number.phoneNumber) },
-                    onClickLabel = stringResource(R.string.ui_dialer_call),
-                )
-            }
+        ContactContent(person, onCall)
+    }
+}
+
+/** The person's avatar and each number with a call button: in the sheet on a phone, the detail pane on a wide window. */
+@Composable
+private fun ContactContent(person: ContactPerson, onCall: (String) -> Unit, showName: Boolean = false) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Avatar(person.name, key = person.key, size = Sizes.avatarLarge)
+    }
+    if (showName) {
+        // The sheet titles itself with the name; the pane has no title of its own.
+        Text(
+            person.name,
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = Spacing.xs)
+                .semantics { heading() },
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.rowGap)) {
+        person.numbers.forEach { number ->
+            AriaListItem(
+                headline = com.solutions5060.aria.ui.components.PhoneFormat.display(number.phoneNumber),
+                supporting = number.label,
+                trailing = {
+                    FilledTonalIconButton(onClick = { onCall(number.phoneNumber) }) {
+                        AriaIcon(AriaIcons.Call, stringResource(R.string.ui_history_call_name, number.phoneNumber))
+                    }
+                },
+                onClick = { onCall(number.phoneNumber) },
+                onClickLabel = stringResource(R.string.ui_dialer_call),
+            )
         }
     }
 }

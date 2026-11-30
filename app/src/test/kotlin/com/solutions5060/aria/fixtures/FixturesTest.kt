@@ -112,4 +112,52 @@ class FixturesTest {
         assertTrue(s.holdForMe)
         assertEquals(2, FixtureData.holdReturnTranscript.size)
     }
+
+    @Test
+    fun messagesThreadSceneOpensTheUnreadConversationOnTheMessagesTab() {
+        val s = set(FixtureScene.MESSAGES_THREAD)
+        assertEquals("messages-thread", FixtureScene.MESSAGES_THREAD.id)
+        assertTrue(s.calls.isEmpty())
+        assertEquals("messages", s.startTab)
+        val messages = assertNotNullAndGet(s.messages)
+        val (did, number) = assertNotNullAndGet(s.openThread)
+        assertEquals(messages.inbox.didId, did)
+        assertEquals(messages.conversations.first().remoteNumber, number)
+        assertTrue(number in messages.unread)
+        val thread = messages.thread(number)
+        assertTrue(thread.messages.size >= 4)
+        assertTrue(thread.messages.any { it.outbound } && thread.messages.any { !it.outbound })
+        // Newest first, as the server sends them, and its newest is the conversation's preview.
+        assertEquals(thread.messages.sortedByDescending { it.createdAt }, thread.messages)
+        assertEquals(messages.conversations.first().lastBody, thread.messages.first().body)
+        // Every conversation opens on something.
+        messages.conversations.forEach { assertTrue(messages.thread(it.remoteNumber).messages.isNotEmpty()) }
+    }
+
+    @Test
+    fun everySignedInSceneIsATextingSeatButOnlyTheThreadSceneOpensOne() {
+        FixtureScene.entries.forEach { scene ->
+            assertNotNull(scene.id, set(scene).messages)
+            if (scene != FixtureScene.MESSAGES_THREAD) assertNull(scene.id, set(scene).openThread)
+        }
+        assertNull(set(FixtureScene.MAIN).startTab)
+        assertEquals("history", FixtureSet.standard(FixtureScene.MESSAGES_THREAD, startTab = "history", nowMillis = 1L, nowElapsed = 1L).startTab)
+    }
+
+    @Test
+    fun moveToSceneIsTheConnectedCallWithTheMoveSheetOpen() {
+        val s = set(FixtureScene.MOVE_TO)
+        assertEquals("move-to", FixtureScene.MOVE_TO.id)
+        assertEquals(set(FixtureScene.IN_CALL).calls, s.calls)
+        assertEquals("move", s.openSheet)
+        assertEquals(listOf("Desk phone", "Aria on Mac"), s.moveTargets.map { it.label })
+        assertNull(set(FixtureScene.IN_CALL).openSheet)
+        // An explicit sheet still wins.
+        assertEquals("keypad", FixtureSet.standard(FixtureScene.MOVE_TO, sheet = "keypad", nowMillis = 1L, nowElapsed = 1L).openSheet)
+    }
+
+    private fun <T : Any> assertNotNullAndGet(value: T?): T {
+        assertNotNull(value)
+        return value!!
+    }
 }
