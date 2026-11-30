@@ -1,5 +1,7 @@
 package com.solutions5060.aria.ui.history
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,7 +55,10 @@ internal fun ColumnScope.CallInfoContent(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(bottom = Spacing.xs),
         ) {
-            Avatar(entry.remoteName, key = entry.remoteUri)
+            val country by com.solutions5060.aria.pbx.DialCountry.state.collectAsState()
+            val flag = com.solutions5060.aria.ui.components.CountryFlags.forNumber(entry.dialNumber, country)
+                ?.let { com.solutions5060.aria.ui.components.CountryFlags.flag(it) }
+            Avatar(entry.remoteName, key = entry.remoteUri, flag = flag)
             Column {
                 Text(name, style = MaterialTheme.typography.titleMedium)
                 if (entry.remoteName != null) {

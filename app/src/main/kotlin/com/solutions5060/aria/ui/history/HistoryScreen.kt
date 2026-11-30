@@ -24,6 +24,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -353,6 +354,11 @@ private fun HistoryRow(entry: CallHistoryEntry, name: String, onCall: () -> Unit
     val (icon, tint) = directionIcon(entry)
     val missed = entry.missed || entry.rejected
     val time = remember(entry.timestamp) { DateFormat.getTimeFormat(context).format(Date(entry.timestamp)) }
+    val country by com.solutions5060.aria.pbx.DialCountry.state.collectAsState()
+    val flag = remember(entry.dialNumber, country) {
+        com.solutions5060.aria.ui.components.CountryFlags.forNumber(entry.dialNumber, country)
+            ?.let { com.solutions5060.aria.ui.components.CountryFlags.flag(it) }
+    }
     BoxWithConstraints {
         val inlineTime = maxWidth < InlineTimeRowWidth
         AriaListItem(
@@ -362,7 +368,7 @@ private fun HistoryRow(entry: CallHistoryEntry, name: String, onCall: () -> Unit
             supportingIcon = icon,
             supportingIconTint = tint,
             supportingIconDescription = directionLabel(entry),
-            leading = { Avatar(name, key = entry.remoteUri) },
+            leading = { Avatar(name, key = entry.remoteUri, flag = flag) },
             trailing = {
                 if (!inlineTime) {
                     Text(

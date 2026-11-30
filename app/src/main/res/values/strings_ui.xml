@@ -101,6 +101,10 @@
     <!-- Review fixes -->
     <string name="ui_status_reconnecting">Reconnecting…</string>
     <string name="ui_connection_node">Gateway node</string>
+    <string name="ui_dialer_country_chip">Country: %1$s, +%2$s. Change country</string>
+    <string name="ui_dialer_country_title">Select country</string>
+    <string name="ui_dialer_country_search">Search country</string>
+    <string name="ui_dialer_country_close">Close</string>
     <string name="ui_dialer_hint">Enter a number</string>
     <string name="ui_call_quality">Call quality %1$s</string>
     <string name="ui_call_quality_good">Good</string>

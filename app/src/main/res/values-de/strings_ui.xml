@@ -81,6 +81,10 @@
     <string name="ui_call_announce_recording">Aufnahme gestartet</string>
     <string name="ui_status_reconnecting">Verbindung wird wiederhergestellt…</string>
     <string name="ui_connection_node">Gateway-Knoten</string>
+    <string name="ui_dialer_country_chip">Land: %1$s, +%2$s. Land ändern</string>
+    <string name="ui_dialer_country_title">Land wählen</string>
+    <string name="ui_dialer_country_search">Land suchen</string>
+    <string name="ui_dialer_country_close">Schließen</string>
     <string name="ui_dialer_hint">Nummer eingeben</string>
     <string name="ui_call_quality">Anrufqualität %1$s</string>
     <string name="ui_call_quality_good">Gut</string>

@@ -73,6 +73,7 @@ import com.solutions5060.aria.ui.adaptive.isWideWindow
 import com.solutions5060.aria.ui.components.AriaIcon
 import com.solutions5060.aria.ui.components.CallActionButton
 import com.solutions5060.aria.ui.components.CallActionKind
+import com.solutions5060.aria.ui.components.CountryFlags
 import com.solutions5060.aria.ui.components.DialKey
 import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.ui.components.LocalSnackbarHostState
@@ -161,6 +162,11 @@ fun DialerScreen(
     // Formatting is display only: `number` stays the typed digits and is what is dialed.
     val shown = remember(number, country) { PhoneFormat.asYouType(number, country) }
     val hint = remember(number, country) { PhoneFormat.hint(number, country) }
+    // The flag follows the number as typed (a +44 number shows the UK), else the default country.
+    val shownCountry = remember(number, country) { CountryFlags.forTyped(number, country) }
+    // Hidden for an extension or short code, as on the desktop.
+    val showCountry = number.isEmpty() || number.startsWith("+") || number.count { it.isDigit() } > 6
+    var pickingCountry by remember { mutableStateOf(false) }
     val match = remember(number, contacts) { ContactsSource.match(number, contacts) }
 
     fun type(digit: String) {
@@ -181,6 +187,17 @@ fun DialerScreen(
                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
             }
         }
+    }
+
+    if (pickingCountry) {
+        CountryPicker(
+            selected = country,
+            onPick = {
+                DialCountry.setUserPick(context, it)
+                pickingCountry = false
+            },
+            onDismiss = { pickingCountry = false },
+        )
     }
 
     if (showConnection) {
@@ -277,6 +294,29 @@ fun DialerScreen(
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (showCountry) {
+                        val chipLabel = stringResource(
+                            R.string.ui_dialer_country_chip,
+                            CountryFlags.name(shownCountry),
+                            CountryFlags.callingCode(shownCountry).orEmpty(),
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .combinedClickable(role = Role.Button, onClick = { pickingCountry = true })
+                                .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                                .semantics { contentDescription = chipLabel },
+                        ) {
+                            Text(CountryFlags.flag(shownCountry), style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "+" + CountryFlags.callingCode(shownCountry).orEmpty(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     // Always one display line, so the layout does not jump; a faint hint when empty.
                     BasicText(
                         text = if (number.isEmpty()) stringResource(R.string.ui_dialer_hint) else shown,

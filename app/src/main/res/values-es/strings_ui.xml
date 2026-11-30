@@ -81,6 +81,10 @@
     <string name="ui_call_announce_recording">Grabación iniciada</string>
     <string name="ui_status_reconnecting">Reconectando…</string>
     <string name="ui_connection_node">Nodo de pasarela</string>
+    <string name="ui_dialer_country_chip">País: %1$s, +%2$s. Cambiar país</string>
+    <string name="ui_dialer_country_title">Elegir país</string>
+    <string name="ui_dialer_country_search">Buscar país</string>
+    <string name="ui_dialer_country_close">Cerrar</string>
     <string name="ui_dialer_hint">Introduce un número</string>
     <string name="ui_call_quality">Calidad de llamada %1$s</string>
     <string name="ui_call_quality_good">Buena</string>
