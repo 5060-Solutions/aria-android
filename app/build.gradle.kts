@@ -161,7 +161,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
     // JSON parsing
-    implementation("org.json:json:20240303")
+    implementation("org.json:json:20260814")
 
     // Number formatting. The JVM artifact, not libphonenumber-android: it reads its
     // metadata from the classpath, so the formatting logic is unit-tested on the JVM.
@@ -173,7 +173,7 @@ dependencies {
     // Unit tests (JVM, src/test)
     testImplementation("junit:junit:4.13.2")
     // The android.jar stubs throw for org.json; tests need the real thing.
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20260814")
     // Fake time for the move watcher
     testImplementation(libs.kotlinx.coroutines.test)
     // PBX repositories against a local HTTP server
