@@ -7,9 +7,9 @@ import org.junit.Test
 class DialNumberTest {
 
     @Test
-    fun `national number valid in the pick is dialed as E164 digits`() {
-        assertEquals("18004444444", PhoneFormat.dialNumber("(800) 444-4444", "US", "GB"))
-        assertEquals("442079460958", PhoneFormat.dialNumber("020 7946 0958", "GB", "US"))
+    fun `national number valid in the pick is dialed as E164 with the plus`() {
+        assertEquals("+18004444444", PhoneFormat.dialNumber("(800) 444-4444", "US", "GB"))
+        assertEquals("+442079460958", PhoneFormat.dialNumber("020 7946 0958", "GB", "US"))
     }
 
     @Test

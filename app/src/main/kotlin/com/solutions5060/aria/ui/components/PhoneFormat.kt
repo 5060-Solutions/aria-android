@@ -111,10 +111,11 @@ object PhoneFormat {
     /**
      * What to dial for [typed], as the desktop's `formatDialNumber` does with its country
      * setting: a national number that is valid in the country the person [picked] is dialed
-     * as its E.164 digits, anything else as typed. Without a pick the PBX's numbering plan
+     * as E.164 with the "+", anything else as typed. Without a pick the PBX's numbering plan
      * decides, as before. Extensions, star codes, anything under seven digits, "+" numbers and
      * emergency numbers (for the picked and the [pbx] country alike) are never rewritten.
-     * (The desktop sends the digits without the "+"; so does this.)
+     * The "+" stays: the PBX reads a bare "442079460958" in the company's own plan and finds it
+     * malformed, but "+442079460958" is a UK number wherever the company is. (The desktop drops it.)
      */
     fun dialNumber(typed: String, picked: String?, pbx: String = DialCountry.FALLBACK): String {
         val s = sanitize(typed)
@@ -123,7 +124,7 @@ object PhoneFormat {
         val region = regionOrDefault(picked)
         val number = parse(s, region) ?: return typed
         if (!util.isValidNumberForRegion(number, region)) return typed
-        return util.format(number, PhoneNumberUtil.PhoneNumberFormat.E164).removePrefix("+")
+        return util.format(number, PhoneNumberUtil.PhoneNumberFormat.E164)
     }
 
     private fun isEmergency(digits: String, region: String): Boolean =
