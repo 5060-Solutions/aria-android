@@ -8,9 +8,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 
 /**
- * The country numbers are read in: the company's calling country from the PBX
- * (`GET /tenants/{id}/calling/settings` -> `country`), cached on the device, else the
- * device's region (SIM, then locale). Display only; it never changes what is dialed.
+ * The country numbers are read in: the person's own pick in the dialer's country picker,
+ * else the company's calling country from the PBX (`GET /tenants/{id}/calling/settings` ->
+ * `country`, cached on the device), else the device's region (SIM, then locale). It sets how
+ * numbers are displayed; only an explicit pick also shapes what is dialed
+ * (`PhoneFormat.dialNumber`). The pick is cleared with `setUserPick(context, null)`.
  */
 object DialCountry {
 
@@ -45,6 +47,12 @@ object DialCountry {
         )
         publish()
     }
+
+    /** The person's own pick, or null when they have not made one. */
+    val userPick: String? get() = user
+
+    /** The country the PBX last reported, or null. */
+    val pbxCountry: String? get() = pbx
 
     /** Remembers the PBX's country (null forgets it, falling back to the device's). */
     fun setFromPbx(context: Context, country: String?) {

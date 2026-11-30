@@ -23,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.solutions5060.aria.R
@@ -30,7 +32,13 @@ import com.solutions5060.aria.ui.components.CountryFlags
 
 /** The dialer's country picker: every country with its flag and calling code, searchable, [selected] marked. */
 @Composable
-fun CountryPicker(selected: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+fun CountryPicker(
+    selected: String,
+    onPick: (String) -> Unit,
+    onReset: () -> Unit,
+    hasPick: Boolean,
+    onDismiss: () -> Unit,
+) {
     var query by remember { mutableStateOf("") }
     val all = remember { CountryFlags.all() }
     val shown = remember(query) { all.filter { CountryFlags.matches(it, query) } }
@@ -47,6 +55,9 @@ fun CountryPicker(selected: String, onPick: (String) -> Unit, onDismiss: () -> U
                     prefix = { Text(CountryFlags.flag(selected) + " ") },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (hasPick) {
+                    TextButton(onClick = onReset) { Text(stringResource(R.string.ui_dialer_country_default)) }
+                }
                 LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
                     items(shown, key = { it }) { region ->
                         Row(
@@ -55,9 +66,14 @@ fun CountryPicker(selected: String, onPick: (String) -> Unit, onDismiss: () -> U
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) { onPick(region) },
+                                .clickable(role = Role.Button) { onPick(region) }
+                                .semantics(mergeDescendants = true) {},
                         ) {
-                            Text(CountryFlags.flag(region), style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                CountryFlags.flag(region),
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier.clearAndSetSemantics { },
+                            )
                             Text(
                                 CountryFlags.name(region),
                                 style = MaterialTheme.typography.bodyLarge,

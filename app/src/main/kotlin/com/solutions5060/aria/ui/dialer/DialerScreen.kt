@@ -7,12 +7,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -179,7 +181,7 @@ fun DialerScreen(
         val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
         if (number.isNotEmpty()) {
             prefs.edit { putString(KEY_LAST_DIALED, number) }
-            onCall(number)
+            onCall(PhoneFormat.dialNumber(number, DialCountry.userPick, DialCountry.pbxCountry ?: country))
         } else {
             // Empty: fill in the last number, like a desk phone's redial.
             prefs.getString(KEY_LAST_DIALED, null)?.takeIf { it.isNotEmpty() }?.let {
@@ -196,6 +198,11 @@ fun DialerScreen(
                 DialCountry.setUserPick(context, it)
                 pickingCountry = false
             },
+            onReset = {
+                DialCountry.setUserPick(context, null)
+                pickingCountry = false
+            },
+            hasPick = DialCountry.userPick != null,
             onDismiss = { pickingCountry = false },
         )
     }
@@ -305,7 +312,8 @@ fun DialerScreen(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .combinedClickable(role = Role.Button, onClick = { pickingCountry = true })
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button, onClick = { pickingCountry = true })
                                 .padding(horizontal = Spacing.md, vertical = Spacing.xs)
                                 .semantics { contentDescription = chipLabel },
                         ) {

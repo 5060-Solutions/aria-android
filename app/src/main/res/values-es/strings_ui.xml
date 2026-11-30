@@ -85,6 +85,7 @@
     <string name="ui_dialer_country_title">Elegir país</string>
     <string name="ui_dialer_country_search">Buscar país</string>
     <string name="ui_dialer_country_close">Cerrar</string>
+    <string name="ui_dialer_country_default">Usar el valor de la empresa</string>
     <string name="ui_dialer_hint">Introduce un número</string>
     <string name="ui_call_quality">Calidad de llamada %1$s</string>
     <string name="ui_call_quality_good">Buena</string>

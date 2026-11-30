@@ -77,4 +77,13 @@ class CountryFlagsTest {
         assertNull(CountryFlags.forNumber("Alice", "US"))
         assertNull(CountryFlags.forNumber("1234567", "US"))
     }
+
+    @Test
+    fun `non-geographic codes have no country`() {
+        assertEquals("GB", CountryFlags.forTyped("+800", "GB"))
+        assertEquals("US", CountryFlags.forTyped("+882", "US"))
+        assertEquals("GB", CountryFlags.forTyped("+80012345678", "GB"))
+        assertNull(CountryFlags.forNumber("+80012345678", "US"))
+        assertNull(CountryFlags.forNumber("+88213456789", "US"))
+    }
 }

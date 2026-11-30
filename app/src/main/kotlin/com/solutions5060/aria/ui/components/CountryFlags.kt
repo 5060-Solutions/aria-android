@@ -16,6 +16,9 @@ object CountryFlags {
     private const val REGIONAL_INDICATOR_BASE = 127397
     private const val MIN_NATIONAL_DIGITS = 7
 
+    /** libphonenumber's answers for "no country": unknown (ZZ) and the non-geographic codes (+800, +882...). */
+    private fun isCountry(region: String?): Boolean = region != null && region != "ZZ" && region != "001"
+
     /** The countries listed first in the picker, as on the desktop. */
     val popular = listOf("US", "GB", "CA", "AU", "DE", "FR", "ES", "IT", "JP", "CN", "IN", "BR", "MX")
 
@@ -64,19 +67,19 @@ object CountryFlags {
         if (s.startsWith("+")) {
             val digits = s.drop(1)
             parse(s, null)?.takeIf { util.isValidNumber(it) }?.let { util.getRegionCodeForNumber(it) }
-                ?.takeIf { it != "ZZ" }?.let { return it }
+                ?.takeIf { isCountry(it) }?.let { return it }
             for (len in 3 downTo 1) {
                 if (digits.length < len) continue
                 val code = digits.take(len).toInt()
                 val region = util.getRegionCodeForCountryCode(code)
-                if (region != "ZZ") return region
+                if (isCountry(region)) return region
             }
             return default
         }
         if (s.length < 3) return default
         val region = if (default in util.supportedRegions) default else "US"
         return parse(s, region)?.takeIf { util.isValidNumber(it) }
-            ?.let { util.getRegionCodeForNumber(it) }?.takeIf { it != "ZZ" } ?: default
+            ?.let { util.getRegionCodeForNumber(it) }?.takeIf { isCountry(it) } ?: default
     }
 
     /**
@@ -90,7 +93,7 @@ object CountryFlags {
         val region = if (default in util.supportedRegions) default else "US"
         val parsed = parse(s, if (s.startsWith("+")) null else region) ?: return null
         if (!util.isValidNumber(parsed)) return null
-        return util.getRegionCodeForNumber(parsed)?.takeIf { it != "ZZ" }
+        return util.getRegionCodeForNumber(parsed)?.takeIf { isCountry(it) }
     }
 
     private fun parse(s: String, region: String?) = try {

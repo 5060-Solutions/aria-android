@@ -105,6 +105,7 @@
     <string name="ui_dialer_country_title">Select country</string>
     <string name="ui_dialer_country_search">Search country</string>
     <string name="ui_dialer_country_close">Close</string>
+    <string name="ui_dialer_country_default">Use company default</string>
     <string name="ui_dialer_hint">Enter a number</string>
     <string name="ui_call_quality">Call quality %1$s</string>
     <string name="ui_call_quality_good">Good</string>
