@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
@@ -41,6 +42,7 @@ fun Avatar(
     key: String = name.orEmpty(),
     size: Dp = Sizes.avatar,
     shape: Shape = CircleShape,
+    flag: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val (container, content) = when (avatarSlot(key)) {
@@ -48,7 +50,7 @@ fun Avatar(
         1 -> colors.secondaryContainer to colors.onSecondaryContainer
         else -> colors.tertiaryContainer to colors.onTertiaryContainer
     }
-    AvatarContent(name, modifier, size, shape, container, content)
+    AvatarContent(name, modifier, size, shape, container, content, flag)
 }
 
 @Composable
@@ -59,6 +61,7 @@ internal fun AvatarContent(
     shape: Shape,
     container: Color,
     content: Color,
+    flag: String? = null,
 ) {
     val initials = initialsOf(name)
     val large = size >= Sizes.avatarLarge
@@ -71,7 +74,10 @@ internal fun AvatarContent(
         contentAlignment = Alignment.Center,
     ) {
         CappedFontScale(max = 1f) {
-            if (initials != null) {
+            if (!flag.isNullOrEmpty()) {
+                // A number's country, as the desktop shows it in place of the initials.
+                Text(flag, fontSize = with(LocalDensity.current) { (size * 0.5f).toSp() })
+            } else if (initials != null) {
                 val style: TextStyle = if (large) MaterialTheme.typography.displayMedium else MaterialTheme.typography.titleMedium
                 Text(initials, style = style, color = content)
             } else {

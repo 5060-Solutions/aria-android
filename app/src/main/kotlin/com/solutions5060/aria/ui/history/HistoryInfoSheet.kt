@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -17,10 +20,13 @@ import androidx.compose.ui.res.stringResource
 import com.solutions5060.aria.R
 import com.solutions5060.aria.history.CallHistoryEntry
 import com.solutions5060.aria.history.CallHistoryRecorder
+import com.solutions5060.aria.pbx.DialCountry
 import com.solutions5060.aria.ui.call.CallSheet
 import com.solutions5060.aria.ui.components.AriaButton
 import com.solutions5060.aria.ui.components.AriaListItem
 import com.solutions5060.aria.ui.components.Avatar
+import com.solutions5060.aria.ui.components.CountryFlags
+import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.ui.theme.AriaIcons
 import com.solutions5060.aria.ui.theme.Spacing
 import java.util.Date
@@ -46,19 +52,23 @@ internal fun ColumnScope.CallInfoContent(
     onCall: () -> Unit,
 ) {
     val context = LocalContext.current
-    val name = entry.remoteName ?: com.solutions5060.aria.ui.components.PhoneFormat.display(entry.dialNumber)
+    val name = entry.remoteName ?: PhoneFormat.display(entry.dialNumber)
     run {
         Row(
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(bottom = Spacing.xs),
         ) {
-            Avatar(entry.remoteName, key = entry.remoteUri)
+            val country by DialCountry.state.collectAsState()
+            val flag = remember(entry.dialNumber, country) {
+                CountryFlags.forNumber(entry.dialNumber, country)?.let { CountryFlags.flag(it) }
+            }
+            Avatar(entry.remoteName, key = entry.remoteUri, flag = flag)
             Column {
                 Text(name, style = MaterialTheme.typography.titleMedium)
                 if (entry.remoteName != null) {
                     Text(
-                        com.solutions5060.aria.ui.components.PhoneFormat.display(entry.dialNumber),
+                        PhoneFormat.display(entry.dialNumber),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

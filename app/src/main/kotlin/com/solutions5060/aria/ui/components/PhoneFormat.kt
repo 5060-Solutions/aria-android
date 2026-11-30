@@ -2,6 +2,7 @@ package com.solutions5060.aria.ui.components
 
 import com.google.i18n.phonenumbers.NumberParseException
 import com.google.i18n.phonenumbers.PhoneNumberUtil
+import com.google.i18n.phonenumbers.ShortNumberInfo
 import com.solutions5060.aria.pbx.DialCountry
 
 /**
@@ -103,6 +104,31 @@ object PhoneFormat {
     private fun isNanpShaped(number: com.google.i18n.phonenumbers.Phonenumber.PhoneNumber) =
         number.countryCode == NANP_COUNTRY_CODE && !number.hasExtension() &&
             NANP_NATIONAL.matches(util.getNationalSignificantNumber(number))
+
+    /** Numbers that are never rewritten, whatever country is picked. */
+    private val EMERGENCY = setOf("911", "112", "999", "000")
+
+    /**
+     * What to dial for [typed], as the desktop's `formatDialNumber` does with its country
+     * setting: a national number that is valid in the country the person [picked] is dialed
+     * as E.164 with the "+", anything else as typed. Without a pick the PBX's numbering plan
+     * decides, as before. Extensions, star codes, anything under seven digits, "+" numbers and
+     * emergency numbers (for the picked and the [pbx] country alike) are never rewritten.
+     * The "+" stays: the PBX reads a bare "442079460958" in the company's own plan and finds it
+     * malformed, but "+442079460958" is a UK number wherever the company is. (The desktop drops it.)
+     */
+    fun dialNumber(typed: String, picked: String?, pbx: String = DialCountry.FALLBACK): String {
+        val s = sanitize(typed)
+        if (picked == null || s.isEmpty() || s.startsWith("+") || s.any { it == '*' || it == '#' }) return typed
+        if (s.length < MIN_NATIONAL_DIGITS || isEmergency(s, picked) || isEmergency(s, pbx)) return typed
+        val region = regionOrDefault(picked)
+        val number = parse(s, region) ?: return typed
+        if (!util.isValidNumberForRegion(number, region)) return typed
+        return util.format(number, PhoneNumberUtil.PhoneNumberFormat.E164)
+    }
+
+    private fun isEmergency(digits: String, region: String): Boolean =
+        digits in EMERGENCY || ShortNumberInfo.getInstance().isEmergencyNumber(digits, region.uppercase())
 
     private fun parse(s: String, region: String?) = try {
         util.parse(s, region)
