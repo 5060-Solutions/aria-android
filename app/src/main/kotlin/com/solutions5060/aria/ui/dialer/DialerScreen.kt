@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -133,7 +134,7 @@ fun DialerScreen(
 
     var number by rememberSaveable { mutableStateOf(Fixtures.current?.dialNumber ?: "") }
     LaunchedEffect(prefill) { if (prefill != null) number = PhoneFormat.sanitize(prefill) }
-    var showConnection by rememberSaveable { mutableStateOf(Fixtures.current?.sheet == "connection") }
+    var showConnection by rememberSaveable { mutableStateOf(Fixtures.current?.openSheet == "connection") }
     var showPaste by remember { mutableStateOf(false) }
     val numberLabel = stringResource(R.string.ui_dialer_number)
     val pasteLabel = stringResource(R.string.ui_dialer_paste)
@@ -189,18 +190,21 @@ fun DialerScreen(
         }, onDismiss = { showConnection = false })
     }
 
+    // Tablets and unfolded foldables: smaller keys, the number and pad centred in the
+    // height, and the brand mark beside the account chip rather than at a far corner.
+    val wide = isWideWindow()
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            // Beside a navigation rail nothing else keeps the call row off the gesture handle or the
+            // button bar (on a phone the bottom navigation bar takes that inset).
+            .then(if (wide) Modifier.navigationBarsPadding() else Modifier),
         contentAlignment = Alignment.TopCenter,
     ) {
         // A phone on its side has the height of a small window but the width of a tablet:
         // keypad beside the number, rather than a keypad a thumb wide.
         val sideBySide = maxWidth > maxHeight && maxHeight < SideBySideHeight
-        // Tablets and unfolded foldables: smaller keys, the number and pad centred in the
-        // height, and the brand mark beside the account chip rather than at a far corner.
-        val wide = isWideWindow()
         val padW = Spacing.screen * 2
         val columnWidth = minOf(maxWidth - padW, MaxKeypadWidth)
         val metrics = if (sideBySide) {
