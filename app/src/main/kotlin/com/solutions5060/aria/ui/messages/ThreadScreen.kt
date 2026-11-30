@@ -58,7 +58,6 @@ import com.solutions5060.aria.R
 import com.solutions5060.aria.fixtures.Fixtures
 import com.solutions5060.aria.messaging.DeliveryStatus
 import com.solutions5060.aria.messaging.DraftKeys
-import com.solutions5060.aria.messaging.Inbox
 import com.solutions5060.aria.messaging.MessageNumbers
 import com.solutions5060.aria.messaging.MessagesMonitor
 import com.solutions5060.aria.messaging.MessagingJson
@@ -67,7 +66,6 @@ import com.solutions5060.aria.messaging.MessagingRepository
 import com.solutions5060.aria.messaging.PhoneLinks
 import com.solutions5060.aria.messaging.PrefsUnreadStore
 import com.solutions5060.aria.messaging.SmsSegments
-import com.solutions5060.aria.messaging.MessageThread
 import com.solutions5060.aria.messaging.ThreadMessage
 import com.solutions5060.aria.messaging.UnreadTracker
 import com.solutions5060.aria.service.PbxApiClient
@@ -108,8 +106,10 @@ fun ThreadScreen(didId: String, number: String, onBack: (() -> Unit)?, onCall: (
     val photoFailedText = stringResource(R.string.messages_photo_failed)
     val photoTooLargeText = stringResource(R.string.messages_photo_too_large)
 
-    var thread by remember { mutableStateOf<MessageThread?>(null) }
-    var inbox by remember { mutableStateOf<Inbox?>(null) }
+    // Fixture mode (debug only): the sample seat's conversation in place of the server's.
+    val fixtureMessages = Fixtures.current?.messages
+    var thread by remember { mutableStateOf(fixtureMessages?.thread(number)) }
+    var inbox by remember { mutableStateOf(fixtureMessages?.inbox?.takeIf { it.didId == didId }) }
     var loading by remember { mutableStateOf(repository != null) }
     var text by rememberSaveable { mutableStateOf("") }
     var photo by remember { mutableStateOf<PendingPhoto?>(null) }

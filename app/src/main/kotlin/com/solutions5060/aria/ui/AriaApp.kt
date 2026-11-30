@@ -449,7 +449,7 @@ private fun MainApp(
         AriaShell(
             currentRoute = currentRoute,
             voicemailUnread = fixture?.voicemail?.count { !it.read } ?: voicemailUnread,
-            messagesUnread = messagesUnread,
+            messagesUnread = fixture?.messages?.unread?.size ?: messagesUnread,
             showNavigation = wide || currentRoute?.startsWith("messages/thread/") != true,
             onSelectTab = { tab ->
                 navController.navigate(tab.route) {
@@ -603,6 +603,15 @@ private fun MainApp(
                 }
                 composable("transcripts") {
                     TranscriptsScreen(onBack = { navController.popBackStack() })
+                }
+            }
+            // Fixture mode (debug only): the messages-thread scene opens its conversation once.
+            var fixtureThreadOpened by rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                val (did, number) = fixture?.openThread ?: return@LaunchedEffect
+                if (!fixtureThreadOpened) {
+                    fixtureThreadOpened = true
+                    navController.navigate("messages/thread/$did/${android.net.Uri.encode(number)}")
                 }
             }
             }

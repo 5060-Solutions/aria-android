@@ -52,7 +52,6 @@ import com.solutions5060.aria.ui.adaptive.ListDetail
 import com.solutions5060.aria.ui.adaptive.isTwoPaneWindow
 import com.solutions5060.aria.fixtures.Fixtures
 import com.solutions5060.aria.messaging.Conversation
-import com.solutions5060.aria.messaging.Inbox
 import com.solutions5060.aria.messaging.MessageNumbers
 import com.solutions5060.aria.messaging.MessagesMonitor
 import com.solutions5060.aria.messaging.MessagingJson
@@ -113,10 +112,12 @@ fun MessagesScreen(
     val tracker = remember { UnreadTracker(PrefsUnreadStore(context)) }
     val loadFailedText = stringResource(R.string.messages_load_failed)
 
-    var inboxes by remember { mutableStateOf<List<Inbox>>(emptyList()) }
+    // Fixture mode (debug only) shows a texting seat's sample inbox in place of the server's.
+    val fixtureMessages = Fixtures.current?.messages
+    var inboxes by remember { mutableStateOf(fixtureMessages?.let { listOf(it.inbox) } ?: emptyList()) }
     var selectedDid by rememberSaveable { mutableStateOf<String?>(null) }
-    var conversations by remember { mutableStateOf<List<Conversation>>(emptyList()) }
-    var unread by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var conversations by remember { mutableStateOf(fixtureMessages?.conversations ?: emptyList()) }
+    var unread by remember { mutableStateOf(fixtureMessages?.unread ?: emptySet()) }
     var loading by remember { mutableStateOf(repository != null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var newDialog by rememberSaveable { mutableStateOf(false) }

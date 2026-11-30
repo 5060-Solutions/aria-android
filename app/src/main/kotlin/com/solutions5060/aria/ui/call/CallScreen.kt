@@ -212,10 +212,10 @@ fun CallScreen(
     var addCallError by remember { mutableStateOf<String?>(null) }
     var consultRequested by remember { mutableStateOf(false) }
     // Per call: a later call starts with the grid and no digits.
-    var showKeypad by rememberSaveable(call.key) { mutableStateOf(Fixtures.current?.sheet == "keypad") }
+    var showKeypad by rememberSaveable(call.key) { mutableStateOf(Fixtures.current?.openSheet == "keypad") }
     var sentDigits by rememberSaveable(call.key) { mutableStateOf("") }
     var showAudio by rememberSaveable { mutableStateOf(false) }
-    var showMove by rememberSaveable { mutableStateOf(false) }
+    var showMove by rememberSaveable { mutableStateOf(Fixtures.current?.openSheet == "move") }
     var showHold by rememberSaveable { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
     var showRecordingNotice by remember { mutableStateOf(false) }
@@ -1531,8 +1531,10 @@ fun ManagedCallScreen(call: CallUiState) {
             onStartRecording = { consent -> CallManager.startRecording(key, consentGiven = consent) },
             onStopRecording = { CallManager.stopRecording(key) },
             recordingConsentNeeded = { CallManager.recordingConsentNeeded() },
-            loadMoveTargets = { com.solutions5060.aria.move.CallMoveCoordinator.targets(call.remoteUri) },
-            onMoveTo = { com.solutions5060.aria.move.CallMoveCoordinator.moveTo(call.remoteUri, it) },
+            loadMoveTargets = {
+                Fixtures.current?.moveTargets ?: com.solutions5060.aria.move.CallMoveCoordinator.targets(call.remoteUri)
+            },
+            onMoveTo = { if (!Fixtures.active) com.solutions5060.aria.move.CallMoveCoordinator.moveTo(call.remoteUri, it) },
             loadHoldSettings = { com.solutions5060.aria.hold.HoldForMeCoordinator.service()?.settings() ?: com.solutions5060.aria.hold.HoldSettings.Fallback },
             onHoldForMe = { com.solutions5060.aria.hold.HoldForMeCoordinator.startAsync(call, it) },
             holdGreetingMirror = { com.solutions5060.aria.hold.PrefsGreetingMirror(context).get() },
