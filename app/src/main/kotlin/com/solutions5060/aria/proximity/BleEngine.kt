@@ -48,6 +48,16 @@ interface BleBackend {
     suspend fun report(networkHash: String?, seen: List<BleSeen>): BleReportResult
 }
 
+/** What [BleController] needs from an engine, so it can be tested with a fake. */
+interface BleRunner {
+    fun start()
+    fun stop()
+    fun isRunning(): Boolean
+
+    /** Try the advertisement again now (Bluetooth came back on), if it is not on the air. */
+    fun retryNow()
+}
+
 /** Why the engine stopped itself, for the caller to act on. */
 enum class BleStopReason { OptedOut, NoRegistration }
 
@@ -68,82 +78,107 @@ class BleEngine(
     private val clock: BleClock,
     private val networkHash: () -> String?,
     private val onStopped: (BleStopReason) -> Unit = {},
-) {
+) : BleRunner {
     private val sightings = BleSightings()
     private val gate = BleReportGate()
     private val limiter = BleScanStartLimiter()
     private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val advertiseWake = Channel<Unit>(Channel.CONFLATED)
 
+    // Every change of state below, and every call into the radio, happens under
+    // [lock]: the loops run on whatever thread the scope gives them, and stop()
+    // must not interleave with a step that is starting an advertisement. A loop
+    // that outlives its run (it was stopped while mid-step) finds its
+    // [generation] gone and does nothing.
+    private val lock = Any()
+    private var generation = 0
     private var jobs: List<Job> = emptyList()
     private var scanJob: Job? = null
     private var advertised: String? = null
 
-    @Synchronized
-    fun isRunning(): Boolean = jobs.isNotEmpty()
+    override fun isRunning(): Boolean = synchronized(lock) { jobs.isNotEmpty() }
 
-    @Synchronized
-    fun start() {
-        if (jobs.isNotEmpty()) return
-        gate.reset()
-        jobs = listOf(scope.launch { advertiseLoop() }, scope.launch { reportLoop() })
-        startScanning()
+    override fun start() {
+        synchronized(lock) {
+            if (jobs.isNotEmpty()) return
+            generation++
+            val gen = generation
+            gate.reset()
+            jobs = listOf(scope.launch { advertiseLoop(gen) }, scope.launch { reportLoop() })
+            startScanning(gen)
+        }
     }
 
-    @Synchronized
-    fun stop() {
-        jobs.forEach { it.cancel() }
-        jobs = emptyList()
-        scanJob?.cancel()
-        scanJob = null
-        radio.stopScan()
-        radio.stopAdvertising()
-        advertised = null
-        sightings.clear()
+    override fun stop() {
+        synchronized(lock) {
+            generation++
+            jobs.forEach { it.cancel() }
+            jobs = emptyList()
+            scanJob?.cancel()
+            scanJob = null
+            radio.stopScan()
+            radio.stopAdvertising()
+            advertised = null
+            sightings.clear()
+        }
     }
 
-    private fun stopFor(reason: BleStopReason) {
+    override fun retryNow() {
+        synchronized(lock) { if (jobs.isNotEmpty() && advertised == null) advertiseWake.trySend(Unit) }
+    }
+
+    private fun stopFor(gen: Int, reason: BleStopReason) {
+        synchronized(lock) { if (gen != generation) return }
         stop()
         onStopped(reason)
     }
 
     // Scanning ------------------------------------------------------------
 
-    @Synchronized
-    private fun startScanning() {
+    /** Called with [lock] held. */
+    private fun startScanning(gen: Int) {
         scanJob?.cancel()
         scanJob = scope.launch {
             while (isActive) {
-                val wait = limiter.waitMs(clock.monoMillis())
+                val wait = synchronized(lock) { if (gen != generation) return@launch else limiter.waitMs(clock.monoMillis()) }
                 if (wait > 0) delay(wait)
-                limiter.recordStart(clock.monoMillis())
-                val started = radio.startScan(
-                    onHeard = { token, rssi -> if (sightings.heard(token, rssi, clock.monoMillis())) wake.trySend(Unit) },
-                    // A failed scan is started again, through the limiter.
-                    onFailed = { restartScan() },
-                )
+                val started = synchronized(lock) {
+                    if (gen != generation) return@launch
+                    limiter.recordStart(clock.monoMillis())
+                    radio.startScan(
+                        onHeard = { token, rssi -> if (sightings.heard(token, rssi, clock.monoMillis())) wake.trySend(Unit) },
+                        // A failed scan is started again, through the limiter.
+                        onFailed = { restartScan(gen) },
+                    )
+                }
                 if (started) return@launch
                 delay(BleScanStartLimiter.MIN_GAP_MS)
             }
         }
     }
 
-    private fun restartScan() {
+    private fun restartScan(gen: Int) {
         scope.launch {
-            radio.stopScan()
-            synchronized(this@BleEngine) { if (jobs.isNotEmpty()) startScanning() }
+            synchronized(lock) {
+                if (gen != generation || jobs.isEmpty()) return@launch
+                radio.stopScan()
+                startScanning(gen)
+            }
         }
     }
 
     // Advertising ---------------------------------------------------------
 
-    private suspend fun advertiseLoop() {
+    private suspend fun advertiseLoop(gen: Int) {
         var grant: BleGrant? = null
         var lastAttempt: Long? = null
         var failures = 0
+        var startFailures = 0
         while (currentCoroutineContext().isActive) {
             val now = clock.wallMillis()
             val step = BleRotation.step(grant, now)
-            apply(step)
+            val onAir = apply(gen, step)
+            startFailures = if (onAir) 0 else startFailures + 1
             val fetchIn = BleRotation.fetchDelayMs(grant, now, lastAttempt, failures)
             if (fetchIn <= 0L) {
                 lastAttempt = now
@@ -153,35 +188,54 @@ class BleEngine(
                         // A window that is over by this clock is a clock far from the PBX's: back off, do not poll.
                         failures = if (result.grant.rotatesAtMillis > clock.wallMillis()) 0 else failures + 1
                     }
-                    BleTokenResult.OptedOut -> return stopFor(BleStopReason.OptedOut)
-                    BleTokenResult.NoRegistration -> return stopFor(BleStopReason.NoRegistration)
-                    // Asked too soon: try again after the gap, which is not a failure.
-                    BleTokenResult.RateLimited -> Unit
-                    BleTokenResult.Failed -> failures++
+                    BleTokenResult.OptedOut -> return stopFor(gen, BleStopReason.OptedOut)
+                    BleTokenResult.NoRegistration -> return stopFor(gen, BleStopReason.NoRegistration)
+                    // Refused as too soon (429) is backed off like any other failure: do not poll.
+                    BleTokenResult.RateLimited, BleTokenResult.Failed -> failures++
                 }
                 continue
             }
             val switchIn = (step as? BleStep.Advertise)?.let { it.untilMillis - now }
-            delay(if (switchIn != null) minOf(fetchIn, switchIn.coerceAtLeast(1L)) else fetchIn)
+            val next = if (switchIn != null) minOf(fetchIn, switchIn.coerceAtLeast(1L)) else fetchIn
+            if (startFailures > 0) {
+                // The advertisement did not start: try again soon, or at once when Bluetooth comes back.
+                val retryIn = minOf(next, startRetryDelayMs(startFailures))
+                if (withTimeoutOrNull(retryIn) { advertiseWake.receive() } != null) startFailures = 0
+            } else {
+                delay(next)
+            }
         }
     }
 
-    private fun apply(step: BleStep) {
+    /** Backs off 5 s, 10 s, 20 s, 40 s, then every 60 s. */
+    private fun startRetryDelayMs(failures: Int): Long =
+        (START_RETRY_FIRST_MS shl (failures - 1).coerceAtMost(4)).coerceAtMost(START_RETRY_MAX_MS)
+
+    /** Puts [step] on the air; false when an advertisement is wanted and could not be started. */
+    private fun apply(gen: Int, step: BleStep): Boolean = synchronized(lock) {
+        // Stopped (or stopped and started again) while this step was on its way: nothing to do.
+        if (gen != generation || jobs.isEmpty()) return true
         when (step) {
-            is BleStep.Advertise -> if (step.token != advertised) {
-                val payload = BleContract.payload(step.token)
-                // The old advertisement is stopped before the new one starts, never both on the air.
-                if (advertised != null) radio.stopAdvertising()
-                advertised = null
-                if (payload != null && radio.startAdvertising(payload)) {
-                    advertised = step.token
-                    sightings.setOwn(step.token)
+            is BleStep.Advertise -> {
+                if (step.token != advertised) {
+                    val payload = BleContract.payload(step.token)
+                    // The old advertisement is stopped before the new one starts, never both on the air.
+                    if (advertised != null) radio.stopAdvertising()
+                    advertised = null
+                    if (payload != null && radio.startAdvertising(payload)) {
+                        advertised = step.token
+                        sightings.setOwn(step.token)
+                    }
                 }
+                advertised == step.token
             }
-            BleStep.Idle -> if (advertised != null) {
-                // An expired token is heard by nobody, and is never kept on the air.
-                radio.stopAdvertising()
-                advertised = null
+            BleStep.Idle -> {
+                if (advertised != null) {
+                    // An expired token is heard by nobody, and is never kept on the air.
+                    radio.stopAdvertising()
+                    advertised = null
+                }
+                true
             }
         }
     }
@@ -214,5 +268,10 @@ class BleEngine(
                 // Counted as sent: the next report waits its turn.
             }
         }
+    }
+
+    private companion object {
+        const val START_RETRY_FIRST_MS = 5_000L
+        const val START_RETRY_MAX_MS = 60_000L
     }
 }

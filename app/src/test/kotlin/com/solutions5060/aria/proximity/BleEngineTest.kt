@@ -1,6 +1,7 @@
 package com.solutions5060.aria.proximity
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
@@ -20,7 +21,7 @@ private const val BASE = 1_796_126_400_000L
 private fun tokenOf(window: Long) = "%024x".format(window)
 private fun windowAt(wall: Long) = wall / WINDOW
 
-private class FakeRadio : BleRadio {
+private open class FakeRadio : BleRadio {
     val events = mutableListOf<String>()
     var advertising: String? = null
     var scanning = false
@@ -29,7 +30,15 @@ private class FakeRadio : BleRadio {
     private var onHeard: ((String, Int) -> Unit)? = null
     private var onFailed: ((Int) -> Unit)? = null
 
+    var advertiseFailures = 0
+    var advertiseAttempts = 0
+
     override fun startAdvertising(payload: ByteArray): Boolean {
+        advertiseAttempts++
+        if (advertiseFailures > 0) {
+            advertiseFailures--
+            return false
+        }
         val token = BleContract.tokenFromPayload(payload)!!
         // Two advertisements are never on the air together.
         check(advertising == null) { "started $token while ${advertising} is still advertising" }
@@ -151,14 +160,46 @@ class BleEngineTest {
     }
 
     @Test
-    fun noTwoFetchesAreCloserThanFiveSeconds() = runTest {
+    fun aRateLimitedFetchBacksOffLikeAnyOtherFailure() = runTest {
         val r = rig()
         r.backend.tokenResult = { BleTokenResult.RateLimited }
         r.engine.start()
-        r.advance(60_000)
+        r.advance(10 * 60_000)
         r.backend.fetchTimes.zipWithNext().forEach { (a, b) -> assertTrue(b - a >= 5_000) }
-        assertTrue(r.backend.fetchTimes.size >= 5)
+        // 0, 30, 90, 210, 450 s: not one every five seconds.
+        assertTrue("fetches: ${r.backend.fetchTimes.size}", r.backend.fetchTimes.size <= 6)
         assertNull(r.radio.advertising)
+    }
+
+    @Test
+    fun anAdvertisementThatFailsToStartIsRetriedWithABackoffNotAtTheNextRotation() = runTest {
+        val r = rig()
+        r.radio.advertiseFailures = 2
+        r.engine.start()
+        r.advance(1)
+        assertNull(r.radio.advertising)
+        // Retries after 5 s, then 10 s.
+        r.advance(5_000)
+        assertEquals(2, r.radio.advertiseAttempts)
+        assertNull(r.radio.advertising)
+        r.advance(10_000)
+        assertEquals(3, r.radio.advertiseAttempts)
+        assertEquals(tokenOf(windowAt(BASE)), r.radio.advertising)
+        // On the air: no more attempts.
+        r.advance(60_000)
+        assertEquals(3, r.radio.advertiseAttempts)
+    }
+
+    @Test
+    fun retryNowTriesAFailedAdvertisementAtOnce() = runTest {
+        val r = rig()
+        r.radio.advertiseFailures = 1
+        r.engine.start()
+        r.advance(1)
+        assertNull(r.radio.advertising)
+        r.engine.retryNow()
+        r.advance(1)
+        assertEquals(tokenOf(windowAt(BASE)), r.radio.advertising)
     }
 
     @Test
@@ -395,5 +436,48 @@ class BleEngineTest {
         r.radio.startScanOk = true
         r.advance(10_000)
         assertTrue(r.radio.scanning)
+    }
+}
+
+// The loops run on real threads here: the point is what stop() does while a step is mid-flight.
+class BleEngineStopRaceTest {
+
+    private class BlockingRadio : FakeRadio() {
+        val inStart = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+
+        override fun startAdvertising(payload: ByteArray): Boolean {
+            inStart.countDown()
+            release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            return super.startAdvertising(payload)
+        }
+    }
+
+    @Test
+    fun stopDuringAnAdvertisementStartLeavesNothingOnTheAir() {
+        val clock = object : BleClock {
+            override fun wallMillis() = BASE + 100_000
+            override fun monoMillis() = System.nanoTime() / 1_000_000
+        }
+        val radio = BlockingRadio()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+        try {
+            val engine = BleEngine(scope, radio, FakeBackend(clock), clock, { null })
+            engine.start()
+            assertTrue(radio.inStart.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val stopper = Thread { engine.stop() }
+            stopper.start()
+            Thread.sleep(200)
+            radio.release.countDown()
+            stopper.join(5_000)
+            assertFalse(engine.isRunning())
+            assertNull(radio.advertising)
+            assertFalse(radio.scanning)
+            // And nothing starts again afterwards.
+            Thread.sleep(200)
+            assertNull(radio.advertising)
+        } finally {
+            scope.cancel()
+        }
     }
 }

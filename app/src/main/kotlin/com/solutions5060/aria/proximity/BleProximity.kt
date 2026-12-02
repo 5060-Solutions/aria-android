@@ -224,7 +224,7 @@ object BleProximity {
         ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
     }
 
-    private var engine: BleEngine? = null
+    private val controller = BleController()
     private var receiver: BroadcastReceiver? = null
 
     private fun bluetoothOn(app: Context): Boolean =
@@ -237,36 +237,39 @@ object BleProximity {
     @Synchronized
     fun refresh(context: Context) {
         val app = context.applicationContext
-        val prefsOn = HandoffPrefs.load(app).ble
-        val signedIn = EngineManager.savedCredentials(app) != null
-        val allowed = prefsOn && signedIn && supported() && hasPermissions(app) && active()
-        if (allowed) listen(app) else unlisten(app)
-        if (allowed && BleGate.mayRun(prefsOn, signedIn, supported(), hasPermissions(app), bluetoothOn(app), active())) {
-            startEngine(app)
-        } else {
-            engine?.stop()
-            engine = null
+        val inputs = BleInputs(
+            optedIn = HandoffPrefs.load(app).ble,
+            signedIn = EngineManager.savedCredentials(app) != null,
+            supported = supported(),
+            permissionsGranted = hasPermissions(app),
+            bluetoothOn = bluetoothOn(app),
+            active = active(),
+        )
+        controller.refresh(
+            inputs,
+            object : BleStateListener {
+                override fun listen() = this@BleProximity.listen(app)
+                override fun unlisten() = this@BleProximity.unlisten(app)
+            },
+        ) {
+            BleEngine(
+                scope = AppScope.scope,
+                radio = AndroidBleRadio(app),
+                backend = PbxBleBackend(app),
+                clock = SystemBleClock,
+                networkHash = ProximityMonitor::currentHash,
+                onStopped = { reason -> onEngineStopped(app, reason) },
+            )
         }
     }
 
-    private fun startEngine(app: Context) {
-        if (engine?.isRunning() == true) return
-        val created = BleEngine(
-            scope = AppScope.scope,
-            radio = AndroidBleRadio(app),
-            backend = PbxBleBackend(app),
-            clock = SystemBleClock,
-            networkHash = ProximityMonitor::currentHash,
-            onStopped = { reason -> onEngineStopped(app, reason) },
-        )
-        engine = created
-        created.start()
-    }
+    /** The account was signed out or removed: nothing may advertise or scan for it a moment longer. */
+    fun onSignedOut(context: Context) = refresh(context)
 
     private fun onEngineStopped(app: Context, reason: BleStopReason) {
         Log.i(TAG, "Stopped by the PBX: $reason")
         synchronized(this) {
-            engine = null
+            controller.engineEnded()
             if (reason == BleStopReason.OptedOut) {
                 // The PBX has Bluetooth off for this extension: so does this phone, until the user turns it on.
                 HandoffPrefs.save(app, HandoffPrefs.load(app).copy(ble = false))
@@ -275,7 +278,7 @@ object BleProximity {
         }
     }
 
-    /** Bluetooth turned on or off while the feature is allowed: follow it. */
+    /** Bluetooth turned on or off while the feature would run: follow it. */
     private fun listen(app: Context) {
         if (receiver != null) return
         val r = object : BroadcastReceiver() {
