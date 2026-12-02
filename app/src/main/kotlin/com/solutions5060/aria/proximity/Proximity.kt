@@ -15,9 +15,6 @@ data class HandoffSettings(
     val ble: Boolean = false,
 )
 
-/** One token heard over Bluetooth, with its signal strength. */
-data class BleSeen(val token: String, val rssi: Int)
-
 /** What `POST .../context` answered. */
 data class ContextResult(val action: String, val callId: String?, val moveId: String?)
 
@@ -29,7 +26,7 @@ data class ContextResult(val action: String, val callId: String?, val moveId: St
 object ProximityJson {
 
     /** At most this many tokens in one report. */
-    const val MAX_BLE_SEEN = 32
+    const val MAX_BLE_SEEN = BleSightings.MAX_REPORT
 
     fun settings(json: String): HandoffSettings {
         val o = JSONObject(json)
@@ -44,13 +41,16 @@ object ProximityJson {
     fun settingsBody(s: HandoffSettings): String =
         JSONObject().put("suggest_nearby", s.enabled).put("auto_move_on_leave", s.autoMoveOnLeave).put("ble_opt_in", s.ble).toString()
 
-    /** `{"network_hash"?, "ble_seen"?}`: both optional, the hash lowercase sha256 hex, at most 32 tokens. */
+    /**
+     * `{"network_hash"?, "ble_seen"?}`: both optional, the hash lowercase sha256
+     * hex, at most 32 entries of `{token, age_secs, rssi}`. Age is always sent.
+     */
     fun proximityBody(networkHash: String?, bleSeen: Collection<BleSeen> = emptyList()): String {
         val o = JSONObject()
         if (networkHash != null) o.put("network_hash", networkHash)
         if (bleSeen.isNotEmpty()) {
             val array = JSONArray()
-            bleSeen.take(MAX_BLE_SEEN).forEach { array.put(JSONObject().put("token", it.token).put("rssi", it.rssi)) }
+            bleSeen.take(MAX_BLE_SEEN).forEach { array.put(JSONObject().put("token", it.token).put("age_secs", it.ageSecs).put("rssi", it.rssi)) }
             o.put("ble_seen", array)
         }
         return o.toString()
@@ -68,16 +68,18 @@ object ProximityJson {
         )
     }
 
-    /** [hex] is 16 bytes (32 hex digits); [expiresAtMillis] is `rotates_at`. */
-    data class BleToken(val hex: String, val expiresAtMillis: Long?)
-
-    fun bleToken(json: String): BleToken {
+    /**
+     * `GET .../ble-token`: the token (24 hex digits), `rotates_at`, and `next.token`.
+     * Throws when the token or the rotation time is missing or malformed.
+     */
+    fun bleToken(json: String): BleGrant {
         val o = JSONObject(json)
-        val token = o.optString("token", "").ifEmpty { throw IllegalStateException("The PBX returned no token") }
-        val expires = o.optString("rotates_at", "").let {
-            if (it.isEmpty()) null else runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
-        }
-        return BleToken(token, expires)
+        val token = o.optString("token", "")
+        if (!BleContract.isToken(token)) throw IllegalStateException("The PBX returned no usable token")
+        val rotates = runCatching { java.time.Instant.parse(o.optString("rotates_at", "")).toEpochMilli() }.getOrNull()
+            ?: throw IllegalStateException("The PBX returned no rotation time")
+        val next = o.optJSONObject("next")?.optString("token", "")?.takeIf { BleContract.isToken(it) }
+        return BleGrant(token, rotates, next)
     }
 }
 

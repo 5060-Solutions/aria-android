@@ -50,7 +50,7 @@ object CallMoveDriver {
                 }
             }
         }
-        BleProximity.start(app)
+        BleProximity.refresh(app)
     }
 
     @Synchronized
@@ -61,6 +61,6 @@ object CallMoveDriver {
         report = null
         poll = null
         events = null
-        BleProximity.stop(context)
+        BleProximity.refresh(context)
     }
 }
