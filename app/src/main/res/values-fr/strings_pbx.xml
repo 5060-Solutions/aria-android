@@ -23,5 +23,6 @@
     <string name="originate_err_limits">Trop d\'appels en ce moment. Réessayez dans un instant.</string>
     <string name="originate_err_failed">L\'appel n\'a pas abouti.</string>
     <string name="originate_err_expired">L\'appareil n\'a pas été décroché à temps.</string>
+    <string name="originate_err_status">Impossible de suivre l\'avancement de cet appel. Il sonne peut-être encore sur cet appareil.</string>
     <string name="originate_err_network">Impossible de joindre le standard. Vérifiez votre connexion et réessayez.</string>
 </resources>

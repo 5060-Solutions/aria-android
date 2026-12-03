@@ -23,5 +23,6 @@
     <string name="originate_err_limits">Demasiadas llamadas ahora. Inténtalo de nuevo en un momento.</string>
     <string name="originate_err_failed">La llamada no se realizó.</string>
     <string name="originate_err_expired">Nadie contestó en el dispositivo a tiempo.</string>
+    <string name="originate_err_status">No se puede seguir el progreso de esta llamada. Puede que siga sonando en ese dispositivo.</string>
     <string name="originate_err_network">No se pudo conectar con la centralita. Revisa tu conexión e inténtalo de nuevo.</string>
 </resources>

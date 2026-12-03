@@ -44,6 +44,7 @@ internal fun originateErrorText(error: OriginateError): Int = when (error) {
     OriginateError.CALLING_RULES -> R.string.originate_err_rules
     OriginateError.EMERGENCY -> R.string.originate_err_emergency
     OriginateError.LIMITS -> R.string.originate_err_limits
+    OriginateError.STATUS_UNAVAILABLE -> R.string.originate_err_status
     OriginateError.CALL_FAILED -> R.string.originate_err_failed
     OriginateError.EXPIRED -> R.string.originate_err_expired
     OriginateError.NETWORK -> R.string.originate_err_network

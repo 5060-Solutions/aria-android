@@ -49,6 +49,12 @@ enum class OriginateError {
     /** 429. */
     LIMITS,
 
+    /**
+     * The PBX gave no usable call status (401/403/404, or a reply with no known
+     * `status`). The call may still be ringing; this phone cannot follow it.
+     */
+    STATUS_UNAVAILABLE,
+
     /** The PBX could not start the call (status `failed`). */
     CALL_FAILED,
 
@@ -67,6 +73,12 @@ enum class OriginateError {
             422 -> CALLING_RULES
             429 -> LIMITS
             else -> NETWORK
+        }
+
+        /** The same for the status poll, where 401/403/404 mean no status is available. */
+        fun forStatusCode(code: Int): OriginateError = when (code) {
+            401, 403, 404 -> STATUS_UNAVAILABLE
+            else -> forCode(code)
         }
     }
 }
@@ -90,11 +102,13 @@ class PbxOriginateApi(
     private val client: () -> PbxApiClient,
     private val auth: PbxAuth,
     private val sipInstance: () -> String,
-    private val ownRegistrationId: () -> String? = { null },
+    /** This phone's registration id; it is never offered as a device to call from. */
+    private val ownRegistrationId: () -> String?,
 ) : OriginateApi {
 
     override fun devices(): List<MoveDevice> {
-        val own = ownRegistrationId()
+        // Fail closed: without this phone's own id it could be listed as its own caller.
+        val own = ownRegistrationId() ?: throw OriginateException(OriginateError.NETWORK, "This device is not registered")
         return wrap { auth.withAuth { client().devices(it, sipInstance()) } }
             .let { MoveJson.devices(it) }
             .let { OriginateJson.offered(it, own) }
@@ -105,13 +119,15 @@ class PbxOriginateApi(
 
     override fun status(callId: String): OriginateStatus {
         val tenant = auth.tenantId() ?: throw OriginateException(OriginateError.NETWORK, "No tenant")
-        return OriginateJson.status(wrap { auth.withAuth { client().tenantCall(it, tenant, callId) } })
+        // 401/403/404 here mean the PBX does not serve the call's status to this account.
+        val body = wrap(OriginateError::forStatusCode) { auth.withAuth { client().tenantCall(it, tenant, callId) } }
+        return OriginateJson.status(body)
     }
 
-    private fun wrap(block: () -> String): String = try {
+    private fun wrap(errorFor: (Int) -> OriginateError = OriginateError::forCode, block: () -> String): String = try {
         block()
     } catch (e: PbxApiClient.HttpException) {
-        throw OriginateException(OriginateError.forCode(e.code), e.message)
+        throw OriginateException(errorFor(e.code), e.message)
     } catch (e: java.io.IOException) {
         throw OriginateException(OriginateError.NETWORK, e.javaClass.simpleName)
     }
@@ -130,12 +146,27 @@ object OriginateJson {
         throw OriginateException(OriginateError.NETWORK, "Unreadable reply")
     }
 
-    fun status(json: String): OriginateStatus = try {
-        OriginateStatus.fromWire(JSONObject(json).optString("status", ""))
-            ?: throw OriginateException(OriginateError.NETWORK, "Unknown status")
-    } catch (e: org.json.JSONException) {
-        throw OriginateException(OriginateError.NETWORK, "Unreadable reply")
+    /**
+     * The one place the call-status reply is read: a top-level `status`. The
+     * field name awaits the PBX contract. A missing or unknown value is a
+     * clear failure, never a silent wait.
+     */
+    fun status(json: String): OriginateStatus {
+        val raw = try {
+            JSONObject(json).optString("status", "")
+        } catch (e: org.json.JSONException) {
+            throw OriginateException(OriginateError.STATUS_UNAVAILABLE, "Unreadable reply")
+        }
+        return OriginateStatus.fromWire(raw)
+            ?: throw OriginateException(OriginateError.STATUS_UNAVAILABLE, "Unknown status")
     }
+}
+
+/** Whether the dialer offers "Call from another device". */
+object OriginateOffer {
+    /** Only once the PBX has named a device to call from, with a number that is not an emergency number. */
+    fun visible(canOffer: Boolean, number: String, isEmergency: (String) -> Boolean): Boolean =
+        canOffer && number.isNotEmpty() && !isEmergency(number)
 }
 
 /** What the "Call from another device" sheet shows. */
@@ -171,6 +202,22 @@ class OriginateFlow(
 ) {
     private val _state = MutableStateFlow<OriginateState>(OriginateState.Idle)
     val state: StateFlow<OriginateState> = _state.asStateFlow()
+
+    private val _canOffer = MutableStateFlow(false)
+
+    /** True once the PBX has returned at least one device that can place calls for this account. */
+    val canOffer: StateFlow<Boolean> = _canOffer.asStateFlow()
+
+    /** Asks the PBX quietly whether any device can place a call; no PBX or an error means no. */
+    suspend fun probe() {
+        _canOffer.value = try {
+            api.devices().isNotEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     suspend fun loadDevices() {
         _state.value = OriginateState.Loading
@@ -215,6 +262,16 @@ class OriginateFlow(
                 api.status(callId).also { errors = 0 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: OriginateException) {
+                if (e.error == OriginateError.STATUS_UNAVAILABLE) {
+                    _state.value = OriginateState.Failed(e.error)
+                    return
+                }
+                if (++errors >= maxStatusErrors) {
+                    _state.value = OriginateState.Failed(OriginateError.NETWORK)
+                    return
+                }
+                null
             } catch (_: Exception) {
                 if (++errors >= maxStatusErrors) {
                     _state.value = OriginateState.Failed(OriginateError.NETWORK)

@@ -23,5 +23,6 @@
     <string name="originate_err_limits">Too many calls right now. Try again in a moment.</string>
     <string name="originate_err_failed">The call didn\'t go through.</string>
     <string name="originate_err_expired">The device wasn\'t answered in time.</string>
+    <string name="originate_err_status">Couldn\'t follow this call\'s progress. It may still be ringing on that device.</string>
     <string name="originate_err_network">Couldn\'t reach the PBX. Check your connection and try again.</string>
 </resources>

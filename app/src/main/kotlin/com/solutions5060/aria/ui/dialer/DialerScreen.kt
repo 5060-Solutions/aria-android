@@ -69,6 +69,11 @@ import androidx.core.content.edit
 import com.solutions5060.aria.R
 import com.solutions5060.aria.fixtures.Fixtures
 import com.solutions5060.aria.ui.originate.OriginateSheet
+import com.solutions5060.aria.ui.originate.OriginateViewModel
+import com.solutions5060.aria.originate.OriginateOffer
+import com.solutions5060.aria.call.EmergencyRouting
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.material3.TextButton
 import com.solutions5060.aria.pbx.DialCountry
 import com.solutions5060.aria.service.ConnectionState
@@ -172,6 +177,9 @@ fun DialerScreen(
     val showCountry = number.isEmpty() || number.startsWith("+") || number.count { it.isDigit() } > 6
     var pickingCountry by remember { mutableStateOf(false) }
     var callFromDevice by remember { mutableStateOf(false) }
+    val originateVm: OriginateViewModel? = if (Fixtures.active) null else viewModel()
+    val canOffer by (originateVm?.canOffer ?: MutableStateFlow(false)).collectAsState()
+    LaunchedEffect(Unit) { originateVm?.probe() }
     val match = remember(number, contacts) { ContactsSource.match(number, contacts) }
 
     fun type(digit: String) {
@@ -351,7 +359,8 @@ fun DialerScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     // Ask another of the user's devices to place this call; never for an emergency number.
-                    if (number.isNotEmpty() && !Fixtures.active) {
+                    // Only once the PBX has named a device that can place calls for this account.
+                    if (OriginateOffer.visible(canOffer, number, EmergencyRouting::isEmergency)) {
                         TextButton(onClick = { callFromDevice = true }) {
                             Text(stringResource(R.string.originate_from_device))
                         }

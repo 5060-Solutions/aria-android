@@ -23,5 +23,6 @@
     <string name="originate_err_limits">Gerade zu viele Anrufe. Versuchen Sie es gleich noch einmal.</string>
     <string name="originate_err_failed">Der Anruf kam nicht zustande.</string>
     <string name="originate_err_expired">Das Gerät wurde nicht rechtzeitig angenommen.</string>
+    <string name="originate_err_status">Der Verlauf dieses Anrufs lässt sich nicht verfolgen. Er klingelt möglicherweise noch auf dem Gerät.</string>
     <string name="originate_err_network">Die Telefonanlage ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
 </resources>

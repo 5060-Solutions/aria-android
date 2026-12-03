@@ -27,6 +27,8 @@ class OriginateViewModel(application: Application) : AndroidViewModel(applicatio
             client = { PbxApiClient(auth.apiUrl()) },
             auth = auth,
             sipInstance = { CallMoveCoordinator.sipInstance(application) },
+            // This phone's own registration id (the PBX's `/me/devices/current`), so it is never offered.
+            ownRegistrationId = { CallMoveCoordinator.resolveOwnRegistration() },
         ),
         isEmergency = EmergencyRouting::isEmergency,
         pause = { delay(it) },
@@ -34,7 +36,15 @@ class OriginateViewModel(application: Application) : AndroidViewModel(applicatio
 
     val state: StateFlow<OriginateState> = flow.state
 
+    /** Whether the dialer may offer "Call from another device" at all. */
+    val canOffer: StateFlow<Boolean> = flow.canOffer
+
     private var job: Job? = null
+
+    /** Quietly checks, once the PBX is known, whether any other device can place a call. */
+    fun probe() {
+        viewModelScope.launch(Dispatchers.IO) { flow.probe() }
+    }
 
     fun load() {
         job?.cancel()

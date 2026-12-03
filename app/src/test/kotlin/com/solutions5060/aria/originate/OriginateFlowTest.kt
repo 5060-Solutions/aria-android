@@ -148,6 +148,72 @@ class OriginateFlowTest {
     }
 }
 
+class OriginateStatusParsingTest {
+    @Test
+    fun readsTheTopLevelStatus() {
+        for (status in OriginateStatus.entries) {
+            assertEquals(status, OriginateJson.status("""{"id":"x","status":"${status.wire}"}"""))
+        }
+    }
+
+    @Test
+    fun anUnknownOrMissingStatusIsAClearFailure() {
+        for (json in listOf("""{"status":"teleporting"}""", """{"id":"x"}""", """{"status":null}""", """{"call":{"status":"ringing"}}""")) {
+            try {
+                OriginateJson.status(json)
+                throw AssertionError("expected failure for $json")
+            } catch (e: OriginateException) {
+                assertEquals(OriginateError.STATUS_UNAVAILABLE, e.error)
+            }
+        }
+    }
+
+    @Test
+    fun aStatusThePbxCannotGiveEndsTheWaitAtOnce() = runTest {
+        var polls = 0
+        val api = object : OriginateApi by FakeApi() {
+            override fun place(destination: String, device: MoveDevice) = "c"
+            override fun status(callId: String): OriginateStatus {
+                polls++
+                throw OriginateException(OriginateError.STATUS_UNAVAILABLE)
+            }
+        }
+        val f = OriginateFlow(api, { false }, { })
+        f.start("5550100", MoveDevice("r1", "Desk", null, null, true, canPlaceCalls = true))
+        assertEquals(OriginateState.Failed(OriginateError.STATUS_UNAVAILABLE), f.state.value)
+        assertEquals(1, polls)
+    }
+}
+
+class OriginateAvailabilityTest {
+    private val desk = MoveDevice("r1", "Desk", null, null, true, canPlaceCalls = true)
+
+    @Test
+    fun showsOnlyWhenTheFlowFoundADeviceAndTheNumberIsOrdinary() = runTest {
+        val f = OriginateFlow(FakeApi(devices = listOf(desk)), { false }, { })
+        assertEquals(false, f.canOffer.value)
+        f.probe()
+        assertEquals(true, f.canOffer.value)
+        assertEquals(true, OriginateOffer.visible(true, "5550100") { false })
+        assertEquals(false, OriginateOffer.visible(true, "") { false })
+        assertEquals(false, OriginateOffer.visible(false, "5550100") { false })
+        assertEquals(false, OriginateOffer.visible(true, "911") { it == "911" })
+    }
+
+    @Test
+    fun staysHiddenWithNoDevicesOrNoAriaPbx() = runTest {
+        val none = OriginateFlow(FakeApi(), { false }, { })
+        none.probe()
+        assertEquals(false, none.canOffer.value)
+        val api = object : OriginateApi by FakeApi() {
+            override fun devices(): List<MoveDevice> = throw OriginateException(OriginateError.NOT_YOUR_DEVICE)
+        }
+        val broken = OriginateFlow(api, { false }, { })
+        broken.probe()
+        assertEquals(false, broken.canOffer.value)
+    }
+}
+
 class PbxOriginateApiTest {
     private val server = MockWebServer()
     private val auth = object : PbxAuth {
@@ -210,5 +276,38 @@ class PbxOriginateApiTest {
             {"registration_id":"b","label":"Other","online":true,"can_place_calls":false}]"""))
         assertEquals(listOf("a"), api.devices().map { it.registrationId })
         assertTrue(server.takeRequest().path!!.startsWith("/api/v1/me/devices?sip_instance="))
+    }
+
+    @Test
+    fun leavesOutThisPhone() {
+        server.enqueue(MockResponse().setBody("""[{"registration_id":"me","label":"This phone","online":true,"can_place_calls":true},
+            {"registration_id":"a","label":"Desk","online":true,"can_place_calls":true}]"""))
+        assertEquals(listOf("a"), api.devices().map { it.registrationId })
+    }
+
+    @Test
+    fun refusesToListWhenThisPhoneIsNotKnown() {
+        val unknown = PbxOriginateApi({ PbxApiClient(server.url("").toString().trimEnd('/')) }, auth, { "urn:uuid:x" }, { null })
+        server.enqueue(MockResponse().setBody("""[{"registration_id":"a","label":"Desk","online":true,"can_place_calls":true}]"""))
+        try {
+            unknown.devices()
+            throw AssertionError("expected failure")
+        } catch (e: OriginateException) {
+            assertEquals(OriginateError.NETWORK, e.error)
+        }
+    }
+
+    @Test
+    fun aStatusEndpointThePbxDoesNotHaveIsAClearFailure() {
+        for (code in listOf(401, 403, 404)) {
+            // A 401 is retried once with a fresh login before it counts.
+            repeat(if (code == 401) 2 else 1) { server.enqueue(MockResponse().setResponseCode(code).setBody("""{"error":"no"}""")) }
+            try {
+                api.status("abc")
+                throw AssertionError("expected $code to fail")
+            } catch (e: OriginateException) {
+                assertEquals(OriginateError.STATUS_UNAVAILABLE, e.error)
+            }
+        }
     }
 }
