@@ -914,6 +914,10 @@ internal open class UniffiVTableCallbackInterfacePlatformAudioBridge(
 
 
 
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -983,6 +987,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_aria_mobile_core_fn_method_ariamobileengine_current_gateway(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_fetch_originate_refer(`ptr`: Pointer,`callToken`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_aria_mobile_core_fn_method_ariamobileengine_get_active_call(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_aria_mobile_core_fn_method_ariamobileengine_get_calls(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1026,6 +1032,8 @@ internal interface UniffiLib : Library {
     fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_mute(`ptr`: Pointer,`callId`: RustBuffer.ByValue,`muted`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording(`ptr`: Pointer,`callId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording_with_consent_tone(`ptr`: Pointer,`callId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`repeatSecs`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_aria_mobile_core_fn_method_ariamobileengine_stop_recording(`ptr`: Pointer,`callId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1223,6 +1231,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_current_gateway(
     ): Short
+    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_fetch_originate_refer(
+    ): Short
     fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_active_call(
     ): Short
     fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_calls(
@@ -1266,6 +1276,8 @@ internal interface UniffiLib : Library {
     fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_mute(
     ): Short
     fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording(
+    ): Short
+    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording_with_consent_tone(
     ): Short
     fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_stop_recording(
     ): Short
@@ -1397,6 +1409,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_current_gateway() != 15205.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_fetch_originate_refer() != 10681.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_active_call() != 15775.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1461,6 +1476,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording() != 4927.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording_with_consent_tone() != 6819.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_stop_recording() != 37421.toShort()) {
@@ -2124,6 +2142,18 @@ public interface AriaMobileEngineInterface {
     fun `currentGateway`(): kotlin.String?
     
     /**
+     * For a call token accepted as an originate offer: read the gateway's
+     * call status once and return the target the PBX asked for, or null if
+     * it has not yet. Poll every ~500 ms under your own deadline (~15 s).
+     * Authentication stays in the core. Throws `InvalidState` for a token
+     * that is not an accepted originate offer or a refer that differs from
+     * the offer's marker (never dial), and `CallFailed` when the call ended
+     * with no refer (stop polling). `AuthenticationError`, `NetworkError`
+     * and `Timeout` are transient.
+     */
+    fun `fetchOriginateRefer`(`callToken`: kotlin.String): OriginateRefer?
+    
+    /**
      * The connected call that is off hold, if any; otherwise the most
      * recently created live call (held, or outgoing and ringing).
      */
@@ -2304,6 +2334,17 @@ public interface AriaMobileEngineInterface {
      * is delivered. Consent and disclosure are the app's responsibility.
      */
     fun `startRecording`(`callId`: kotlin.String, `path`: kotlin.String)
+    
+    /**
+     * `start_recording`, and play the recording consent tone so the far end
+     * knows the call is recorded: 1400 Hz, 200 ms, about -15 dBFS, mixed into
+     * the audio that is sent (so it is in the recording too, and plays
+     * through mute and hold). `repeat_secs` of 0 plays it once when the
+     * recording starts; any other value repeats it that often (at least 5)
+     * until `stop_recording` or the call ends. Not played on the local
+     * speaker. A tone only plays on a call that has media.
+     */
+    fun `startRecordingWithConsentTone`(`callId`: kotlin.String, `path`: kotlin.String, `repeatSecs`: kotlin.UInt)
     
     /**
      * Stop recording a call and finish the WAV file. Returns its path.
@@ -2835,6 +2876,29 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
 
     
     /**
+     * For a call token accepted as an originate offer: read the gateway's
+     * call status once and return the target the PBX asked for, or null if
+     * it has not yet. Poll every ~500 ms under your own deadline (~15 s).
+     * Authentication stays in the core. Throws `InvalidState` for a token
+     * that is not an accepted originate offer or a refer that differs from
+     * the offer's marker (never dial), and `CallFailed` when the call ended
+     * with no refer (stop polling). `AuthenticationError`, `NetworkError`
+     * and `Timeout` are transient.
+     */
+    @Throws(MobileException::class)override fun `fetchOriginateRefer`(`callToken`: kotlin.String): OriginateRefer? {
+            return FfiConverterOptionalTypeOriginateRefer.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_fetch_originate_refer(
+        it, FfiConverterString.lower(`callToken`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * The connected call that is off hold, if any; otherwise the most
      * recently created live call (held, or outgoing and ringing).
      */override fun `getActiveCall`(): CallInfo? {
@@ -3228,6 +3292,27 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     uniffiRustCallWithError(MobileException) { _status ->
     UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording(
         it, FfiConverterString.lower(`callId`),FfiConverterString.lower(`path`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * `start_recording`, and play the recording consent tone so the far end
+     * knows the call is recorded: 1400 Hz, 200 ms, about -15 dBFS, mixed into
+     * the audio that is sent (so it is in the recording too, and plays
+     * through mute and hold). `repeat_secs` of 0 plays it once when the
+     * recording starts; any other value repeats it that often (at least 5)
+     * until `stop_recording` or the call ends. Not played on the local
+     * speaker. A tone only plays on a call that has media.
+     */
+    @Throws(MobileException::class)override fun `startRecordingWithConsentTone`(`callId`: kotlin.String, `path`: kotlin.String, `repeatSecs`: kotlin.UInt)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording_with_consent_tone(
+        it, FfiConverterString.lower(`callId`),FfiConverterString.lower(`path`),FfiConverterUInt.lower(`repeatSecs`),_status)
 }
     }
     
@@ -3820,7 +3905,13 @@ data class CallOffer (
     /**
      * The INVITE's X-Aria-Hold-Return-Name value: who is back.
      */
-    var `holdReturnName`: kotlin.String?
+    var `holdReturnName`: kotlin.String?, 
+    /**
+     * Set when the PBX asks this device to place a call (click to call).
+     * Accepting the offer then answers with inactive media and starts none.
+     * Never dial from this alone: wait for `fetch_originate_refer`.
+     */
+    var `originate`: OriginateMarker?
 ) {
     
     companion object
@@ -3839,6 +3930,7 @@ public object FfiConverterTypeCallOffer: FfiConverterRustBuffer<CallOffer> {
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeOriginateMarker.read(buf),
         )
     }
 
@@ -3849,7 +3941,8 @@ public object FfiConverterTypeCallOffer: FfiConverterRustBuffer<CallOffer> {
             FfiConverterString.allocationSize(value.`sdpOffer`) +
             FfiConverterOptionalString.allocationSize(value.`moveId`) +
             FfiConverterOptionalString.allocationSize(value.`holdReturnId`) +
-            FfiConverterOptionalString.allocationSize(value.`holdReturnName`)
+            FfiConverterOptionalString.allocationSize(value.`holdReturnName`) +
+            FfiConverterOptionalTypeOriginateMarker.allocationSize(value.`originate`)
     )
 
     override fun write(value: CallOffer, buf: ByteBuffer) {
@@ -3860,6 +3953,7 @@ public object FfiConverterTypeCallOffer: FfiConverterRustBuffer<CallOffer> {
             FfiConverterOptionalString.write(value.`moveId`, buf)
             FfiConverterOptionalString.write(value.`holdReturnId`, buf)
             FfiConverterOptionalString.write(value.`holdReturnName`, buf)
+            FfiConverterOptionalTypeOriginateMarker.write(value.`originate`, buf)
     }
 }
 
@@ -3878,6 +3972,12 @@ data class DeviceRegistration (
      * devices that registered one. Android's FCM `push_token` serves both.
      */
     var `alertToken`: kotlin.String? = null, 
+    /**
+     * True when this build places a call itself at the PBX's request
+     * (`fetch_originate_refer`). Sent as `originate` on every registration,
+     * including a push-token or alert-token refresh; false by default.
+     */
+    var `originate`: kotlin.Boolean = false, 
     var `sip`: SipCredentials
 ) {
     
@@ -3894,6 +3994,7 @@ public object FfiConverterTypeDeviceRegistration: FfiConverterRustBuffer<DeviceR
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterTypeSipCredentials.read(buf),
         )
     }
@@ -3903,6 +4004,7 @@ public object FfiConverterTypeDeviceRegistration: FfiConverterRustBuffer<DeviceR
             FfiConverterString.allocationSize(value.`pushToken`) +
             FfiConverterOptionalString.allocationSize(value.`bundleId`) +
             FfiConverterOptionalString.allocationSize(value.`alertToken`) +
+            FfiConverterBoolean.allocationSize(value.`originate`) +
             FfiConverterTypeSipCredentials.allocationSize(value.`sip`)
     )
 
@@ -3911,6 +4013,7 @@ public object FfiConverterTypeDeviceRegistration: FfiConverterRustBuffer<DeviceR
             FfiConverterString.write(value.`pushToken`, buf)
             FfiConverterOptionalString.write(value.`bundleId`, buf)
             FfiConverterOptionalString.write(value.`alertToken`, buf)
+            FfiConverterBoolean.write(value.`originate`, buf)
             FfiConverterTypeSipCredentials.write(value.`sip`, buf)
     }
 }
@@ -4043,6 +4146,82 @@ public object FfiConverterTypeMediaStats: FfiConverterRustBuffer<MediaStats> {
             FfiConverterDouble.write(value.`jitterMs`, buf)
             FfiConverterUInt.write(value.`packetLoss`, buf)
             FfiConverterDouble.write(value.`rttMs`, buf)
+    }
+}
+
+
+
+/**
+ * The request in a push or call offer: what the gateway will confirm.
+ */
+data class OriginateMarker (
+    /**
+     * A UUID; place at most one call per id.
+     */
+    var `id`: kotlin.String, 
+    /**
+     * An optional "+" and 1 to 32 digits.
+     */
+    var `to`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOriginateMarker: FfiConverterRustBuffer<OriginateMarker> {
+    override fun read(buf: ByteBuffer): OriginateMarker {
+        return OriginateMarker(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OriginateMarker) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`to`)
+    )
+
+    override fun write(value: OriginateMarker, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`to`, buf)
+    }
+}
+
+
+
+/**
+ * The gateway's confirmation that the PBX asked for this call (`originate_refer`).
+ */
+data class OriginateRefer (
+    var `id`: kotlin.String, 
+    var `to`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOriginateRefer: FfiConverterRustBuffer<OriginateRefer> {
+    override fun read(buf: ByteBuffer): OriginateRefer {
+        return OriginateRefer(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OriginateRefer) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`to`)
+    )
+
+    override fun write(value: OriginateRefer, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`to`, buf)
     }
 }
 
@@ -5156,6 +5335,70 @@ public object FfiConverterOptionalTypeMediaStats: FfiConverterRustBuffer<MediaSt
         } else {
             buf.put(1)
             FfiConverterTypeMediaStats.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeOriginateMarker: FfiConverterRustBuffer<OriginateMarker?> {
+    override fun read(buf: ByteBuffer): OriginateMarker? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeOriginateMarker.read(buf)
+    }
+
+    override fun allocationSize(value: OriginateMarker?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeOriginateMarker.allocationSize(value)
+        }
+    }
+
+    override fun write(value: OriginateMarker?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeOriginateMarker.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeOriginateRefer: FfiConverterRustBuffer<OriginateRefer?> {
+    override fun read(buf: ByteBuffer): OriginateRefer? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeOriginateRefer.read(buf)
+    }
+
+    override fun allocationSize(value: OriginateRefer?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeOriginateRefer.allocationSize(value)
+        }
+    }
+
+    override fun write(value: OriginateRefer?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeOriginateRefer.write(value, buf)
         }
     }
 }

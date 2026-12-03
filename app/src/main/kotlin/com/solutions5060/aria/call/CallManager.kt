@@ -28,6 +28,7 @@ import com.solutions5060.aria.recording.RecordingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -337,6 +338,9 @@ object CallManager {
     private val offerMoveIds = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** `X-Aria-Hold-Return` and its name per offered call token (absent: the offer carried none). */
+    /** The marker each offer carried (`x_aria_originate`); a ring's own push marker must equal it before anything is dialed. */
+    private val offerOriginates = java.util.concurrent.ConcurrentHashMap<String, com.solutions5060.aria.originate.OriginatePush>()
+
     private val offerHoldReturns = java.util.concurrent.ConcurrentHashMap<String, com.solutions5060.aria.hold.HoldReturnPush>()
 
     /** How long an INVITE waits, silent, for its offer when a move is pending. */
@@ -441,6 +445,7 @@ object CallManager {
             // The push already reported this call to Telecom; the offer only
             // fills in a display name the push may not have carried.
             offer.moveId?.takeIf { it.isNotEmpty() }?.let { offerMoveIds[offer.callToken] = it }
+            com.solutions5060.aria.originate.OriginatePush.fromOffer(offer.originate)?.let { offerOriginates[offer.callToken] = it }
             val holdId = offer.holdReturnId?.takeIf { it.isNotEmpty() }
             val holdName = offer.holdReturnName?.takeIf { it.isNotBlank() }
             if (holdId != null || holdName != null) {
@@ -931,7 +936,7 @@ object CallManager {
         rec.contactName = ContactNames.nameFor(appContext, callerUri)
         // The PBX's own display text for this ring is not the far party's name: the far party is the number
         // being called, which the title shows as "Your call to …".
-        if (rec.originateTo != null) rec.remoteName = null
+        rec.originateTo?.let { rec.remoteName = com.solutions5060.aria.originate.OriginateCall.shownNumber(it) }
         records[rec.key] = rec
         armRingTimeout(rec)
         publishAll()
@@ -1030,7 +1035,10 @@ object CallManager {
                 mainHandler.post {
                     rec.answerInFlight = false
                     rec.accepted = true
-                    if (!rec.finished && !rec.endedDuringAnswer) watchForOriginateRefer(rec, token)
+                    // Also when the leg already ended during the accept: the PBX hangs up right after its REFER.
+                    if (com.solutions5060.aria.originate.OriginateCall.watchAfterAnswer(rec.originateId != null, rec.localHangupRequested)) {
+                        watchForOriginateRefer(rec, token)
+                    }
                     if (rec.finished) {
                         // Hung up while the accept was in flight: the engine
                         // only holds the call now, so end it now.
@@ -1067,15 +1075,16 @@ object CallManager {
      * ordinary outgoing call to exactly that number, once per id. Nothing is dialed on the ring's own fields.
      */
     private fun watchForOriginateRefer(rec: CallRecord, callToken: String) {
-        val to = rec.originateTo ?: return
-        val id = rec.originateId ?: return
-        val marker = com.solutions5060.aria.originate.OriginatePush(id, to)
-        val api = com.solutions5060.aria.originate.GatewayStatusApi(
-            baseUrl = EngineManager.gatewayUrl(appContext),
-            token = { SecurePrefs.getString(appContext, "gateway_token", null)?.ifEmpty { null } },
-        )
+        val push = rec.originateId?.let { id -> rec.originateTo?.let { to -> com.solutions5060.aria.originate.OriginatePush(id, to) } }
+        // The ring's marker must equal the offer's; with no agreement nothing is ever dialed.
+        val marker = com.solutions5060.aria.originate.OriginateCall.agreedMarker(push, offerOriginates[callToken])
+        if (marker == null) {
+            Log.w(TAG, "Originate: the ring and the offer do not agree; nothing dialed")
+            _error.value = Txt.get(R.string.originate_err_not_placed, "Could not place the call")
+            return
+        }
         val watcher = com.solutions5060.aria.originate.OriginateReferWatcher(
-            fetch = { api.fetch(callToken) },
+            fetch = { fetchOriginateRefer(callToken) },
             handled = handledOriginateIds,
             pause = { kotlinx.coroutines.delay(it) },
             isEmergency = EmergencyRouting::isEmergency,
@@ -1098,6 +1107,23 @@ object CallManager {
                 }
             }
         }
+    }
+
+    /**
+     * One poll of the gateway's status through the core, which owns the request, its auth and the check
+     * against the accepted offer. Run apart from the caller so the watcher's elapsed-time deadline still
+     * holds while the blocking request is in flight; a result that arrives late is dropped with it.
+     */
+    private suspend fun fetchOriginateRefer(callToken: String): com.solutions5060.aria.originate.OriginatePush? {
+        val engine = SipEngineHolder.engine ?: throw IllegalStateException("Not connected")
+        val request = AppScope.scope.async(kotlinx.coroutines.Dispatchers.IO) { engine.fetchOriginateRefer(callToken) }
+        val refer = request.await() ?: return null
+        return com.solutions5060.aria.originate.OriginatePush.from(
+            mapOf(
+                com.solutions5060.aria.originate.OriginatePush.KEY_ID to refer.id,
+                com.solutions5060.aria.originate.OriginatePush.KEY_TO to refer.to,
+            ),
+        ) ?: throw uniffi.aria_mobile.MobileException.InvalidState("Unusable originate refer")
     }
 
     /** Decline the ringing call. [callToken], when given, must match it. */

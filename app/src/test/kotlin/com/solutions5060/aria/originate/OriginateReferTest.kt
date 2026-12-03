@@ -1,9 +1,13 @@
 package com.solutions5060.aria.originate
 
 import com.solutions5060.aria.move.MoveDevice
+import com.solutions5060.aria.ui.components.PhoneFormat
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
+import uniffi.aria_mobile.MobileException
+import uniffi.aria_mobile.OriginateMarker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -14,55 +18,25 @@ class OriginateReferTest {
 
     private val marker = OriginatePush("5b1f0c1e-0000-4000-8000-000000000001", "+15550100")
 
-    // --- parsing the gateway's /status reply ---
+    // --- the watcher: the core owns the status request, auth and routing ---
 
-    @Test
-    fun readsTheReferFromAnActiveStatus() {
-        val s = GatewayCallStatus.parse("""{"status":"active","originate_refer":{"id":"${marker.id}","to":"+15550100"}}""")
-        assertEquals("active", s.status)
-        assertEquals(marker, s.refer)
-    }
+    private val marker2 = OriginatePush(marker.id, "+15550199")
 
-    @Test
-    fun readsTheReferKeptOnAnEndedStatus() {
-        val s = GatewayCallStatus.parse(
-            """{"status":"ended","reason":"bye_from_remote","ended_at":"x","originate_refer":{"id":"${marker.id}","to":"+15550100"}}""",
-        )
-        assertEquals("ended", s.status)
-        assertEquals(marker, s.refer)
-    }
-
-    @Test
-    fun noReferFieldMeansNoRefer() {
-        assertNull(GatewayCallStatus.parse("""{"status":"active"}""").refer)
-    }
-
-    @Test
-    fun aReferWithMissingOrUnusableFieldsIsNoRefer() {
-        assertNull(GatewayCallStatus.parse("""{"status":"active","originate_refer":{"id":"a"}}""").refer)
-        assertNull(GatewayCallStatus.parse("""{"status":"active","originate_refer":{"to":"5"}}""").refer)
-        assertNull(GatewayCallStatus.parse("""{"status":"active","originate_refer":"x"}""").refer)
-        assertNull(GatewayCallStatus.parse("""{"status":"active","originate_refer":{"id":"a","to":"sip:x@y"}}""").refer)
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun unreadableJsonIsAnError() {
-        GatewayCallStatus.parse("<html>")
-    }
-
-    // --- the watcher ---
-
-    private fun statusOf(status: String, refer: OriginatePush? = null) = GatewayCallStatus(status, refer)
-
-    private fun watcher(
+    private fun TestScope.watcher(
         handled: HandledOriginateIds = InMemoryHandledOriginateIds(),
         pauses: MutableList<Long> = mutableListOf(),
-        fetch: suspend () -> GatewayCallStatus,
-    ) = OriginateReferWatcher(fetch = fetch, handled = handled, pause = { pauses += it })
+        isEmergency: (String) -> Boolean = { false },
+        fetch: suspend () -> OriginatePush?,
+    ) = OriginateReferWatcher(
+        fetch = fetch,
+        handled = handled,
+        pause = { pauses += it; delay(it) },
+        isEmergency = isEmergency,
+    )
 
     @Test
     fun dialsTheTargetOnceTheReferAppears() = runTest {
-        val replies = mutableListOf(statusOf("active"), statusOf("active"), statusOf("active", marker))
+        val replies = mutableListOf<OriginatePush?>(null, null, marker)
         val pauses = mutableListOf<Long>()
         val out = watcher(pauses = pauses) { replies.removeAt(0) }.await(marker)
         assertEquals(ReferOutcome.Dial("+15550100"), out)
@@ -70,71 +44,119 @@ class OriginateReferTest {
     }
 
     @Test
-    fun theReferOnAnEndedStatusStillDials() = runTest {
-        val out = watcher { statusOf("ended", marker) }.await(marker)
-        assertEquals(ReferOutcome.Dial("+15550100"), out)
-    }
-
-    @Test
-    fun neverDialsWithoutAReferAndGivesUpAfterAboutFifteenSeconds() = runTest {
-        val pauses = mutableListOf<Long>()
-        var polls = 0
-        val out = watcher(pauses = pauses) { polls++; statusOf("active") }.await(marker)
+    fun neverDialsWithoutAReferAndGivesUpAtAnElapsedFifteenSecondDeadline() = runTest {
+        val out = watcher { null }.await(marker)
         assertEquals(ReferOutcome.NotPlaced, out)
-        assertEquals(30, polls)
-        assertEquals(15_000L, pauses.sum())
+        assertEquals(15_000L, currentTime)
     }
 
     @Test
-    fun anEndedStatusWithoutAReferEndsTheWaitAtOnce() = runTest {
+    fun theDeadlineIsElapsedTimeNotAPollCount() = runTest {
+        // Each poll takes 4 s: a count of 30 polls would wait two minutes; the deadline is still 15 s.
         var polls = 0
-        val out = watcher { polls++; statusOf("ended") }.await(marker)
+        val out = watcher { polls++; delay(4_000); null }.await(marker)
+        assertEquals(ReferOutcome.NotPlaced, out)
+        assertEquals(15_000L, currentTime)
+        assertTrue(polls < 5)
+    }
+
+    @Test
+    fun aReferThatComesAfterTheDeadlineIsNotDialed() = runTest {
+        val out = watcher { delay(16_000); marker }.await(marker)
+        assertEquals(ReferOutcome.NotPlaced, out)
+    }
+
+    @Test
+    fun aCallThatEndedWithoutAReferStopsTheWaitAtOnce() = runTest {
+        var polls = 0
+        val out = watcher { polls++; throw MobileException.CallFailed("ended") }.await(marker)
         assertEquals(ReferOutcome.NotPlaced, out)
         assertEquals(1, polls)
     }
 
     @Test
-    fun aFailedPollIsRetriedAndStillDialsWhenTheReferComes() = runTest {
-        val replies = mutableListOf<Any>(java.io.IOException("x"), statusOf("active", marker))
-        val out = watcher { replies.removeAt(0).let { if (it is Exception) throw it else it as GatewayCallStatus } }.await(marker)
+    fun aReferTheCoreRejectsAsInvalidStateIsNeverDialed() = runTest {
+        var polls = 0
+        val out = watcher { polls++; throw MobileException.InvalidState("differs") }.await(marker)
+        assertEquals(ReferOutcome.Mismatch, out)
+        assertEquals(1, polls)
+    }
+
+    @Test
+    fun transientFailuresKeepPollingUntilTheDeadline() = runTest {
+        val replies = mutableListOf<Any?>(
+            MobileException.NetworkException("x"),
+            MobileException.AuthenticationException("x"),
+            MobileException.Timeout("x"),
+            marker,
+        )
+        val out = watcher { replies.removeAt(0).let { if (it is Exception) throw it else it as OriginatePush? } }.await(marker)
         assertEquals(ReferOutcome.Dial("+15550100"), out)
     }
 
     @Test
+    fun failuresForeverEndAsNotPlacedAtTheDeadline() = runTest {
+        val out = watcher { throw MobileException.NetworkException("down") }.await(marker)
+        assertEquals(ReferOutcome.NotPlaced, out)
+        assertEquals(15_000L, currentTime)
+    }
+
+    @Test
     fun aReferForAnotherIdOrNumberIsRefused() = runTest {
-        assertEquals(
-            ReferOutcome.Mismatch,
-            watcher { statusOf("active", OriginatePush("other", "+15550100")) }.await(marker),
-        )
-        assertEquals(
-            ReferOutcome.Mismatch,
-            watcher { statusOf("active", OriginatePush(marker.id, "+15550199")) }.await(marker),
-        )
+        assertEquals(ReferOutcome.Mismatch, watcher { OriginatePush("other", "+15550100") }.await(marker))
+        assertEquals(ReferOutcome.Mismatch, watcher { marker2 }.await(marker))
     }
 
     @Test
     fun dialsAtMostOncePerId() = runTest {
         val handled = InMemoryHandledOriginateIds()
-        assertEquals(ReferOutcome.Dial("+15550100"), watcher(handled) { statusOf("active", marker) }.await(marker))
-        assertEquals(ReferOutcome.AlreadyHandled, watcher(handled) { statusOf("ended", marker) }.await(marker))
+        assertEquals(ReferOutcome.Dial("+15550100"), watcher(handled) { marker }.await(marker))
+        assertEquals(ReferOutcome.AlreadyHandled, watcher(handled) { marker }.await(marker))
     }
 
     @Test
     fun aMismatchDoesNotUseUpTheId() = runTest {
         val handled = InMemoryHandledOriginateIds()
-        watcher(handled) { statusOf("active", OriginatePush(marker.id, "+15550199")) }.await(marker)
-        assertEquals(ReferOutcome.Dial("+15550100"), watcher(handled) { statusOf("active", marker) }.await(marker))
+        watcher(handled) { marker2 }.await(marker)
+        assertEquals(ReferOutcome.Dial("+15550100"), watcher(handled) { marker }.await(marker))
     }
 
     @Test
     fun anEmergencyTargetIsNeverDialed() = runTest {
-        val w = OriginateReferWatcher(
-            fetch = { statusOf("active", OriginatePush(marker.id, "911")) },
-            handled = InMemoryHandledOriginateIds(),
-            pause = {},
-            isEmergency = { it == "911" },
-        )
-        assertEquals(ReferOutcome.Refused, w.await(OriginatePush(marker.id, "911")))
+        val m = OriginatePush(marker.id, "911")
+        assertEquals(ReferOutcome.Refused, watcher(isEmergency = { it == "911" }) { m }.await(m))
+    }
+
+    // --- the ring's marker must equal the offer's ---
+
+    @Test
+    fun watchesOnlyWhenThePushAndTheOfferCarryTheSameMarker() {
+        assertEquals(marker, OriginateCall.agreedMarker(push = marker, offer = marker.copy()))
+        assertNull(OriginateCall.agreedMarker(push = marker, offer = marker2))
+        assertNull(OriginateCall.agreedMarker(push = marker, offer = OriginatePush("other", marker.to)))
+        assertNull(OriginateCall.agreedMarker(push = marker, offer = null))
+        assertNull(OriginateCall.agreedMarker(push = null, offer = marker))
+    }
+
+    @Test
+    fun theOffersMarkerIsReadThroughTheSameCharacterRules() {
+        assertEquals(marker, OriginatePush.fromOffer(OriginateMarker(marker.id, marker.to)))
+        assertNull(OriginatePush.fromOffer(OriginateMarker(marker.id, "sip:x@y")))
+        assertNull(OriginatePush.fromOffer(null))
+    }
+
+    @Test
+    fun theWaitStartsAfterAnAnswerEvenIfTheLegEndedDuringIt() {
+        // The PBX hangs up right after its REFER, so an Ended during the accept is normal.
+        assertTrue(OriginateCall.watchAfterAnswer(hasMarker = true, localHangupRequested = false))
+        assertFalse(OriginateCall.watchAfterAnswer(hasMarker = true, localHangupRequested = true))
+        assertFalse(OriginateCall.watchAfterAnswer(hasMarker = false, localHangupRequested = false))
+    }
+
+    @Test
+    fun theRingShowsTheNumberAsPeopleReadIt() {
+        assertEquals(PhoneFormat.display("+15550100"), OriginateCall.shownNumber("+15550100"))
+        assertEquals("5551", OriginateCall.shownNumber("5551"))
     }
 
     @Test
@@ -152,32 +174,6 @@ class OriginateReferTest {
         assertTrue(first.markIfNew("x"))
         val second = InMemoryHandledOriginateIds(initial = saved)
         assertFalse(second.markIfNew("x"))
-    }
-
-    // --- the gateway request ---
-
-    @Test
-    fun fetchesTheStatusWithTheGatewayToken() = runTest {
-        MockWebServer().use { server ->
-            server.enqueue(MockResponse().setBody("""{"status":"active","originate_refer":{"id":"${marker.id}","to":"+15550100"}}"""))
-            server.start()
-            val api = GatewayStatusApi(baseUrl = server.url("/").toString().trimEnd('/'), token = { "tok" })
-            val s = api.fetch("call-token")
-            assertEquals(marker, s.refer)
-            val req = server.takeRequest()
-            assertEquals("GET", req.method)
-            assertEquals("/v1/calls/call-token/status", req.path)
-            assertEquals("Bearer tok", req.getHeader("Authorization"))
-        }
-    }
-
-    @Test(expected = java.io.IOException::class)
-    fun aNon200StatusIsAFailedPoll() = runTest {
-        MockWebServer().use { server ->
-            server.enqueue(MockResponse().setResponseCode(401))
-            server.start()
-            GatewayStatusApi(server.url("/").toString().trimEnd('/'), { "tok" }).fetch("t")
-        }
     }
 
     // --- requesting side hint ---

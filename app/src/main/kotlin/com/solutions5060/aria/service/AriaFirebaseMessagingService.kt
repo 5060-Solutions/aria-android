@@ -89,7 +89,10 @@ class AriaFirebaseMessagingService : FirebaseMessagingService() {
         // An originate ring is shown as the user's own call: to the number, named "Your call to …" to Telecom.
         val shownUri = originate?.let { "sip:${it.to}" } ?: callerUri
         val shownName = originate?.let {
-            com.solutions5060.aria.Txt.get(com.solutions5060.aria.R.string.originate_ringing, "Your call to %1\$s", it.to)
+            com.solutions5060.aria.Txt.get(
+                com.solutions5060.aria.R.string.originate_ringing, "Your call to %1\$s",
+                com.solutions5060.aria.originate.OriginateCall.shownNumber(it.to),
+            )
         } ?: callerName
         if (!CallManager.reportIncomingCall(
                 applicationContext, callToken, shownUri, shownName, holdReturn.id, holdReturn.name,

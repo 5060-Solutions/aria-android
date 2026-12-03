@@ -1,71 +1,9 @@
 package com.solutions5060.aria.originate
 
 import com.solutions5060.aria.move.MoveDevice
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONException
-import org.json.JSONObject
-import java.io.IOException
-import java.util.concurrent.TimeUnit
-
-/**
- * What `GET /v1/calls/{token}/status` says: the call's [status] and, once the
- * PBX has sent its REFER and the gateway has answered it, the [refer] target
- * (`originate_refer`). The gateway keeps the field on the ended status too,
- * because the PBX hangs up right after the REFER.
- */
-data class GatewayCallStatus(val status: String, val refer: OriginatePush?) {
-    companion object {
-        /** Throws [IllegalArgumentException] for a body that is not a status object. */
-        fun parse(json: String): GatewayCallStatus {
-            val obj = try {
-                JSONObject(json)
-            } catch (e: JSONException) {
-                throw IllegalArgumentException("Unreadable status")
-            }
-            val refer = obj.optJSONObject("originate_refer")?.let { r ->
-                // The same character rules as the push: a target that is not plain dial characters is no target.
-                OriginatePush.from(mapOf(OriginatePush.KEY_ID to r.optString("id", ""), OriginatePush.KEY_TO to r.optString("to", "")))
-            }
-            return GatewayCallStatus(obj.optString("status", ""), refer)
-        }
-    }
-}
-
-/** The status poll over the gateway's REST API, with the same bearer token the core uses. */
-class GatewayStatusApi(
-    private val baseUrl: String,
-    /** Read per request: the token can be replaced while a call is up. */
-    private val token: () -> String?,
-) {
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(5, TimeUnit.SECONDS)
-        // The bearer token must never follow a redirect.
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .build()
-
-    /** Throws [IOException] for any failed poll (network, non-200, unreadable body). */
-    suspend fun fetch(callToken: String): GatewayCallStatus = withContext(Dispatchers.IO) {
-        val bearer = token() ?: throw IOException("No gateway token")
-        val url = (baseUrl.toHttpUrlOrNull() ?: throw IOException("Bad gateway address")).newBuilder()
-            .addPathSegments("v1/calls").addPathSegment(callToken).addPathSegment("status")
-            .build()
-        val request = Request.Builder().url(url).header("Authorization", "Bearer $bearer").get().build()
-        client.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) throw IOException("Status ${resp.code}")
-            try {
-                GatewayCallStatus.parse(resp.body?.string().orEmpty())
-            } catch (e: IllegalArgumentException) {
-                throw IOException(e.message)
-            }
-        }
-    }
-}
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
+import uniffi.aria_mobile.MobileException
 
 /** Ids already dialed, so a re-poll or a relaunch can never dial one twice. */
 interface HandledOriginateIds {
@@ -109,41 +47,53 @@ sealed interface ReferOutcome {
 }
 
 /**
- * After the user answers an originate ring, follows the gateway's call status
- * until it carries `originate_refer`, then says what to dial. It dials only on
- * that field, only when its id and number equal what the ring carried, and at
- * most once per id.
+ * After the user answers an originate ring, asks the core for the gateway's
+ * `originate_refer` until it carries one, then says what to dial. The core owns
+ * the status request (auth, routing, 401 handling) and checks the REFER against
+ * the accepted offer's marker; this adds the app's own checks. It dials only on
+ * that REFER, only when its id and number equal the ring's marker, never to an
+ * emergency number, and at most once per id.
+ *
+ * The wait is bounded by an elapsed-time deadline ([timeoutMillis]), not a
+ * count of polls, so slow or failing requests cannot stretch it.
  */
 class OriginateReferWatcher(
-    private val fetch: suspend () -> GatewayCallStatus,
+    /**
+     * One poll: the REFER the gateway reported, or null for not yet. Throws the core's
+     * [MobileException]: InvalidState (never dial) and CallFailed (no REFER is coming) end the wait;
+     * anything else is transient.
+     */
+    private val fetch: suspend () -> OriginatePush?,
     private val handled: HandledOriginateIds,
     private val pause: suspend (millis: Long) -> Unit,
     private val isEmergency: (String) -> Boolean = { false },
     private val pollMillis: Long = 500L,
-    private val maxPolls: Int = 30,
+    private val timeoutMillis: Long = 15_000L,
 ) {
-    suspend fun await(marker: OriginatePush): ReferOutcome {
-        repeat(maxPolls) {
-            val status = try {
+    suspend fun await(marker: OriginatePush): ReferOutcome =
+        withTimeoutOrNull(timeoutMillis) { poll(marker) } ?: ReferOutcome.NotPlaced
+
+    private suspend fun poll(marker: OriginatePush): ReferOutcome {
+        while (true) {
+            val refer = try {
                 fetch()
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
+            } catch (_: MobileException.InvalidState) {
+                return ReferOutcome.Mismatch
+            } catch (_: MobileException.CallFailed) {
+                // The call ended and no REFER was reported: none is coming.
+                return ReferOutcome.NotPlaced
             } catch (_: Exception) {
                 null
             }
-            if (status != null) {
-                val refer = status.refer
-                if (refer != null) {
-                    if (refer.id != marker.id || refer.to != marker.to) return ReferOutcome.Mismatch
-                    if (isEmergency(refer.to)) return ReferOutcome.Refused
-                    return if (handled.markIfNew(refer.id)) ReferOutcome.Dial(refer.to) else ReferOutcome.AlreadyHandled
-                }
-                // The PBX hangs up right after its REFER; an end with no REFER means none is coming.
-                if (status.status == "ended") return ReferOutcome.NotPlaced
+            if (refer != null) {
+                if (refer.id != marker.id || refer.to != marker.to) return ReferOutcome.Mismatch
+                if (isEmergency(refer.to)) return ReferOutcome.Refused
+                return if (handled.markIfNew(refer.id)) ReferOutcome.Dial(refer.to) else ReferOutcome.AlreadyHandled
             }
             pause(pollMillis)
         }
-        return ReferOutcome.NotPlaced
     }
 }
 
