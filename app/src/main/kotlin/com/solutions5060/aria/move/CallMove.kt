@@ -30,6 +30,8 @@ data class MoveDevice(
     val userAgent: String?,
     val transport: String?,
     val online: Boolean,
+    /** `can_place_calls`: this device can be asked to start a call. Absent means no (an older PBX). */
+    val canPlaceCalls: Boolean = false,
 )
 
 /** A move this device asked for and is waiting to receive. */
@@ -205,6 +207,7 @@ object MoveJson {
             userAgent = o.optString("user_agent", "").ifEmpty { null },
             transport = o.optString("transport", "").ifEmpty { null },
             online = o.optBoolean("online", false),
+            canPlaceCalls = o.optBoolean("can_place_calls", false),
         )
     }
 

@@ -432,11 +432,14 @@ object EngineManager {
         return engine
     }
 
-    private fun registration(credentials: SipCredentials, pushToken: String) =
+    internal fun registration(credentials: SipCredentials, pushToken: String) =
         DeviceRegistration(
             platform = PLATFORM,
             pushToken = pushToken,
             bundleId = BUNDLE_ID,
             sip = credentials,
+            // Ask the gateway to ring this phone when the user places a call from another device.
+            // The core sends it on every registration, token refreshes included.
+            originate = true,
         )
 }

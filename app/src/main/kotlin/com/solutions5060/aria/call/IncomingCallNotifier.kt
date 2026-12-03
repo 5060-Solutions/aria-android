@@ -35,7 +35,7 @@ object IncomingCallNotifier {
      * already on another call: the alert sounds once instead of insistently,
      * and the app does not ring over the call in progress.
      */
-    fun show(context: Context, recordKey: String, callerName: String, callToken: String, waiting: Boolean = false) {
+    fun show(context: Context, recordKey: String, callerName: String, callToken: String, waiting: Boolean = false, verification: String? = null) {
         val fullScreen = activityIntent(context, ACTION_SHOW_INCOMING, callToken, requestCode = 0)
         val answer = activityIntent(context, ACTION_ANSWER, callToken, requestCode = 1)
         val decline = PendingIntent.getBroadcast(
@@ -53,6 +53,8 @@ object IncomingCallNotifier {
             .setSmallIcon(R.drawable.ic_phone)
             .setContentTitle(context.getString(if (waiting) R.string.notif_call_waiting else R.string.notif_incoming_call))
             .setContentText(callerName)
+            // Whether the network verified the caller ID, when the user asked to see it.
+            .setSubText(verification)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setFullScreenIntent(fullScreen, true)

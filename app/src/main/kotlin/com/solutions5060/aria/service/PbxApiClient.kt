@@ -301,6 +301,16 @@ class PbxApiClient(private val baseUrl: String) {
     fun devices(jwt: String, sipInstance: String): String =
         send(jwt, "GET", "/api/v1/me/devices?sip_instance=${encode(sipInstance)}")
 
+    /** POST /api/v1/me/calls `{"destination","device_id"}` — 201 `{"call_id"}`: rings only that device, then dials. */
+    fun placeDeviceCall(jwt: String, destination: String, deviceId: String): String {
+        val json = JSONObject().put("destination", destination).put("device_id", deviceId).toString()
+        return send(jwt, "POST", "/api/v1/me/calls", json.toRequestBody(JSON_MEDIA))
+    }
+
+    /** GET /api/v1/tenants/{tid}/calls/{call_id} — `{"status":"pending|ringing|connected|failed|expired"}`. */
+    fun tenantCall(jwt: String, tenantId: String, callId: String): String =
+        send(jwt, "GET", "/api/v1/tenants/${encode(tenantId)}/calls/${encode(callId)}")
+
     /** GET /api/v1/me/devices/current?sip_instance= — this client's own device. 404 when none matches. */
     fun currentDevice(jwt: String, sipInstance: String): String =
         send(jwt, "GET", "/api/v1/me/devices/current?sip_instance=${encode(sipInstance)}")

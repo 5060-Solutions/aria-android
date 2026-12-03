@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="caller_verified">Verifizierter Anrufer</string>
+    <string name="caller_partially_verified">Teilweise verifiziert</string>
+    <string name="caller_not_verified">Anrufer-ID konnte nicht verifiziert werden</string>
+    <string name="settings_caller_verification">Anrufer-Verifizierung anzeigen</string>
+    <string name="settings_caller_verification_desc">Anzeigen, ob das Netz die Anrufer-ID von Anrufen von außerhalb Ihres Unternehmens verifiziert hat.</string>
+    <string name="originate_ringing">Ihr Anruf an %1$s</string>
+    <string name="originate_from_device">Von einem anderen Gerät anrufen</string>
+    <string name="originate_sheet_title">%1$s anrufen von</string>
+    <string name="originate_no_devices">Keines Ihrer Geräte kann gerade Anrufe tätigen.</string>
+    <string name="originate_contacting_device">%1$s wird kontaktiert…</string>
+    <string name="originate_ringing_device">%1$s klingelt. Nehmen Sie den Anruf dort an, um zu verbinden.</string>
+    <string name="originate_connected">Verbunden. Der Anruf läuft auf %1$s.</string>
+    <string name="originate_try_again">Anderes Gerät wählen</string>
+    <string name="originate_close">Schließen</string>
+    <string name="originate_err_malformed">Diese Nummer kann nicht gewählt werden.</string>
+    <string name="originate_err_no_extension">Ihr Konto hat keine Nebenstelle, von der aus angerufen werden kann.</string>
+    <string name="originate_err_not_your_device">Dieses Gerät gehört nicht mehr zu Ihnen.</string>
+    <string name="originate_err_device_offline">Dieses Gerät ist offline oder kann gerade keine Anrufe tätigen.</string>
+    <string name="originate_err_rules">Ihre Anrufregeln erlauben diesen Anruf nicht. Wählen Sie den Notruf direkt auf diesem Telefon.</string>
+    <string name="originate_err_emergency">Notrufnummern können nicht von einem anderen Gerät gewählt werden. Wählen Sie sie direkt auf diesem Telefon.</string>
+    <string name="originate_err_limits">Gerade zu viele Anrufe. Versuchen Sie es gleich noch einmal.</string>
+    <string name="originate_err_failed">Der Anruf kam nicht zustande.</string>
+    <string name="originate_err_expired">Das Gerät wurde nicht rechtzeitig angenommen.</string>
+    <string name="originate_err_status">Der Verlauf dieses Anrufs lässt sich nicht verfolgen. Er klingelt möglicherweise noch auf dem Gerät.</string>
+    <string name="originate_err_not_placed">Der Anruf konnte nicht aufgebaut werden</string>
+    <string name="originate_answer_on_phone">Nehmen Sie den Anruf auf Ihrem Telefon an, um das Gespräch aufzubauen</string>
+    <string name="originate_err_network">Die Telefonanlage ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
+</resources>

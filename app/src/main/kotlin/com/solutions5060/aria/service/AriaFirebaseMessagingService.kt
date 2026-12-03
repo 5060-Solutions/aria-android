@@ -73,6 +73,9 @@ class AriaFirebaseMessagingService : FirebaseMessagingService() {
         val gatewayUrl = data["gatewayUrl"] ?: data["gateway_url"] ?: "https://push.ariaroute.com"
 
         val holdReturn = HoldReturnPush.from(data)
+        // The PBX's verdict on the caller ID, and whether this ring is the PBX starting a call placed from this phone.
+        val verification = com.solutions5060.aria.call.CallerVerification.fromPush(data)
+        val originate = com.solutions5060.aria.originate.OriginatePush.from(data)
 
         // Record the token as coming from a genuine push so the exported
         // MainActivity will accept it (and reject any injected/fabricated token).
@@ -83,7 +86,19 @@ class AriaFirebaseMessagingService : FirebaseMessagingService() {
 
         // Ring first; building the engine below can take a network round-trip.
         // A repeated push for a call already handled is dropped entirely.
-        if (!CallManager.reportIncomingCall(applicationContext, callToken, callerUri, callerName, holdReturn.id, holdReturn.name)) return
+        // An originate ring is shown as the user's own call: to the number, named "Your call to …" to Telecom.
+        val shownUri = originate?.let { "sip:${it.to}" } ?: callerUri
+        val shownName = originate?.let {
+            com.solutions5060.aria.Txt.get(
+                com.solutions5060.aria.R.string.originate_ringing, "Your call to %1\$s",
+                com.solutions5060.aria.originate.OriginateCall.shownNumber(it.to),
+            )
+        } ?: callerName
+        if (!CallManager.reportIncomingCall(
+                applicationContext, callToken, shownUri, shownName, holdReturn.id, holdReturn.name,
+                callerVerification = verification, originateTo = originate?.to, originateId = originate?.id,
+            )
+        ) return
         // The far party is back: the wait's transcript and state come from the socket and REST, which may not be running.
         if (holdReturn.id != null) {
             com.solutions5060.aria.AppScope.scope.launch {

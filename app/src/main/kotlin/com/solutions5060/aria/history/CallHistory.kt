@@ -6,6 +6,7 @@ import com.solutions5060.aria.security.PrefsStringStore
 import com.solutions5060.aria.security.SealedStringStore
 import com.solutions5060.aria.R
 import com.solutions5060.aria.Txt
+import com.solutions5060.aria.call.CallerVerification
 import com.solutions5060.aria.call.EndReason
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,6 +30,8 @@ data class CallHistoryEntry(
     val transferred: Boolean = false,
     /** An incoming call picked up on another of this user's devices. */
     val answeredElsewhere: Boolean = false,
+    /** What the PBX said about the caller ID of an incoming carrier call; null when it said nothing. */
+    val callerVerification: CallerVerification? = null,
 ) {
     val displayName: String get() = remoteName ?: remoteUri
 
@@ -46,6 +49,7 @@ data class CallHistoryEntry(
         put("rejected", rejected)
         put("transferred", transferred)
         put("answeredElsewhere", answeredElsewhere)
+        callerVerification?.let { put("callerVerification", it.toJson()) }
     }
 
     companion object {
@@ -61,6 +65,7 @@ data class CallHistoryEntry(
             rejected = json.optBoolean("rejected", false),
             transferred = json.optBoolean("transferred", false),
             answeredElsewhere = json.optBoolean("answeredElsewhere", false),
+            callerVerification = CallerVerification.fromJson(json.optJSONObject("callerVerification")),
         )
     }
 }
@@ -85,6 +90,7 @@ object CallHistoryRecorder {
         durationSeconds: Int,
         reason: EndReason,
         id: String = UUID.randomUUID().toString(),
+        callerVerification: CallerVerification? = null,
     ): CallHistoryEntry? {
         if (remoteUri.isBlank()) return null
         return CallHistoryEntry(
@@ -98,6 +104,7 @@ object CallHistoryRecorder {
             rejected = reason == EndReason.REJECTED,
             transferred = reason == EndReason.TRANSFERRED,
             answeredElsewhere = reason == EndReason.ANSWERED_ELSEWHERE,
+            callerVerification = callerVerification,
         )
     }
 

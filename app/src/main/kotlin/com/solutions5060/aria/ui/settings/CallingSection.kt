@@ -4,11 +4,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.solutions5060.aria.R
+import com.solutions5060.aria.call.CallerVerificationSetting
 import com.solutions5060.aria.ui.components.AriaIcon
 import com.solutions5060.aria.ui.components.AriaListItem
 import com.solutions5060.aria.ui.components.AriaSwitchRow
@@ -22,6 +26,7 @@ object CallingSectionTags {
     const val DND = "settings_dnd"
     const val FORWARDING = "settings_forwarding"
     const val CODECS = "settings_codecs"
+    const val CALLER_VERIFICATION = "settings_caller_verification"
 }
 
 /** "Opus, G.711 µ-law, G.711 A-law": the enabled codecs in order. */
@@ -78,6 +83,25 @@ fun CallingSection(
                 modifier = Modifier.testTag(CallingSectionTags.CODECS),
             )
         }
+        CallerVerificationRow()
         more()
     }
+}
+
+/** "Show caller verification": off until the user opts in (see [CallerVerificationSetting]). */
+@Composable
+private fun CallerVerificationRow() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var on by remember { mutableStateOf(CallerVerificationSetting.isEnabled(context)) }
+    AriaSwitchRow(
+        headline = stringResource(R.string.settings_caller_verification),
+        supporting = stringResource(R.string.settings_caller_verification_desc),
+        checked = on,
+        onCheckedChange = {
+            on = it
+            CallerVerificationSetting.setEnabled(context, it)
+        },
+        leading = { RowIcon(AriaIcons.CheckCircle) },
+        modifier = Modifier.testTag(CallingSectionTags.CALLER_VERIFICATION),
+    )
 }

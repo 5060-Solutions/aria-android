@@ -121,6 +121,9 @@ import com.solutions5060.aria.ui.theme.LocalReducedMotion
 import com.solutions5060.aria.ui.theme.Sizes
 import com.solutions5060.aria.ui.theme.Spacing
 import com.solutions5060.aria.call.CallEncryption
+import com.solutions5060.aria.call.CallerBadge
+import com.solutions5060.aria.call.CallerBadges
+import com.solutions5060.aria.call.CallerVerificationSetting
 import com.solutions5060.aria.call.UnencryptedCallNotices
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -493,11 +496,14 @@ fun CallScreen(
                         Spacer(Modifier.height(Spacing.lg))
                     }
                 }
+                // The PBX is ringing this phone to place the user's own call: say whose call it is.
+                val originateTitle = call.originateTo?.takeIf { call.phase == CallPhase.INCOMING }
+                    ?.let { stringResource(R.string.originate_ringing, call.displayName.ifEmpty { it }) }
                 Text(
                     if (call.inConference) {
                         stringResource(R.string.ui_call_conference)
                     } else {
-                        holdLabel ?: call.displayName.ifEmpty { stringResource(R.string.ui_call_unknown) }
+                        holdLabel ?: originateTitle ?: call.displayName.ifEmpty { stringResource(R.string.ui_call_unknown) }
                     },
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -513,6 +519,20 @@ fun CallScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = Spacing.xxs),
+                    )
+                }
+                // What the network says about the caller ID, for those who asked to see it.
+                val verificationContext = LocalContext.current
+                val callerBadge = CallerVerificationSetting.badgeToShow(
+                    remember { CallerVerificationSetting.isEnabled(verificationContext) },
+                    call.callerVerification,
+                )
+                if (callerBadge != null && call.phase != CallPhase.ENDED) {
+                    Text(
+                        stringResource(CallerBadges.stringRes(callerBadge)),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (callerBadge == CallerBadge.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = Spacing.xxs).testTag(CallScreenTags.CALLER_VERIFICATION),
                     )
                 }
                 Spacer(Modifier.height(Spacing.sm))
@@ -931,6 +951,7 @@ private fun TopRow(
 /** Test tags of the call screen's encryption capsule. */
 object CallScreenTags {
     const val ENCRYPTED = "call_encrypted"
+    const val CALLER_VERIFICATION = "call_caller_verification"
     const val NOT_ENCRYPTED = "call_not_encrypted"
     const val MOVING = "call_moving"
 }

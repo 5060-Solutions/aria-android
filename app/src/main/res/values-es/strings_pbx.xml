@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="caller_verified">Llamante verificado</string>
+    <string name="caller_partially_verified">Verificado parcialmente</string>
+    <string name="caller_not_verified">No se pudo verificar el identificador de llamada</string>
+    <string name="settings_caller_verification">Mostrar verificación del llamante</string>
+    <string name="settings_caller_verification_desc">Muestra si la red verificó el identificador de las llamadas de fuera de tu empresa.</string>
+    <string name="originate_ringing">Tu llamada a %1$s</string>
+    <string name="originate_from_device">Llamar desde otro dispositivo</string>
+    <string name="originate_sheet_title">Llamar a %1$s desde</string>
+    <string name="originate_no_devices">Ninguno de tus dispositivos puede hacer llamadas ahora.</string>
+    <string name="originate_contacting_device">Contactando con %1$s…</string>
+    <string name="originate_ringing_device">%1$s está sonando. Contesta allí para conectar la llamada.</string>
+    <string name="originate_connected">Conectado. La llamada está en %1$s.</string>
+    <string name="originate_try_again">Elegir otro dispositivo</string>
+    <string name="originate_close">Cerrar</string>
+    <string name="originate_err_malformed">No se puede marcar ese número.</string>
+    <string name="originate_err_no_extension">Tu cuenta no tiene una extensión desde la que llamar.</string>
+    <string name="originate_err_not_your_device">Ese dispositivo ya no es tuyo.</string>
+    <string name="originate_err_device_offline">Ese dispositivo está sin conexión o no puede hacer llamadas ahora.</string>
+    <string name="originate_err_rules">Tus reglas de llamada no permiten esta llamada. Para llamar a emergencias, marca el número de emergencias en este mismo teléfono.</string>
+    <string name="originate_err_emergency">Los números de emergencia no se pueden marcar desde otro dispositivo. Márcalos en este mismo teléfono.</string>
+    <string name="originate_err_limits">Demasiadas llamadas ahora. Inténtalo de nuevo en un momento.</string>
+    <string name="originate_err_failed">La llamada no se realizó.</string>
+    <string name="originate_err_expired">Nadie contestó en el dispositivo a tiempo.</string>
+    <string name="originate_err_status">No se puede seguir el progreso de esta llamada. Puede que siga sonando en ese dispositivo.</string>
+    <string name="originate_err_not_placed">No se pudo realizar la llamada</string>
+    <string name="originate_answer_on_phone">Contesta en tu teléfono para realizar la llamada</string>
+    <string name="originate_err_network">No se pudo conectar con la centralita. Revisa tu conexión e inténtalo de nuevo.</string>
+</resources>

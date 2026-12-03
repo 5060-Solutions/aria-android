@@ -1,6 +1,7 @@
 package com.solutions5060.aria.pbx
 
 import android.content.Context
+import com.solutions5060.aria.call.CallerVerification
 import com.solutions5060.aria.service.PbxApiClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,6 +50,8 @@ data class ServerCall(
     val startedAt: String,
     val answeredAt: String?,
     val durationSecs: Int,
+    /** `caller_verification` of an inbound carrier call; null when the PBX sent null or nothing. */
+    val callerVerification: CallerVerification? = null,
 )
 
 /** What `GET /me` says about the dial country. */
@@ -124,6 +127,7 @@ object SelfServiceJson {
                 startedAt = j.optString("started_at"),
                 answeredAt = j.optStringOrNull("answered_at"),
                 durationSecs = j.optInt("duration_secs", 0),
+                callerVerification = CallerVerification.fromJson(j.optJSONObject("caller_verification")),
             )
         }
     }

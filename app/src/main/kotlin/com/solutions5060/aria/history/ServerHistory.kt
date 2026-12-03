@@ -43,6 +43,8 @@ object ServerHistory {
             timestamp = startedAt,
             durationSeconds = if (answered) call.durationSecs else 0,
             missed = !outbound && !answered,
+            // Only a call that came in has a caller to verify.
+            callerVerification = call.callerVerification.takeIf { !outbound },
         )
     }
 
@@ -64,11 +66,10 @@ object ServerHistory {
                 .minByOrNull { abs(it.timestamp - entry.timestamp) }
             if (match != null) {
                 remaining.remove(match)
-                result += if (match.remoteName.isNullOrBlank() && !entry.remoteName.isNullOrBlank()) {
-                    match.copy(remoteName = entry.remoteName)
-                } else {
-                    match
-                }
+                result += match.copy(
+                    remoteName = if (match.remoteName.isNullOrBlank() && !entry.remoteName.isNullOrBlank()) entry.remoteName else match.remoteName,
+                    callerVerification = match.callerVerification ?: entry.callerVerification,
+                )
             } else {
                 result += entry
             }

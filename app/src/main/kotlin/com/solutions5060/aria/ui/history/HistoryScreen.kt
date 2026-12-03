@@ -48,6 +48,8 @@ import com.solutions5060.aria.ui.adaptive.isTwoPaneWindow
 import com.solutions5060.aria.ui.adaptive.selectedOrFirst
 import com.solutions5060.aria.fixtures.Fixtures
 import com.solutions5060.aria.history.CallHistoryEntry
+import com.solutions5060.aria.call.CallerBadges
+import com.solutions5060.aria.call.CallerVerificationSetting
 import com.solutions5060.aria.history.CallHistoryRecorder
 import com.solutions5060.aria.history.CallHistoryStore
 import com.solutions5060.aria.history.HistoryRepository
@@ -354,6 +356,11 @@ private fun HistoryRow(entry: CallHistoryEntry, name: String, onCall: () -> Unit
     val (icon, tint) = directionIcon(entry)
     val missed = entry.missed || entry.rejected
     val time = remember(entry.timestamp) { DateFormat.getTimeFormat(context).format(Date(entry.timestamp)) }
+    // Only for those who asked to see what the network says about a caller ID.
+    val callerBadge = CallerVerificationSetting.badgeToShow(
+        remember { CallerVerificationSetting.isEnabled(context) },
+        entry.callerVerification.takeIf { entry.direction == "inbound" },
+    )
     val country by com.solutions5060.aria.pbx.DialCountry.state.collectAsState()
     val flag = remember(entry.dialNumber, country) {
         com.solutions5060.aria.ui.components.CountryFlags.forNumber(entry.dialNumber, country)
@@ -364,7 +371,12 @@ private fun HistoryRow(entry: CallHistoryEntry, name: String, onCall: () -> Unit
         AriaListItem(
             headline = name,
             headlineColor = if (missed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            supporting = historySupporting(CallHistoryRecorder.summary(entry), time, maxWidth),
+            supporting = historySupporting(
+                listOfNotNull(CallHistoryRecorder.summary(entry), callerBadge?.let { stringResource(CallerBadges.stringRes(it)) })
+                    .joinToString(" · "),
+                time,
+                maxWidth,
+            ),
             supportingIcon = icon,
             supportingIconTint = tint,
             supportingIconDescription = directionLabel(entry),

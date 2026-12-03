@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="caller_verified">Appelant vérifié</string>
+    <string name="caller_partially_verified">Partiellement vérifié</string>
+    <string name="caller_not_verified">L\'identité de l\'appelant n\'a pas pu être vérifiée</string>
+    <string name="settings_caller_verification">Afficher la vérification de l\'appelant</string>
+    <string name="settings_caller_verification_desc">Indique si le réseau a vérifié l\'identifiant des appels venant de l\'extérieur de votre entreprise.</string>
+    <string name="originate_ringing">Votre appel vers %1$s</string>
+    <string name="originate_from_device">Appeler depuis un autre appareil</string>
+    <string name="originate_sheet_title">Appeler %1$s depuis</string>
+    <string name="originate_no_devices">Aucun de vos appareils ne peut passer d\'appels pour le moment.</string>
+    <string name="originate_contacting_device">Contact de %1$s…</string>
+    <string name="originate_ringing_device">%1$s sonne. Répondez-y pour établir l\'appel.</string>
+    <string name="originate_connected">Connecté. L\'appel est sur %1$s.</string>
+    <string name="originate_try_again">Choisir un autre appareil</string>
+    <string name="originate_close">Fermer</string>
+    <string name="originate_err_malformed">Ce numéro ne peut pas être composé.</string>
+    <string name="originate_err_no_extension">Votre compte n\'a pas de poste depuis lequel appeler.</string>
+    <string name="originate_err_not_your_device">Cet appareil ne vous appartient plus.</string>
+    <string name="originate_err_device_offline">Cet appareil est hors ligne ou ne peut pas passer d\'appels pour le moment.</string>
+    <string name="originate_err_rules">Vos règles d\'appel n\'autorisent pas cet appel. Pour joindre les secours, composez le numéro d\'urgence sur ce téléphone même.</string>
+    <string name="originate_err_emergency">Les numéros d\'urgence ne peuvent pas être composés depuis un autre appareil. Composez-les sur ce téléphone même.</string>
+    <string name="originate_err_limits">Trop d\'appels en ce moment. Réessayez dans un instant.</string>
+    <string name="originate_err_failed">L\'appel n\'a pas abouti.</string>
+    <string name="originate_err_expired">L\'appareil n\'a pas été décroché à temps.</string>
+    <string name="originate_err_status">Impossible de suivre l\'avancement de cet appel. Il sonne peut-être encore sur cet appareil.</string>
+    <string name="originate_err_not_placed">Impossible de passer l\'appel</string>
+    <string name="originate_answer_on_phone">Répondez sur votre téléphone pour passer l\'appel</string>
+    <string name="originate_err_network">Impossible de joindre le standard. Vérifiez votre connexion et réessayez.</string>
+</resources>
