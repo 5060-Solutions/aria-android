@@ -154,6 +154,9 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.7.0")
     implementation("androidx.camera:camera-view:1.7.0")
 
+    // App lock: BiometricPrompt with the device credential (PIN, pattern, password) as fallback
+    implementation(libs.biometric)
+
     // Encrypted storage for sensitive credentials (SIP password, JWT, gateway token)
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
 

@@ -63,16 +63,17 @@ fun parseProvisioningUri(uriString: String): ProvisioningCredentials? {
         // Normalised here; an unrecognised value is rejected by
         // validateProvisioning rather than silently becoming udp.
         val transport = params["transport"]?.trim()?.lowercase()?.ifEmpty { null } ?: DEFAULT_SIP_TRANSPORT
-        val port = params["port"]?.toIntOrNull() ?: defaultSipPort(transport)
+        // A port that is present but not a number is an error, not a quiet default.
+        val port = params["port"]?.let { it.trim().toIntOrNull() ?: return null } ?: defaultSipPort(transport)
 
         ProvisioningCredentials(
             server = server,
             port = port,
             username = user,
             password = password,
-            displayName = params["name"] ?: "",
+            displayName = cleanDisplayText(params["name"] ?: "", MAX_DISPLAY_CHARS),
             transport = transport,
-            voicemail = params["vm"] ?: "",
+            voicemail = params["vm"]?.trim() ?: "",
             apiUrl = params["api"] ?: "",
             tenantDomain = params["tenant"] ?: "",
         )
@@ -81,6 +82,29 @@ fun parseProvisioningUri(uriString: String): ProvisioningCredentials? {
         null
     }
 }
+
+private const val MAX_DISPLAY_CHARS = 100
+
+/**
+ * Display text as desktop's `clean_text`: control characters, quotes,
+ * backslashes and angle brackets dropped (a display name ends up inside a SIP
+ * quoted-string), length capped, ends trimmed.
+ */
+fun cleanDisplayText(s: String, maxChars: Int): String =
+    s.filter { !it.isISOControl() && it !in "\"\\<>" }.take(maxChars).trim()
+
+/** The user part of a SIP URI, with nothing that would need escaping (desktop's `is_sip_user`). */
+fun isSipUser(s: String): Boolean =
+    s.isNotEmpty() && s.length <= 64 &&
+        s.all { (it in 'a'..'z') || (it in 'A'..'Z') || (it in '0'..'9') || it in "-_.!~*'()&=+$,;" }
+
+/** A DNS name or IPv4 address with no port (desktop's `is_host`): a tenant domain may be a single label. */
+private fun isPlainHostName(s: String): Boolean =
+    s.isNotEmpty() && s.length <= 253 && s.all { it.isLetterOrDigit() && it.code < 128 || it == '.' || it == '-' } &&
+        !s.startsWith('.') && !s.startsWith('-')
+
+/** What a voicemail access code may contain: digits, `*`, `#` and the SIP user characters. */
+private fun isVoicemailTarget(s: String): Boolean = isSipUser(s) || s.all { it == '*' || it == '#' || it in '0'..'9' }
 
 private fun parseQuery(query: String): Map<String, String> {
     val params = linkedMapOf<String, String>()
@@ -142,6 +166,21 @@ fun validateProvisioning(creds: ProvisioningCredentials): String? {
     }
     if (creds.port !in 1..65535) {
         return "Rejected: the SIP port ${creds.port} is out of range."
+    }
+    // The same field rules as desktop's setup links (provision.rs): the user
+    // goes into sip:<user>@host and the From header unescaped, so anything
+    // that would need escaping is refused rather than cleaned.
+    if (!isSipUser(creds.username)) {
+        return "Rejected: the extension or user name is not valid."
+    }
+    if (creds.password.any { it.isISOControl() }) {
+        return "Rejected: the password is not valid."
+    }
+    if (creds.tenantDomain.isNotEmpty() && !isPlainHostName(creds.tenantDomain)) {
+        return "Rejected: the tenant domain is not a valid host name."
+    }
+    if (creds.voicemail.isNotEmpty() && !isVoicemailTarget(creds.voicemail)) {
+        return "Rejected: the voicemail number is not valid."
     }
     return null
 }

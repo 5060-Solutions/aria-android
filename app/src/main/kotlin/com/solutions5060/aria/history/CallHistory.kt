@@ -1,6 +1,9 @@
 package com.solutions5060.aria.history
 
 import android.content.Context
+import com.solutions5060.aria.security.AtRestKeys
+import com.solutions5060.aria.security.PrefsStringStore
+import com.solutions5060.aria.security.SealedStringStore
 import com.solutions5060.aria.R
 import com.solutions5060.aria.Txt
 import com.solutions5060.aria.call.EndReason
@@ -135,19 +138,43 @@ object CallHistoryRecorder {
     }
 }
 
-/** SharedPreferences-backed persistence for the call history list. */
+/**
+ * Persistence for the call history list, encrypted at rest: the entries carry
+ * phone numbers and names, so they are sealed with the app's at-rest key
+ * (see [SealedStringStore]). History saved before that is sealed on first read.
+ * With no usable key the list is held in memory and never written in the
+ * clear; a history that is sealed under a key we cannot use is left untouched
+ * and new calls are not added to it until it can be opened.
+ */
 object CallHistoryStore {
     private const val PREFS = "aria_history"
     private const val KEY = "call_history"
+    private const val SEALED_KEY = "call_history_sealed"
+
+    // One instance, so a list held in memory while there is no key survives between calls.
+    @Volatile
+    private var shared: SealedStringStore? = null
+
+    private fun sealedStore(context: Context): SealedStringStore = shared ?: synchronized(this) {
+        shared ?: run {
+            val app = context.applicationContext
+            val keys = AtRestKeys.get(app)
+            SealedStringStore(
+                PrefsStringStore(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)),
+                SEALED_KEY, KEY, "store:call_history", keys::cipherOrNull,
+            ).also { shared = it }
+        }
+    }
 
     fun load(context: Context): List<CallHistoryEntry> =
-        CallHistoryRecorder.decode(
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-        )
+        when (val read = sealedStore(context).read()) {
+            is SealedStringStore.Read.Value -> CallHistoryRecorder.decode(read.text)
+            // No key to open it with: show nothing rather than overwrite it later.
+            SealedStringStore.Read.Locked -> emptyList()
+        }
 
     fun save(context: Context, history: List<CallHistoryEntry>) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY, CallHistoryRecorder.encode(history)).apply()
+        sealedStore(context).write(CallHistoryRecorder.encode(history))
     }
 
     @Synchronized
@@ -157,6 +184,6 @@ object CallHistoryStore {
 
     /** Forgets every call (sign-out: the next account must not see this one's calls). */
     fun clear(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        sealedStore(context).clear()
     }
 }

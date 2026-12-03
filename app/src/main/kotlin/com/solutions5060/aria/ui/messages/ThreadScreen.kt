@@ -1,5 +1,6 @@
 package com.solutions5060.aria.ui.messages
 
+import com.solutions5060.aria.ui.SecureWindow
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -96,6 +97,7 @@ private class PendingPhoto(val photo: PreparedPhoto, var uploadedId: String? = n
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ThreadScreen(didId: String, number: String, onBack: (() -> Unit)?, onCall: (String) -> Unit) {
+    SecureWindow()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbarHostState.current

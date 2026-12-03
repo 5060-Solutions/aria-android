@@ -1,5 +1,6 @@
 package com.solutions5060.aria.ui.messages
 
+import com.solutions5060.aria.ui.SecureWindow
 import androidx.activity.compose.BackHandler
 import android.util.Log
 import androidx.compose.foundation.background
@@ -91,6 +92,7 @@ fun MessagesScreen(
     /** A conversation to show at once on a wide window (a notification's link). */
     initialThread: Pair<String, String>? = null,
 ) {
+    SecureWindow()
     // Windows with room for both panes: the conversation opens beside the list.
     val twoPane = isTwoPaneWindow()
     var openNumber by rememberSaveable { mutableStateOf(initialThread?.second) }
