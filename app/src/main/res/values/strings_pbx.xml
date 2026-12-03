@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="caller_verified">Verified caller</string>
+    <string name="caller_partially_verified">Partially verified</string>
+    <string name="caller_not_verified">Caller ID could not be verified</string>
+    <string name="settings_caller_verification">Show caller verification</string>
+    <string name="settings_caller_verification_desc">Show whether the network verified the caller ID of calls from outside your company.</string>
+    <string name="originate_ringing">Your call to %1$s</string>
+    <string name="originate_from_device">Call from another device</string>
+    <string name="originate_sheet_title">Call %1$s from</string>
+    <string name="originate_no_devices">None of your devices can place calls right now.</string>
+    <string name="originate_contacting_device">Contacting %1$s…</string>
+    <string name="originate_ringing_device">%1$s is ringing. Answer it to connect the call.</string>
+    <string name="originate_connected">Connected. The call is on %1$s.</string>
+    <string name="originate_try_again">Choose another device</string>
+    <string name="originate_close">Close</string>
+    <string name="originate_err_malformed">That number can\'t be dialed.</string>
+    <string name="originate_err_no_extension">Your account has no extension to call from.</string>
+    <string name="originate_err_not_your_device">That device isn\'t one of yours anymore.</string>
+    <string name="originate_err_device_offline">That device is offline or can\'t place calls right now.</string>
+    <string name="originate_err_rules">Your calling rules don\'t allow this call. To reach emergency services, dial the emergency number on this phone itself.</string>
+    <string name="originate_err_emergency">Emergency numbers can\'t be dialed from another device. Dial them on this phone itself.</string>
+    <string name="originate_err_limits">Too many calls right now. Try again in a moment.</string>
+    <string name="originate_err_failed">The call didn\'t go through.</string>
+    <string name="originate_err_expired">The device wasn\'t answered in time.</string>
+    <string name="originate_err_network">Couldn\'t reach the PBX. Check your connection and try again.</string>
+</resources>

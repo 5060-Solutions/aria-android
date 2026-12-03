@@ -14,6 +14,7 @@ import android.widget.Toast
 import com.solutions5060.aria.R
 import com.solutions5060.aria.Txt
 import com.solutions5060.aria.ai.CallTranscription
+import com.solutions5060.aria.originate.OriginateCall
 import com.solutions5060.aria.service.AriaConnection
 import com.solutions5060.aria.service.EngineManager
 import com.solutions5060.aria.service.IncomingCallService
@@ -92,6 +93,13 @@ data class CallUiState(
     val holdReturnName: String? = null,
     /** When this device joined a hold-return call, in epoch milliseconds; null until then. */
     val joinedAtMillis: Long? = null,
+    /** What the PBX said about the caller ID of an incoming carrier call; shown only if the user opted in. */
+    val callerVerification: CallerVerification? = null,
+    /**
+     * The number the user is calling from another device: this call is the PBX ringing this phone so it
+     * can place that call. It rings as "Your call to …" and, once answered, reads as a call to it.
+     */
+    val originateTo: String? = null,
 ) {
     /** The contact's name, else the name the network sent, else the user part of the URI. */
     val displayName: String
@@ -133,6 +141,9 @@ object CallManager {
     const val EXTRA_CALLER_NAME = "caller_name"
     const val EXTRA_HOLD_RETURN_ID = "hold_return_id"
     const val EXTRA_HOLD_RETURN_NAME = "hold_return_name"
+    const val EXTRA_VERIFICATION_RESULT = "caller_verification_result"
+    const val EXTRA_VERIFICATION_ATTEST = "caller_verification_attest"
+    const val EXTRA_ORIGINATE_TO = "originate_to"
 
     /** How long "Call Ended" stays on screen before the call screen closes. */
     private const val ENDED_LINGER_MS = 1_000L
@@ -237,6 +248,9 @@ object CallManager {
         var holdReturnId: String? = null
         var holdReturnName: String? = null
         var joinedAtMillis: Long? = null
+        var callerVerification: CallerVerification? = null
+        /** Set when the PBX rang this phone to place a call to this number. */
+        var originateTo: String? = null
         /** The incoming-call notification has been posted for this record. */
         var incomingShown = false
         var heldForYou = false
@@ -419,7 +433,7 @@ object CallManager {
             }
             mainHandler.post {
                 val rec = records.values.firstOrNull { it.callToken == offer.callToken } ?: return@post
-                if (rec.remoteName.isNullOrBlank() && !offer.callerName.isNullOrBlank()) {
+                if (rec.originateTo == null && rec.remoteName.isNullOrBlank() && !offer.callerName.isNullOrBlank()) {
                     rec.remoteName = offer.callerName
                     publishAll()
                 }
@@ -744,6 +758,8 @@ object CallManager {
         callerName: String?,
         holdReturnId: String? = null,
         holdReturnName: String? = null,
+        callerVerification: CallerVerification? = null,
+        originateTo: String? = null,
     ): Boolean {
         // FCM can deliver the same push twice. A repeat for the ringing (or
         // answered, or just-ended) call would otherwise reach Telecom as a
@@ -758,6 +774,9 @@ object CallManager {
             putString(EXTRA_CALLER_NAME, callerName)
             putString(EXTRA_HOLD_RETURN_ID, holdReturnId)
             putString(EXTRA_HOLD_RETURN_NAME, holdReturnName)
+            putString(EXTRA_VERIFICATION_RESULT, callerVerification?.result?.wire)
+            putString(EXTRA_VERIFICATION_ATTEST, callerVerification?.attest)
+            putString(EXTRA_ORIGINATE_TO, originateTo)
             putParcelable(
                 TelecomManager.EXTRA_INCOMING_CALL_ADDRESS,
                 Uri.fromParts("sip", callerUri.removePrefix("sip:"), null),
@@ -845,11 +864,18 @@ object CallManager {
         )
         rec.holdReturnId = extras.getString(EXTRA_HOLD_RETURN_ID)?.takeIf { it.isNotEmpty() }
         rec.holdReturnName = extras.getString(EXTRA_HOLD_RETURN_NAME)?.takeIf { it.isNotBlank() }
+        rec.callerVerification = CallerVerification.of(
+            extras.getString(EXTRA_VERIFICATION_RESULT), extras.getString(EXTRA_VERIFICATION_ATTEST),
+        )
+        rec.originateTo = extras.getString(EXTRA_ORIGINATE_TO)?.takeIf { it.isNotEmpty() }
         // The engine names an offered call after its token, so a caller who
         // hangs up before we answer can be matched before accept.
         if (token.isNotEmpty()) rec.callId = "incoming-$token"
         // Before the incoming-call notification is posted, so it shows the name.
         rec.contactName = ContactNames.nameFor(appContext, callerUri)
+        // The PBX's own display text for this ring is not the far party's name: the far party is the number
+        // being called, which the title shows as "Your call to …".
+        if (rec.originateTo != null) rec.remoteName = null
         records[rec.key] = rec
         armRingTimeout(rec)
         publishAll()
@@ -868,7 +894,8 @@ object CallManager {
         // Next to another call this is call waiting: a quieter alert, since
         // the user is already on the phone.
         val waiting = liveRecords().any { it !== rec }
-        val label = rec.movingFrom?.let { Txt.get(R.string.move_incoming_from, "Moving call from %1\$s", it) }
+        val label = rec.originateTo?.let { Txt.get(R.string.originate_ringing, "Your call to %1\$s", rec.displayName()) }
+            ?: rec.movingFrom?.let { Txt.get(R.string.move_incoming_from, "Moving call from %1\$s", it) }
             // The far party of a Hold for me wait is back; the push alone says so. Once the wait is
             // known, a Rejoin now or final ring is labelled with the plain name: nobody is back.
             ?: rec.holdReturnId?.let { holdId ->
@@ -878,7 +905,11 @@ object CallManager {
                     com.solutions5060.aria.hold.HoldForMeCoordinator.waitForHoldReturn(holdId)?.ringReason,
                 )
             }
-        IncomingCallNotifier.show(appContext, rec.key, label ?: rec.displayName(), rec.callToken ?: "", waiting)
+        val badge = CallerVerificationSetting.badgeToShow(CallerVerificationSetting.isEnabled(appContext), rec.callerVerification)
+        IncomingCallNotifier.show(
+            appContext, rec.key, label ?: rec.displayName(), rec.callToken ?: "", waiting,
+            verification = badge?.let { CallerBadges.label(it) },
+        )
     }
 
     /**
@@ -1476,7 +1507,14 @@ object CallManager {
 
         val connectedAt = rec.connectedAtElapsed
         val durationSeconds = connectedAt?.let { ((SystemClock.elapsedRealtime() - it) / 1000).toInt() } ?: 0
-        recordHistory(rec.remoteUri, rec.contactName ?: rec.remoteName, rec.direction, rec.startedAtMillis, durationSeconds, reason)
+        // A call placed from this phone through the PBX is an outgoing call, however it reached this phone.
+        val originated = rec.originateTo != null
+        recordHistory(
+            rec.remoteUri, rec.contactName ?: rec.remoteName,
+            if (originated) CallDirection.OUTBOUND else rec.direction,
+            rec.startedAtMillis, durationSeconds, OriginateCall.historyReason(reason, originated),
+            rec.callerVerification,
+        )
         // A caller sent to voicemail leaves the message after this.
         com.solutions5060.aria.voicemail.VoicemailMonitor.afterCall(appContext)
 
@@ -1526,9 +1564,11 @@ object CallManager {
         startedAtMillis: Long,
         durationSeconds: Int,
         reason: EndReason,
+        callerVerification: CallerVerification? = null,
     ) {
         val entry = CallHistoryRecorder.entryFor(
             remoteUri, remoteName, direction, startedAtMillis, durationSeconds, reason,
+            callerVerification = callerVerification,
         ) ?: return
         try {
             CallHistoryStore.add(appContext, entry)
@@ -1604,6 +1644,8 @@ object CallManager {
         holdReturnId = holdReturnId,
         holdReturnName = holdReturnName,
         joinedAtMillis = joinedAtMillis,
+        callerVerification = callerVerification,
+        originateTo = originateTo,
     )
 
     /**

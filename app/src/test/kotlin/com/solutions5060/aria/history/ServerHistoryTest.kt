@@ -95,4 +95,37 @@ class ServerHistoryTest {
     fun recordsWithoutATimeAreSkipped() {
         assertEquals(null, ServerHistory.entryFor(server("1", "inbound", "1", "2", "answered", started = "garbage"), "2"))
     }
+
+    @Test
+    fun anInboundCallCarriesTheVerificationAndAnOutboundOneDoesNot() {
+        val v = com.solutions5060.aria.call.CallerVerification(com.solutions5060.aria.call.VerificationResult.PASSED, "A")
+        val inbound = server("1", "inbound", "+15550100", "101", "answered").copy(callerVerification = v)
+        assertEquals(v, ServerHistory.entryFor(inbound, "101")!!.callerVerification)
+        val outbound = server("2", "outbound", "101", "+15550199", "answered").copy(callerVerification = v)
+        assertEquals(null, ServerHistory.entryFor(outbound, "101")!!.callerVerification)
+    }
+
+    @Test
+    fun aMergedLocalEntryTakesTheServersVerification() {
+        val v = com.solutions5060.aria.call.CallerVerification(com.solutions5060.aria.call.VerificationResult.FAILED)
+        val s = server("1", "inbound", "+15550100", "101", "answered").copy(callerVerification = v)
+        val merged = ServerHistory.merge(listOf(local("L", "+15550100", "inbound", t0)), listOf(s), "101")
+        assertEquals(1, merged.size)
+        assertEquals("L", merged[0].id)
+        assertEquals(v, merged[0].callerVerification)
+    }
+
+    @Test
+    fun parsesCallerVerificationFromTheCdr() {
+        val json = """[{"id":"1","direction":"inbound","from_uri":"sip:a@x","to_uri":"sip:b@x","disposition":"answered",
+            "started_at":"2026-11-23T10:00:00Z","duration_secs":3,"caller_verification":{"result":"passed","attest":"B"}},
+            {"id":"2","direction":"inbound","from_uri":"sip:a@x","to_uri":"sip:b@x","disposition":"answered",
+            "started_at":"2026-11-23T10:00:00Z","duration_secs":3,"caller_verification":null},
+            {"id":"3","direction":"inbound","from_uri":"sip:a@x","to_uri":"sip:b@x","disposition":"answered",
+            "started_at":"2026-11-23T10:00:00Z","duration_secs":3}]"""
+        val calls = com.solutions5060.aria.pbx.SelfServiceJson.calls(json)
+        assertEquals("B", calls[0].callerVerification!!.attest)
+        assertEquals(null, calls[1].callerVerification)
+        assertEquals(null, calls[2].callerVerification)
+    }
 }

@@ -68,6 +68,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import com.solutions5060.aria.R
 import com.solutions5060.aria.fixtures.Fixtures
+import com.solutions5060.aria.ui.originate.OriginateSheet
+import androidx.compose.material3.TextButton
 import com.solutions5060.aria.pbx.DialCountry
 import com.solutions5060.aria.service.ConnectionState
 import com.solutions5060.aria.ui.adaptive.KeypadMetrics
@@ -169,6 +171,7 @@ fun DialerScreen(
     // Hidden for an extension or short code, as on the desktop.
     val showCountry = number.isEmpty() || number.startsWith("+") || number.count { it.isDigit() } > 6
     var pickingCountry by remember { mutableStateOf(false) }
+    var callFromDevice by remember { mutableStateOf(false) }
     val match = remember(number, contacts) { ContactsSource.match(number, contacts) }
 
     fun type(digit: String) {
@@ -204,6 +207,13 @@ fun DialerScreen(
             },
             hasPick = DialCountry.userPick != null,
             onDismiss = { pickingCountry = false },
+        )
+    }
+
+    if (callFromDevice) {
+        OriginateSheet(
+            destination = PhoneFormat.dialNumber(number, DialCountry.userPick, DialCountry.pbxCountry ?: country),
+            onDismiss = { callFromDevice = false },
         )
     }
 
@@ -340,6 +350,12 @@ fun DialerScreen(
                         autoSize = TextAutoSize.StepBased(minFontSize = 22.sp, maxFontSize = displayStyle.fontSize),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    // Ask another of the user's devices to place this call; never for an emergency number.
+                    if (number.isNotEmpty() && !Fixtures.active) {
+                        TextButton(onClick = { callFromDevice = true }) {
+                            Text(stringResource(R.string.originate_from_device))
+                        }
+                    }
                     Text(
                         text = match?.name ?: hint ?: "",
                         style = MaterialTheme.typography.bodyMedium,

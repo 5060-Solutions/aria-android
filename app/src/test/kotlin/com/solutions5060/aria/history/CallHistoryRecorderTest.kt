@@ -141,4 +141,21 @@ class CallHistoryRecorderTest {
         assertEquals(1, decoded.size)
         assertNotNull(decoded.single().remoteName)
     }
+
+    @Test
+    fun verificationSurvivesTheStoredJson() {
+        val v = com.solutions5060.aria.call.CallerVerification(com.solutions5060.aria.call.VerificationResult.PASSED, "A")
+        val entry = CallHistoryRecorder.entryFor(
+            "sip:+15550100", null, uniffi.aria_mobile.CallDirection.INBOUND, 1L, 5,
+            com.solutions5060.aria.call.EndReason.REMOTE_HANGUP, callerVerification = v,
+        )!!
+        val back = CallHistoryRecorder.decode(CallHistoryRecorder.encode(listOf(entry)))
+        assertEquals(v, back.single().callerVerification)
+    }
+
+    @Test
+    fun anOlderStoredEntryHasNoVerification() {
+        val old = """[{"id":"1","remoteUri":"sip:a","remoteName":null,"direction":"inbound","timestamp":1,"durationSeconds":0,"missed":true}]"""
+        assertEquals(null, CallHistoryRecorder.decode(old).single().callerVerification)
+    }
 }
