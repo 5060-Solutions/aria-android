@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.solutions5060.aria.R
 import com.solutions5060.aria.originate.OriginateError
+import com.solutions5060.aria.originate.OriginateHint
 import com.solutions5060.aria.originate.OriginateState
 import com.solutions5060.aria.originate.OriginateStatus
 import com.solutions5060.aria.ui.call.CallSheet
@@ -89,10 +90,14 @@ fun OriginateSheet(destination: String, onDismiss: () -> Unit, vm: OriginateView
             }
             is OriginateState.Progress -> {
                 Text(
-                    stringResource(
-                        if (s.status == OriginateStatus.RINGING) R.string.originate_ringing_device else R.string.originate_contacting_device,
-                        s.device.label,
-                    ),
+                    if (OriginateHint.answerOnPhone(s.device, s.status) && s.status != null) {
+                        stringResource(R.string.originate_answer_on_phone)
+                    } else {
+                        stringResource(
+                            if (s.status == OriginateStatus.RINGING) R.string.originate_ringing_device else R.string.originate_contacting_device,
+                            s.device.label,
+                        )
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())

@@ -1,13 +1,12 @@
 package com.solutions5060.aria.originate
 
-import com.solutions5060.aria.call.EndReason
-
 /**
  * An FCM call push that is the PBX ringing this device so the user can place
  * a call from it: `originateId` and `originateTo`. The call rings as "Your
- * call to <to>" and is answered by the user, never automatically; once
- * answered the gateway dials [to] (the REFER), and the call reads as an
- * outgoing call to it.
+ * call to <to>" and is answered by the user, never automatically. It is only
+ * the marker the ring carried: the app dials [to] when, and only when, the
+ * gateway's call status reports the PBX's REFER for this same id and number
+ * (see [OriginateReferWatcher]).
  */
 data class OriginatePush(val id: String, val to: String) {
 
@@ -32,13 +31,13 @@ data class OriginatePush(val id: String, val to: String) {
     }
 }
 
-/** How a call the user placed from another device is recorded. */
+/** How the originate leg is recorded. */
 object OriginateCall {
 
     /**
-     * A ring nobody answered, or one the user declined, was a call that did
-     * not go through, not a missed or declined incoming call.
+     * The ring that carries an originate marker is plumbing, not a call: it
+     * leaves no history row, answered or not. The outgoing call it leads to
+     * is recorded as any outgoing call is.
      */
-    fun historyReason(reason: EndReason, originated: Boolean): EndReason =
-        if (originated && (reason == EndReason.MISSED || reason == EndReason.REJECTED)) EndReason.FAILED else reason
+    fun recordsHistory(originated: Boolean): Boolean = !originated
 }
