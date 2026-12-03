@@ -26,6 +26,9 @@ enum class OriginateStatus(val wire: String) {
     }
 }
 
+/** The PBX's word on a call: its [status] and, when it gives one, a human-readable [detail] (shown when the call failed). */
+data class CallReport(val status: OriginateStatus, val detail: String? = null)
+
 /** Why a call from another device did not start or did not connect. */
 enum class OriginateError {
     /** 400. */
@@ -93,7 +96,7 @@ interface OriginateApi {
     /** Rings only [device], then dials [destination]; returns the PBX's call id. */
     fun place(destination: String, device: MoveDevice): String
 
-    fun status(callId: String): OriginateStatus
+    fun status(callId: String): CallReport
 }
 
 /** [OriginateApi] over the PBX's REST API. */
@@ -117,7 +120,7 @@ class PbxOriginateApi(
     override fun place(destination: String, device: MoveDevice): String =
         OriginateJson.callId(wrap { auth.withAuth { client().placeDeviceCall(it, destination, device.registrationId) } })
 
-    override fun status(callId: String): OriginateStatus {
+    override fun status(callId: String): CallReport {
         val tenant = auth.tenantId() ?: throw OriginateException(OriginateError.NETWORK, "No tenant")
         // 401/403/404 here mean the PBX does not serve the call's status to this account.
         val body = wrap(OriginateError::forStatusCode) { auth.withAuth { client().tenantCall(it, tenant, callId) } }
@@ -147,18 +150,22 @@ object OriginateJson {
     }
 
     /**
-     * The one place the call-status reply is read: a top-level `status`. The
-     * field name awaits the PBX contract. A missing or unknown value is a
+     * The one place the call-status reply (`ClickCall`) is read: a top-level
+     * `status` and a nullable `detail`. A missing or unknown status is a
      * clear failure, never a silent wait.
      */
-    fun status(json: String): OriginateStatus {
+    fun status(json: String): CallReport {
+        val obj: JSONObject
         val raw = try {
-            JSONObject(json).optString("status", "")
+            obj = JSONObject(json)
+            obj.optString("status", "")
         } catch (e: org.json.JSONException) {
             throw OriginateException(OriginateError.STATUS_UNAVAILABLE, "Unreadable reply")
         }
-        return OriginateStatus.fromWire(raw)
+        val status = OriginateStatus.fromWire(raw)
             ?: throw OriginateException(OriginateError.STATUS_UNAVAILABLE, "Unknown status")
+        val detail = if (obj.isNull("detail")) null else obj.optString("detail", "").trim().ifEmpty { null }
+        return CallReport(status, detail)
     }
 }
 
@@ -183,7 +190,8 @@ sealed interface OriginateState {
     /** Connected: the call is on [device]. */
     data class Connected(val device: MoveDevice) : OriginateState
 
-    data class Failed(val error: OriginateError) : OriginateState
+    /** [detail] is the PBX's own explanation of a failed call, when it gave one. */
+    data class Failed(val error: OriginateError, val detail: String? = null) : OriginateState
 }
 
 /**
@@ -258,7 +266,7 @@ class OriginateFlow(
     private suspend fun follow(callId: String, device: MoveDevice) {
         var errors = 0
         repeat(maxPolls) {
-            val status = try {
+            val report = try {
                 api.status(callId).also { errors = 0 }
             } catch (e: CancellationException) {
                 throw e
@@ -279,10 +287,11 @@ class OriginateFlow(
                 }
                 null
             }
-            if (status != null) {
+            if (report != null) {
+                val status = report.status
                 when (status) {
                     OriginateStatus.CONNECTED -> { _state.value = OriginateState.Connected(device); return }
-                    OriginateStatus.FAILED -> { _state.value = OriginateState.Failed(OriginateError.CALL_FAILED); return }
+                    OriginateStatus.FAILED -> { _state.value = OriginateState.Failed(OriginateError.CALL_FAILED, report.detail); return }
                     OriginateStatus.EXPIRED -> { _state.value = OriginateState.Failed(OriginateError.EXPIRED); return }
                     else -> _state.value = OriginateState.Progress(device, status)
                 }

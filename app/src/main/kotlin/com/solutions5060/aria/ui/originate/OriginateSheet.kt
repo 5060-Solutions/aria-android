@@ -109,6 +109,7 @@ fun OriginateSheet(destination: String, onDismiss: () -> Unit, vm: OriginateView
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag(OriginateTags.ERROR),
                 )
+                s.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 // An emergency number or a calling-rules refusal will not change by trying another device.
                 if (s.error != OriginateError.EMERGENCY && s.error != OriginateError.CALLING_RULES && s.error != OriginateError.MALFORMED) {
                     AriaButton(stringResource(R.string.originate_try_again), onClick = vm::back, style = AriaButtonStyle.Standard)

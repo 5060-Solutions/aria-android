@@ -30,11 +30,11 @@ private class FakeApi(
         return "call-1"
     }
 
-    override fun status(callId: String): OriginateStatus {
+    override fun status(callId: String): CallReport {
         statusCalls++
         val next = if (statuses.isEmpty()) OriginateStatus.PENDING else statuses.removeAt(0)
         if (next is Exception) throw next
-        return next as OriginateStatus
+        return if (next is CallReport) next else CallReport(next as OriginateStatus)
     }
 }
 
@@ -46,6 +46,13 @@ class OriginateFlowTest {
 
     private fun flow(api: FakeApi, maxPolls: Int = 45) =
         OriginateFlow(api, isEmergency = { emergency }, pause = { pauses++ }, maxPolls = maxPolls)
+
+    @Test
+    fun aFailedCallCarriesTheDetailToTheState() = runTest {
+        val f = flow(FakeApi(statuses = mutableListOf(CallReport(OriginateStatus.FAILED, "busy here"))))
+        f.start("5550100", desk)
+        assertEquals(OriginateState.Failed(OriginateError.CALL_FAILED, "busy here"), f.state.value)
+    }
 
     @Test
     fun offersTheDevicesTheApiReturns() = runTest {
@@ -150,9 +157,21 @@ class OriginateFlowTest {
 
 class OriginateStatusParsingTest {
     @Test
+    fun readsTheDetailOfAFailedCall() {
+        val failed = OriginateJson.status("""{"id":"x","extension_id":"e","destination":"5550100","status":"failed","detail":"device declined","created_at":"a","updated_at":"b"}""")
+        assertEquals(CallReport(OriginateStatus.FAILED, "device declined"), failed)
+    }
+
+    @Test
+    fun aNullOrBlankDetailIsNoDetail() {
+        assertEquals(null, OriginateJson.status("""{"status":"failed","detail":null}""").detail)
+        assertEquals(null, OriginateJson.status("""{"status":"failed","detail":"  "}""").detail)
+    }
+
+    @Test
     fun readsTheTopLevelStatus() {
         for (status in OriginateStatus.entries) {
-            assertEquals(status, OriginateJson.status("""{"id":"x","status":"${status.wire}"}"""))
+            assertEquals(status, OriginateJson.status("""{"id":"x","status":"${status.wire}"}""").status)
         }
     }
 
@@ -173,7 +192,7 @@ class OriginateStatusParsingTest {
         var polls = 0
         val api = object : OriginateApi by FakeApi() {
             override fun place(destination: String, device: MoveDevice) = "c"
-            override fun status(callId: String): OriginateStatus {
+            override fun status(callId: String): CallReport {
                 polls++
                 throw OriginateException(OriginateError.STATUS_UNAVAILABLE)
             }
@@ -250,7 +269,7 @@ class PbxOriginateApiTest {
     @Test
     fun readsStatusFromTheTenantCall() {
         server.enqueue(MockResponse().setBody("""{"id":"abc","status":"ringing"}"""))
-        assertEquals(OriginateStatus.RINGING, api.status("abc"))
+        assertEquals(OriginateStatus.RINGING, api.status("abc").status)
         assertEquals("/api/v1/tenants/tenant-1/calls/abc", server.takeRequest().path)
     }
 
