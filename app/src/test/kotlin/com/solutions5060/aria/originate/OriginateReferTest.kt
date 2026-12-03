@@ -26,8 +26,11 @@ class OriginateReferTest {
         handled: HandledOriginateIds = InMemoryHandledOriginateIds(),
         pauses: MutableList<Long> = mutableListOf(),
         isEmergency: (String) -> Boolean = { false },
+        // The test scheduler's own dispatcher, so virtual time is not outrun by a real thread.
+        io: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler),
         fetch: suspend () -> OriginatePush?,
     ) = OriginateReferWatcher(
+        io = io,
         fetch = fetch,
         handled = handled,
         pause = { pauses += it; delay(it) },
@@ -125,6 +128,56 @@ class OriginateReferTest {
     fun anEmergencyTargetIsNeverDialed() = runTest {
         val m = OriginatePush(marker.id, "911")
         assertEquals(ReferOutcome.Refused, watcher(isEmergency = { it == "911" }) { m }.await(m))
+    }
+
+    // --- the id is persisted off the calling thread, before dialing ---
+
+    @Test
+    fun theIdIsRecordedOffTheCallingThreadBeforeTheDialIsReported() = kotlinx.coroutines.runBlocking {
+        val callerThread = Thread.currentThread()
+        var markedOn: Thread? = null
+        val handled = object : HandledOriginateIds {
+            override fun markIfNew(id: String): Boolean {
+                markedOn = Thread.currentThread()
+                return true
+            }
+        }
+        val out = OriginateReferWatcher(fetch = { marker }, handled = handled, pause = { delay(it) }).await(marker)
+        assertEquals(ReferOutcome.Dial("+15550100"), out)
+        assertTrue("persisted on the calling thread", markedOn != null && markedOn !== callerThread)
+    }
+
+    // --- an Answer before the offer's marker is cached waits for it, within the deadline ---
+
+    @Test
+    fun anAnswerBeforeTheOfferMarkerArrivesWaitsForItThenDials() = runTest {
+        val offers = mutableListOf<OriginatePush?>(null, null, marker)
+        val out = watcher { marker }.await(marker) { offers.removeAt(0) }
+        assertEquals(ReferOutcome.Dial("+15550100"), out)
+        assertEquals(1_000L, currentTime)
+    }
+
+    @Test
+    fun anOfferMarkerThatNeverArrivesEndsAtTheSameDeadlineWithNothingDialed() = runTest {
+        val out = watcher { marker }.await(marker) { null }
+        assertEquals(ReferOutcome.NotPlaced, out)
+        assertEquals(15_000L, currentTime)
+    }
+
+    @Test
+    fun anOfferMarkerThatArrivesLateAndDisagreesIsStillRefused() = runTest {
+        val offers = mutableListOf<OriginatePush?>(null, marker2)
+        assertEquals(ReferOutcome.Mismatch, watcher { marker }.await(marker) { offers.removeAt(0) })
+    }
+
+    // --- an originate leg has no audio ---
+
+    @Test
+    fun theOriginateLegOpensNoAudioNoMicrophoneServiceAndNoPostCallWork() {
+        assertFalse(OriginateCall.usesAudio(originated = true))
+        assertFalse(OriginateCall.runsPostCallWork(originated = true))
+        assertTrue(OriginateCall.usesAudio(originated = false))
+        assertTrue(OriginateCall.runsPostCallWork(originated = false))
     }
 
     // --- the ring's marker must equal the offer's ---

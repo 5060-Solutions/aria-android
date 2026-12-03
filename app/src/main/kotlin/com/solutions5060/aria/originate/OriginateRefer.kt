@@ -2,6 +2,7 @@ package com.solutions5060.aria.originate
 
 import com.solutions5060.aria.move.MoveDevice
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.aria_mobile.MobileException
 
@@ -69,9 +70,27 @@ class OriginateReferWatcher(
     private val isEmergency: (String) -> Boolean = { false },
     private val pollMillis: Long = 500L,
     private val timeoutMillis: Long = 15_000L,
+    /** Where the id is recorded: the write is a blocking disk commit, kept off the caller's (main) thread. */
+    private val io: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO,
 ) {
     suspend fun await(marker: OriginatePush): ReferOutcome =
         withTimeoutOrNull(timeoutMillis) { poll(marker) } ?: ReferOutcome.NotPlaced
+
+    /**
+     * As [await], for a ring whose offer marker may not be cached yet (the user answered first):
+     * waits for [offer] to report one, within the same deadline, then requires it to equal [push].
+     * A marker that never arrives dials nothing; one that disagrees is refused.
+     */
+    suspend fun await(push: OriginatePush, offer: suspend () -> OriginatePush?): ReferOutcome =
+        withTimeoutOrNull(timeoutMillis) {
+            var cached = offer()
+            while (cached == null) {
+                pause(pollMillis)
+                cached = offer()
+            }
+            val marker = OriginateCall.agreedMarker(push, cached) ?: return@withTimeoutOrNull ReferOutcome.Mismatch
+            poll(marker)
+        } ?: ReferOutcome.NotPlaced
 
     private suspend fun poll(marker: OriginatePush): ReferOutcome {
         while (true) {
@@ -90,7 +109,9 @@ class OriginateReferWatcher(
             if (refer != null) {
                 if (refer.id != marker.id || refer.to != marker.to) return ReferOutcome.Mismatch
                 if (isEmergency(refer.to)) return ReferOutcome.Refused
-                return if (handled.markIfNew(refer.id)) ReferOutcome.Dial(refer.to) else ReferOutcome.AlreadyHandled
+                // Awaited, so the id is durable before anything is dialed.
+                val isNew = withContext(io) { handled.markIfNew(refer.id) }
+                return if (isNew) ReferOutcome.Dial(refer.to) else ReferOutcome.AlreadyHandled
             }
             pause(pollMillis)
         }

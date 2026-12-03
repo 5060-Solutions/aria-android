@@ -615,7 +615,9 @@ object CallManager {
         // negotiated; see onEngineCallState.
         // Opt-in and a no-op unless the user turned transcription on and a
         // speech model is installed.
-        scope.launch { CallTranscription.onCallStarted(appContext, callId) }
+        if (OriginateCall.runsPostCallWork(rec.originateTo != null)) {
+            scope.launch { CallTranscription.onCallStarted(appContext, callId) }
+        }
     }
 
     private fun applyTelecom(rec: CallRecord, update: TelecomUpdate) {
@@ -1006,8 +1008,9 @@ object CallManager {
         syncIncomingNotifier()
         publishAll()
         // Now, while the user's answer still counts as foreground use; see
-        // IncomingCallService for why the microphone type depends on it.
-        startActiveCallService(rec)
+        // IncomingCallService for why the microphone type depends on it. The originate leg has no audio.
+        val usesAudio = OriginateCall.usesAudio(rec.originateTo != null)
+        if (usesAudio) startActiveCallService(rec)
 
         engineExecutor.execute {
             try {
@@ -1020,7 +1023,7 @@ object CallManager {
                 // finish() runs, so the two cannot interleave.
                 val stillWanted = onMain {
                     if (!rec.finished) {
-                        SipEngineHolder.audioBridge?.beginCall()
+                        if (usesAudio) SipEngineHolder.audioBridge?.beginCall()
                         rec.answerInFlight = true
                     }
                     !rec.finished
@@ -1076,10 +1079,8 @@ object CallManager {
      */
     private fun watchForOriginateRefer(rec: CallRecord, callToken: String) {
         val push = rec.originateId?.let { id -> rec.originateTo?.let { to -> com.solutions5060.aria.originate.OriginatePush(id, to) } }
-        // The ring's marker must equal the offer's; with no agreement nothing is ever dialed.
-        val marker = com.solutions5060.aria.originate.OriginateCall.agreedMarker(push, offerOriginates[callToken])
-        if (marker == null) {
-            Log.w(TAG, "Originate: the ring and the offer do not agree; nothing dialed")
+        if (push == null) {
+            Log.w(TAG, "Originate: the ring carries no usable marker; nothing dialed")
             _error.value = Txt.get(R.string.originate_err_not_placed, "Could not place the call")
             return
         }
@@ -1090,7 +1091,9 @@ object CallManager {
             isEmergency = EmergencyRouting::isEmergency,
         )
         rec.originateWatch = AppScope.scope.launch {
-            val outcome = watcher.await(marker)
+            // The offer's marker may not be cached yet if the user answered first; the watcher waits for it
+            // within its deadline and still refuses a marker that disagrees with the ring's.
+            val outcome = watcher.await(push) { offerOriginates[callToken] }
             onMain {
                 // The user ended the leg before the REFER came: they no longer want the call.
                 if (rec.localHangupRequested) return@onMain
@@ -1667,7 +1670,9 @@ object CallManager {
             )
         }
         // A caller sent to voicemail leaves the message after this.
-        com.solutions5060.aria.voicemail.VoicemailMonitor.afterCall(appContext)
+        if (OriginateCall.runsPostCallWork(rec.originateTo != null)) {
+            com.solutions5060.aria.voicemail.VoicemailMonitor.afterCall(appContext)
+        }
 
         if (rec.recordingFile != null) {
             // A local hangup finishes the call before the core closes the file;
@@ -1677,7 +1682,7 @@ object CallManager {
         }
 
         val callId = rec.callId
-        if (callId != null && connectedAt != null) {
+        if (callId != null && connectedAt != null && OriginateCall.runsPostCallWork(rec.originateTo != null)) {
             // Transcribing takes longer than the teardown around it.
             scope.launch {
                 val insight = CallTranscription.onCallEnded(appContext, callId)

@@ -45,6 +45,12 @@ object OriginateCall {
      */
     fun recordsHistory(originated: Boolean): Boolean = !originated
 
+    /** The originate leg is answered inactive and carries no audio: no audio bridge, no microphone service. */
+    fun usesAudio(originated: Boolean): Boolean = !originated
+
+    /** Voicemail follow-up and call transcription are for calls with audio, never for the originate leg. */
+    fun runsPostCallWork(originated: Boolean): Boolean = !originated
+
     /**
      * The marker to wait on: the push's, and only when the offer carries exactly the same id and
      * number. A push without a matching offer (or an offer without a push) is never dialed on.
