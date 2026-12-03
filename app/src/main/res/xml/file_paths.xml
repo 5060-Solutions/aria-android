@@ -2,4 +2,6 @@
 <!-- Only call recordings are ever shared, and only on the user's request. -->
 <paths>
     <files-path name="recordings" path="recordings/" />
+    <!-- Decrypted copies of sealed recordings, made only when the user shares one. -->
+    <cache-path name="recording_exports" path="recording-exports/" />
 </paths>
