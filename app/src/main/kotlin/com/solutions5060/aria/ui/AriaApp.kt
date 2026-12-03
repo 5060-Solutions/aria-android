@@ -149,6 +149,8 @@ fun AriaApp() {
         SelfServiceState.clear()
         // The mirrored Hold for me default is the account's too.
         com.solutions5060.aria.hold.PrefsGreetingMirror(context).clear()
+        // Signed out: Bluetooth proximity stops advertising and scanning now, not at the next trigger.
+        com.solutions5060.aria.proximity.BleProximity.onSignedOut(context)
     }
 
     var manualSetup by rememberSaveable { mutableStateOf(false) }

@@ -20,12 +20,13 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Bluetooth proximity (Settings > Call handoff, off by default). Requested at runtime only when
-         the user turns it on. SCAN is declared never to derive location. Android 12+ only. -->
+         the user turns it on. SCAN is declared never to derive location. Android 12+ only: below that
+         scanning needs the location permission, which this app does not ask for. Neither advertising
+         nor scanning needs BLUETOOTH_CONNECT, so it is not declared. -->
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <uses-permission
         android:name="android.permission.BLUETOOTH_SCAN"
         android:usesPermissionFlags="neverForLocation" />
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <!-- Large screens: no orientation lock anywhere; tablets and foldables are fully supported. -->

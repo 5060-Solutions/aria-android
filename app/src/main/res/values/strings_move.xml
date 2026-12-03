@@ -23,11 +23,12 @@
     <string name="handoff_auto_leave">Move the call when I leave Wi-Fi</string>
     <string name="handoff_auto_leave_desc">When this phone leaves the network it was on during a call on another of your devices, the call moves here. Otherwise you are only offered it.</string>
     <string name="handoff_ble">Bluetooth proximity</string>
-    <string name="handoff_ble_desc">Off by default. While the app is open, this phone broadcasts and listens for a short code that changes often, to tell when your devices are close. Needs Bluetooth permissions on Android 12 or later.</string>
+    <string name="handoff_ble_desc">Off by default. While the app is open or a call is in progress, this phone broadcasts and listens for a short code that changes every 15 minutes, to tell when your devices are close. Needs Bluetooth permissions on Android 12 or later.</string>
     <string name="handoff_ble_unsupported">Bluetooth proximity needs Android 12 or later.</string>
     <string name="handoff_ble_denied">Bluetooth permission was not granted, so proximity stays off.</string>
     <string name="handoff_ble_permission_title">Allow Bluetooth for proximity?</string>
-    <string name="handoff_ble_permission_body">Aria asks to advertise, scan and connect over Bluetooth only while this is on, and only while the app is open.</string>
+    <string name="handoff_ble_permission_body">Aria asks to advertise and scan over Bluetooth only while this is on, and only while the app is open or a call is in progress.</string>
+    <string name="handoff_ble_privacy">Bluetooth does not always change this phone\'s address as often as the code. On some phones the address stays the same for up to about 15 minutes, so someone nearby with the right equipment could tell it is the same phone for that long.</string>
     <string name="handoff_load_failed">Couldn\'t load the handoff settings.</string>
     <string name="handoff_channel">Call handoff</string>
     <string name="handoff_channel_desc">Offers to continue a call from another of your devices.</string>

@@ -23,11 +23,12 @@
     <string name="handoff_auto_leave">Anruf beim Verlassen des WLANs verschieben</string>
     <string name="handoff_auto_leave_desc">Verlässt dieses Telefon während eines Anrufs auf einem anderen Gerät sein Netzwerk, wechselt der Anruf hierher. Sonst wird er nur angeboten.</string>
     <string name="handoff_ble">Bluetooth-Nähe</string>
-    <string name="handoff_ble_desc">Standardmäßig aus. Solange die App geöffnet ist, sendet und empfängt dieses Telefon einen kurzen, sich oft ändernden Code, um zu erkennen, wenn Ihre Geräte nah beieinander sind. Benötigt Bluetooth-Berechtigungen ab Android 12.</string>
+    <string name="handoff_ble_desc">Standardmäßig aus. Solange die App geöffnet ist oder ein Anruf läuft, sendet und empfängt dieses Telefon einen kurzen Code, der sich alle 15 Minuten ändert, um zu erkennen, wenn Ihre Geräte nah beieinander sind. Benötigt Bluetooth-Berechtigungen ab Android 12.</string>
     <string name="handoff_ble_unsupported">Bluetooth-Nähe erfordert Android 12 oder neuer.</string>
     <string name="handoff_ble_denied">Die Bluetooth-Berechtigung wurde nicht erteilt, daher bleibt die Nähe aus.</string>
     <string name="handoff_ble_permission_title">Bluetooth für die Nähe erlauben?</string>
-    <string name="handoff_ble_permission_body">Aria sendet, scannt und verbindet sich nur dann per Bluetooth, wenn dies eingeschaltet und die App geöffnet ist.</string>
+    <string name="handoff_ble_permission_body">Aria sendet und scannt nur dann per Bluetooth, wenn dies eingeschaltet ist und die App geöffnet ist oder ein Anruf läuft.</string>
+    <string name="handoff_ble_privacy">Bluetooth ändert die Adresse dieses Telefons nicht immer so oft wie den Code. Bei manchen Telefonen bleibt die Adresse bis zu etwa 15 Minuten gleich, sodass jemand in der Nähe mit passender Ausrüstung in dieser Zeit erkennen könnte, dass es dasselbe Telefon ist.</string>
     <string name="handoff_load_failed">Die Einstellungen zur Anrufübergabe konnten nicht geladen werden.</string>
     <string name="handoff_channel">Anrufübergabe</string>
     <string name="handoff_channel_desc">Bietet an, einen Anruf von einem anderen Ihrer Geräte fortzusetzen.</string>

@@ -103,11 +103,12 @@ class ProximityTest {
         assertEquals(hash, none.getString("network_hash"))
         assertFalse(none.has("ble_seen"))
         assertFalse(JSONObject(ProximityJson.proximityBody(null)).has("network_hash"))
-        val many = (1..40).map { BleSeen("%032x".format(it), -60) }
+        val many = (1..40).map { BleSeen("%024x".format(it), 7, -60) }
         val seen = JSONObject(ProximityJson.proximityBody(hash, many)).getJSONArray("ble_seen")
         assertEquals(32, seen.length())
         assertEquals(-60, seen.getJSONObject(0).getInt("rssi"))
-        assertEquals("%032x".format(1), seen.getJSONObject(0).getString("token"))
+        assertEquals(7, seen.getJSONObject(0).getInt("age_secs"))
+        assertEquals("%024x".format(1), seen.getJSONObject(0).getString("token"))
     }
 
     @Test
@@ -119,37 +120,31 @@ class ProximityTest {
     }
 
     @Test
-    fun theTokenIsTheServiceUuidAndBackAgain() {
-        val hex = "00112233445566778899aabbccddeeff"
-        val uuid = BleToken.toUuid(hex)!!
-        assertEquals("00112233-4455-6677-8899-aabbccddeeff", uuid.toString())
-        assertEquals(hex, BleToken.fromUuid(uuid))
-        assertNull(BleToken.toUuid("00112233"))
-        assertNull(BleToken.toUuid(hex.uppercase()))
-        assertNull(BleToken.toUuid("zz".repeat(16)))
-        // A standard 16-bit service (heart rate, 0x180D) is not a token.
-        assertNull(BleToken.fromUuid(java.util.UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb")))
+    fun theTokenResponseParsesWithTheNextToken() {
+        val g = ProximityJson.bleToken(
+            """{"service_uuid":"a642376b-8d80-4796-94ab-c41817c6e2b7","token":"00112233445566778899aabb",
+               "payload":"0100112233445566778899aabb","token_uuid":"01001122-3344-5566-7788-99aabb000000",
+               "rotates_at":"2026-12-01T12:15:00Z","next":{"token":"ffeeddccbbaa998877665544","payload":"x","token_uuid":"y"}}""",
+        )
+        assertEquals(BleGrant("00112233445566778899aabb", 1_796_127_300_000L, "ffeeddccbbaa998877665544"), g)
     }
 
     @Test
-    fun onlyTheStrongest32AreReported() {
-        val heard = (1..40).associate { "%032x".format(it) to -it }
-        val out = BleToken.strongest(heard)
-        assertEquals(32, out.size)
-        assertEquals(-1, out.first().rssi)
+    fun aTokenResponseWithoutNextStillParses() {
+        val g = ProximityJson.bleToken("""{"token":"00112233445566778899aabb","rotates_at":"2026-12-01T12:15:00Z"}""")
+        assertNull(g.nextToken)
     }
 
     @Test
-    fun theTokenIsRefetchedJustBeforeItRotates() {
-        assertEquals(BleToken.DEFAULT_ROTATE_MS, BleToken.refreshDelayMs(null, 0))
-        assertEquals(50_000L, BleToken.refreshDelayMs(60_000L, 0))
-        assertEquals(BleToken.MIN_REFRESH_MS, BleToken.refreshDelayMs(5_000L, 0))
+    fun aMalformedTokenResponseIsRefused() {
+        // The old 16-byte token, an uppercase one, no rotation time.
+        assertFails { ProximityJson.bleToken("""{"token":"00112233445566778899aabbccddeeff","rotates_at":"2026-12-01T12:15:00Z"}""") }
+        assertFails { ProximityJson.bleToken("""{"token":"00112233445566778899AABB","rotates_at":"2026-12-01T12:15:00Z"}""") }
+        assertFails { ProximityJson.bleToken("""{"token":"00112233445566778899aabb"}""") }
     }
 
-    @Test
-    fun theTokenResponseParses() {
-        val t = ProximityJson.bleToken("""{"token":"00112233445566778899aabbccddeeff","rotates_at":"2026-11-25T22:15:00Z"}""")
-        assertEquals("00112233445566778899aabbccddeeff", t.hex)
-        assertEquals(1_795_644_900_000L, t.expiresAtMillis)
+    private fun assertFails(block: () -> Unit) {
+        val failed = runCatching(block).isFailure
+        assertTrue(failed)
     }
 }

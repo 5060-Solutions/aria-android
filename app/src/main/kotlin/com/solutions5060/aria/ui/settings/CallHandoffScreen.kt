@@ -71,7 +71,7 @@ fun CallHandoffRow(onOpen: () -> Unit) {
 /**
  * `/me/call-handoff`: whether this phone is offered a call from another
  * device, whether the call follows it when it leaves its network, and Bluetooth proximity.
- * Bluetooth is off by default; its three permissions are asked for only when
+ * Bluetooth is off by default; its two permissions are asked for only when
  * the user turns it on.
  */
 @Composable
@@ -124,7 +124,7 @@ fun CallHandoffScreen(onBack: () -> Unit) {
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.isNotEmpty() && result.values.all { it }) {
             save(settings.copy(ble = true))
-            BleProximity.start(context)
+            BleProximity.refresh(context)
         } else {
             scope.launch { snackbar.showSnackbar(bleDenied) }
         }
@@ -171,12 +171,12 @@ fun CallHandoffScreen(onBack: () -> Unit) {
                     when {
                         !on -> {
                             save(settings.copy(ble = false))
-                            BleProximity.stop(context)
+                            BleProximity.refresh(context)
                         }
                         !BleProximity.supported() -> scope.launch { snackbar.showSnackbar(bleUnsupported) }
                         BleProximity.hasPermissions(context) -> {
                             save(settings.copy(ble = true))
-                            BleProximity.start(context)
+                            BleProximity.refresh(context)
                         }
                         else -> askBle = true
                     }
@@ -184,6 +184,14 @@ fun CallHandoffScreen(onBack: () -> Unit) {
                 leading = { RowIcon(AriaIcons.Bluetooth) },
                 modifier = Modifier.testTag(CallHandoffTags.BLE),
             )
+            if (BleProximity.supported()) {
+                Text(
+                    stringResource(R.string.handoff_ble_privacy),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.xs),
+                )
+            }
         }
     }
 

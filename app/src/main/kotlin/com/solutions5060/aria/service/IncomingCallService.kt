@@ -52,6 +52,8 @@ class IncomingCallService : Service() {
             try {
                 context.startForegroundService(intent)
                 requested = true
+                // Bluetooth proximity (opt in) runs for as long as a call keeps this service up.
+                com.solutions5060.aria.proximity.BleProximity.refresh(context)
             } catch (e: Exception) {
                 // Android 12+ refuses a foreground service started from the
                 // background (ForegroundServiceStartNotAllowedException). The
@@ -76,6 +78,7 @@ class IncomingCallService : Service() {
                 Log.w(TAG, "Stop command refused (${e.javaClass.simpleName}); stopping directly")
                 context.stopService(Intent(context, IncomingCallService::class.java))
             }
+            com.solutions5060.aria.proximity.BleProximity.refresh(context)
         }
 
         private const val NOTIFICATION_ID = OngoingCallNotification.NOTIFICATION_ID

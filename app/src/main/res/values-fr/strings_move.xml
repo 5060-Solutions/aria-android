@@ -23,11 +23,12 @@
     <string name="handoff_auto_leave">Déplacer l\'appel quand je quitte le Wi-Fi</string>
     <string name="handoff_auto_leave_desc">Quand ce téléphone quitte le réseau où il était pendant un appel sur un autre de vos appareils, l\'appel passe ici. Sinon, il vous est seulement proposé.</string>
     <string name="handoff_ble">Proximité Bluetooth</string>
-    <string name="handoff_ble_desc">Désactivée par défaut. Tant que l\'application est ouverte, ce téléphone émet et écoute un code court qui change souvent, pour savoir quand vos appareils sont proches. Nécessite les autorisations Bluetooth sous Android 12 ou version ultérieure.</string>
+    <string name="handoff_ble_desc">Désactivée par défaut. Tant que l\'application est ouverte ou qu\'un appel est en cours, ce téléphone émet et écoute un code court qui change toutes les 15 minutes, pour savoir quand vos appareils sont proches. Nécessite les autorisations Bluetooth sous Android 12 ou version ultérieure.</string>
     <string name="handoff_ble_unsupported">La proximité Bluetooth nécessite Android 12 ou version ultérieure.</string>
     <string name="handoff_ble_denied">L\'autorisation Bluetooth n\'a pas été accordée, la proximité reste donc désactivée.</string>
     <string name="handoff_ble_permission_title">Autoriser le Bluetooth pour la proximité ?</string>
-    <string name="handoff_ble_permission_body">Aria n\'émet, ne scanne et ne se connecte en Bluetooth que lorsque cette option est activée et que l\'application est ouverte.</string>
+    <string name="handoff_ble_permission_body">Aria n\'émet et ne scanne en Bluetooth que lorsque cette option est activée et que l\'application est ouverte ou qu\'un appel est en cours.</string>
+    <string name="handoff_ble_privacy">Le Bluetooth ne change pas toujours l\'adresse de ce téléphone aussi souvent que le code. Sur certains téléphones, l\'adresse reste la même jusqu\'à environ 15 minutes ; une personne proche, avec le bon matériel, pourrait donc reconnaître le même téléphone pendant ce temps.</string>
     <string name="handoff_load_failed">Impossible de charger les réglages de transfert.</string>
     <string name="handoff_channel">Transfert d\'appel</string>
     <string name="handoff_channel_desc">Propose de continuer un appel depuis un autre de vos appareils.</string>
