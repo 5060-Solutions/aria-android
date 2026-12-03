@@ -46,6 +46,9 @@ import java.util.concurrent.FutureTask
 enum class CallNotice {
     /** The connection to the gateway was lost and the call could not be kept. */
     DROPPED,
+
+    /** "Require encryption" is on and the call's media was not encrypted, so it was ended. */
+    ENCRYPTION_REQUIRED,
 }
 
 /** What the call screen renders. Immutable; a new value is published on every change. */
@@ -238,6 +241,8 @@ object CallManager {
         var ringTimeout: Runnable? = null
         var inConference = false
         var recording = false
+        /** The WAV the core is writing for this call, until it is sealed. */
+        var recordingFile: java.io.File? = null
         var contactName: String? = null
         var codec: String? = null
         var movingFrom: String? = null
@@ -501,6 +506,10 @@ object CallManager {
         // change mid-call is re-sent with the state unchanged; the call screen
         // re-evaluates its callout on each published state.
         CallEncryption.reported(info.state, info.encrypted)?.let { rec.encrypted = it }
+        if (!rec.finished && RequireEncryption.mustEnd(RequireEncryption.isEnabled(appContext), info.state, info.encrypted)) {
+            endForRequiredEncryption(rec)
+            return
+        }
 
         if (info.state == CallState.ENDED) {
             info.endReason?.let { rec.deferredEndReason = CallStateMapping.endReasonFor(it) }
@@ -549,6 +558,28 @@ object CallManager {
         CallStateMapping.phaseFor(info.state, info.direction)?.let { rec.phase = it }
         applyTelecom(rec, CallStateMapping.telecomUpdateFor(info.state, info.direction))
         publishAll()
+    }
+
+    /**
+     * "Require encryption" is on and the call's media is not encrypted: stop
+     * sending our audio at once and hang up, and say why. The core has
+     * already connected the media when it reports this, so mute goes first,
+     * ahead of the hangup's round trip to the gateway.
+     */
+    private fun endForRequiredEncryption(rec: CallRecord) {
+        com.solutions5060.aria.service.DiagLog.log("call", "call ended: encryption required, media not encrypted")
+        _notice.value = CallNotice.ENCRYPTION_REQUIRED
+        val callId = rec.callId
+        if (callId != null) {
+            engineExecutor.execute {
+                try {
+                    SipEngineHolder.engine?.setMute(callId, true)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not mute an unencrypted call: ${e.javaClass.simpleName}")
+                }
+            }
+        }
+        hangup(rec)
     }
 
     private fun onConnected(rec: CallRecord) {
@@ -1378,6 +1409,7 @@ object CallManager {
         if (rec.recording) return null
         val callId = rec.callId ?: return null
         val file = RecordingsRepository(appContext).newRecordingFile(rec.remoteUri)
+        rec.recordingFile = file
         _actionError.value = null
         engineExecutor.execute {
             try {
@@ -1387,6 +1419,7 @@ object CallManager {
             } catch (e: Exception) {
                 Log.w(TAG, "Start recording failed: ${e.javaClass.simpleName}")
                 if (file.length() == 0L) file.delete()
+                rec.recordingFile = null
                 mainHandler.post { _actionError.value = Txt.get(R.string.call_err_record_start, "Recording could not start.") }
             }
         }
@@ -1405,9 +1438,37 @@ object CallManager {
         engineExecutor.execute {
             try {
                 SipEngineHolder.engine?.stopRecording(callId)
+                // The core has finished the file: encrypt it now.
+                rec.recordingFile?.let { sealRecording(it) }
+                rec.recordingFile = null
             } catch (e: Exception) {
                 Log.w(TAG, "Stop recording failed: ${e.javaClass.simpleName}")
                 mainHandler.post { _actionError.value = Txt.get(R.string.call_err_record_incomplete, "The recording may be incomplete.") }
+            }
+        }
+    }
+
+    /**
+     * Encrypts a finished recording at rest, but not at once: the core may
+     * still be flushing the file when stopRecording returns, so it is left to
+     * the sweep, which skips files written to within the last minute. One that
+     * cannot be sealed stays as it is and is retried by the next sweep.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    private fun sealRecording(file: java.io.File) {
+        sweepRecordings(afterMillis = com.solutions5060.aria.recording.RecordingVault.YOUNG_MS + 2_000)
+    }
+
+    /**
+     * Seals recordings left plain (older ones, or a key that was out of reach),
+     * except calls recording now. Safe from any thread; the work is on IO.
+     */
+    fun sweepRecordings(afterMillis: Long = 0) {
+        scope.launch {
+            val live = records.values.filter { !it.finished && it.recordingFile != null }.mapNotNull { it.recordingFile }.toSet()
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                if (afterMillis > 0) kotlinx.coroutines.delay(afterMillis)
+                RecordingsRepository.vaultFor(appContext).sweep(live)
             }
         }
     }
@@ -1517,6 +1578,13 @@ object CallManager {
         )
         // A caller sent to voicemail leaves the message after this.
         com.solutions5060.aria.voicemail.VoicemailMonitor.afterCall(appContext)
+
+        if (rec.recordingFile != null) {
+            // A local hangup finishes the call before the core closes the file;
+            // seal once it has surely been written out (and again at next launch if the app is gone by then).
+            rec.recordingFile = null
+            sweepRecordings(afterMillis = com.solutions5060.aria.recording.RecordingVault.YOUNG_MS + 5_000)
+        }
 
         val callId = rec.callId
         if (callId != null && connectedAt != null) {

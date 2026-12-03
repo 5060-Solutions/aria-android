@@ -1,7 +1,5 @@
 package com.solutions5060.aria.ui.recordings
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +13,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,9 +26,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material.icons.rounded.Share
-import androidx.core.content.FileProvider
 import com.solutions5060.aria.R
 import com.solutions5060.aria.recording.Recording
+import com.solutions5060.aria.recording.RecordingPlayer
 import com.solutions5060.aria.recording.RecordingsRepository
 import com.solutions5060.aria.ui.SecureWindow
 import com.solutions5060.aria.ui.components.AriaIcon
@@ -38,6 +38,8 @@ import com.solutions5060.aria.ui.components.EmptyState
 import com.solutions5060.aria.ui.theme.AriaIcons
 import com.solutions5060.aria.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 object RecordingsTags {
@@ -47,8 +49,9 @@ object RecordingsTags {
 }
 
 /**
- * Call recordings kept on this phone (`filesDir/recordings`): play in the
- * system player, share, or delete. Nothing is uploaded.
+ * Call recordings kept on this phone (`filesDir/recordings`), encrypted at
+ * rest: play in the app (decrypted as it plays), share, or delete. Nothing is
+ * uploaded.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,7 +63,53 @@ fun RecordingsScreen(onBack: () -> Unit) {
     var version by remember { mutableIntStateOf(0) }
     var list by remember { mutableStateOf<List<Recording>>(emptyList()) }
     var pendingDelete by remember { mutableStateOf<Recording?>(null) }
-    LaunchedEffect(version) { list = withContext(Dispatchers.IO) { repo.list() } }
+    var playing by remember { mutableStateOf<String?>(null) }
+    var playJob by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+    val snackbar = com.solutions5060.aria.ui.components.LocalSnackbarHostState.current
+    val openFailed = stringResource(R.string.recordings_open_failed)
+    val player = remember { repo.vault?.let(::RecordingPlayer) }
+    var keyMissing by remember { mutableStateOf(false) }
+    LaunchedEffect(version) {
+        // Seal anything still plain, then list.
+        withContext(Dispatchers.IO) {
+            repo.vault?.sweep(emptySet())
+            val files = repo.list()
+            // Sealed files and no key to open them: say so, and leave them be.
+            val v = repo.vault
+            val missing = v != null && files.any { v.isSealed(it.file) } &&
+                com.solutions5060.aria.security.AtRestKeys.get(context).state() != com.solutions5060.aria.security.AtRestKeyState.READY
+            files to missing
+        }.let { (files, missing) ->
+            list = files
+            keyMissing = missing
+        }
+    }
+    // Plain copies made for sharing do not outlive the screen.
+    DisposableEffect(Unit) {
+        RecordingsRepository.clearExports(context)
+        onDispose {
+            playJob?.cancel()
+            RecordingsRepository.clearExports(context)
+        }
+    }
+    fun togglePlay(r: Recording) {
+        val p = player ?: return
+        val wasPlaying = playing == r.name
+        playJob?.cancel()
+        playing = null
+        if (wasPlaying) return
+        playing = r.name
+        playJob = scope.launch {
+            try {
+                p.play(r.file)
+            } catch (_: RecordingPlayer.PlaybackException) {
+                snackbar.showSnackbar(openFailed)
+            } finally {
+                if (playing == r.name) playing = null
+            }
+        }
+    }
 
     AriaScreen(
         title = stringResource(R.string.recordings_title),
@@ -84,6 +133,15 @@ fun RecordingsScreen(onBack: () -> Unit) {
                     .testTag(RecordingsTags.LIST),
                 verticalArrangement = Arrangement.spacedBy(Spacing.rowGap),
             ) {
+                if (keyMissing) {
+                    item {
+                        Text(
+                            stringResource(R.string.recordings_key_missing),
+                            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
                 items(list, key = { it.name }) { r ->
                     val when_ = DateUtils.formatDateTime(
                         context, r.modifiedAtMillis,
@@ -93,17 +151,9 @@ fun RecordingsScreen(onBack: () -> Unit) {
                     AriaListItem(
                         headline = r.name.removeSuffix(".wav").substringAfter('-').substringAfter('-').ifEmpty { r.name },
                         supporting = listOfNotNull(when_, length, Formatter.formatShortFileSize(context, r.sizeBytes)).joinToString(" · "),
-                        onClick = {
-                            val uri = FileProvider.getUriForFile(context, context.packageName + RecordingsRepository.AUTHORITY_SUFFIX, r.file)
-                            val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "audio/wav")
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            try {
-                                context.startActivity(view)
-                            } catch (_: ActivityNotFoundException) {
-                                repo.shareIntent(context, r)?.let(context::startActivity)
-                            }
-                        },
-                        onClickLabel = stringResource(R.string.recordings_play),
+                        leading = { com.solutions5060.aria.ui.components.RowIcon(if (playing == r.name) AriaIcons.StopRecord else AriaIcons.Play) },
+                        onClick = { togglePlay(r) },
+                        onClickLabel = stringResource(if (playing == r.name) R.string.recordings_stop else R.string.recordings_play),
                         trailing = {
                             IconButton(onClick = { repo.shareIntent(context, r)?.let(context::startActivity) }) {
                                 androidx.compose.material3.Icon(
@@ -128,6 +178,7 @@ fun RecordingsScreen(onBack: () -> Unit) {
             text = { Text(stringResource(R.string.recordings_delete_body)) },
             confirmButton = {
                 TextButton(onClick = {
+                    if (playing == r.name) { playJob?.cancel(); playing = null }
                     repo.delete(r)
                     pendingDelete = null
                     version++

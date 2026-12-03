@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_security">Seguridad</string>
+    <string name="app_lock_title">Bloqueo de la app</string>
+    <string name="app_lock_desc">Pide tu huella, tu cara o el bloqueo de pantalla antes de mostrar grabaciones, transcripciones, buzón de voz y mensajes. Las llamadas nunca se bloquean.</string>
+    <string name="app_lock_timeout_title">Bloquear tras</string>
+    <string name="app_lock_timeout_now">Al salir</string>
+    <string name="app_lock_timeout_1">1 min</string>
+    <string name="app_lock_timeout_5">5 min</string>
+    <string name="app_lock_unavailable">Configura un bloqueo de pantalla en este teléfono para usar el bloqueo de la app.</string>
+    <string name="app_lock_prompt_unlock">Desbloquear Aria</string>
+    <string name="app_lock_prompt_enable">Activar el bloqueo de la app</string>
+    <string name="app_lock_prompt_disable">Desactivar el bloqueo de la app</string>
+    <string name="app_lock_cover_title">Bloqueado</string>
+    <string name="app_lock_cover_body">Desbloquea para ver esto. Las llamadas siguen sonando y se pueden contestar.</string>
+    <string name="app_lock_cover_button">Desbloquear</string>
+    <string name="require_encryption_title">Exigir cifrado</string>
+    <string name="require_encryption_desc">Termina una llamada cuyo audio no se puede cifrar en lugar de continuar sin cifrado. Es posible que algunas llamadas no se conecten.</string>
+    <string name="call_ended_encryption_required">Llamada terminada: no se pudo cifrar su audio.</string>
+    <string name="recordings_stop">Detener</string>
+    <string name="recordings_key_missing">Algunas grabaciones están protegidas y no se pueden abrir porque falta su clave de cifrado. No se eliminó nada.</string>
+    <string name="recordings_open_failed">No se pudo abrir esta grabación.</string>
+</resources>

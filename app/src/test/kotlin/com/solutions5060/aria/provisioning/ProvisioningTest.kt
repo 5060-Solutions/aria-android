@@ -115,4 +115,57 @@ class ProvisioningTest {
         assertEquals(5060, defaultSipPort("udp"))
         assertEquals("tls", DEFAULT_SIP_TRANSPORT)
     }
+
+    private fun reject(extra: Map<String, String> = emptyMap(), password: String = "pw") =
+        validateProvisioning(parseProvisioningUri(qr(password = password, extra = extra))!!)
+
+    @Test
+    fun aUserThatWouldNeedEscapingInASipUriIsRejected() {
+        // The user goes into sip:<user>@host and the From header.
+        for (bad in listOf("10 01", "a@b", "a;b>c", "ünï", "x\r\nVia: evil", "a/b", "a<b", "")) {
+            val creds = parseProvisioningUri(qr(extra = mapOf("user" to bad)))
+            assertTrue("user '$bad'", creds == null || validateProvisioning(creds) != null)
+        }
+        assertNull(reject(mapOf("user" to "ada.l_1-2+3")))
+        assertNotNull(reject(mapOf("user" to "a".repeat(65))))
+    }
+
+    @Test
+    fun aMalformedPortIsAnErrorNotADefault() {
+        assertNull(parseProvisioningUri(qr(extra = mapOf("port" to "abc"))))
+        assertNull(parseProvisioningUri(qr(extra = mapOf("port" to "5060x"))))
+        assertNotNull(reject(mapOf("port" to "0")))
+        assertNotNull(reject(mapOf("port" to "-1")))
+    }
+
+    @Test
+    fun aPasswordWithControlCharactersIsRejected() {
+        assertNotNull(reject(password = "pw\nINVITE"))
+        assertNotNull(reject(password = "pw\u0000"))
+        assertNull(reject(password = "päss wörd!"))
+    }
+
+    @Test
+    fun displayNameIsCleanedForASipQuotedString() {
+        val creds = parseProvisioningUri(qr(extra = mapOf("name" to "  Ada \"<Evil>\\ Lovelace\r\n ")))!!
+        assertEquals("Ada Evil Lovelace", creds.displayName)
+        val long = parseProvisioningUri(qr(extra = mapOf("name" to "x".repeat(300))))!!
+        assertEquals(100, long.displayName.length)
+    }
+
+    @Test
+    fun aTenantDomainMustBeAHostWhenGiven() {
+        assertNotNull(reject(mapOf("tenant" to "acme.example/../x")))
+        assertNotNull(reject(mapOf("tenant" to "ac me.example")))
+        assertNull(reject(mapOf("tenant" to "acme.example")))
+        assertNull(validateProvisioning(parseProvisioningUri(qr(omit = setOf("tenant")))!!))
+    }
+
+    @Test
+    fun aVoicemailTargetIsDialableOrRejected() {
+        assertNotNull(reject(mapOf("vm" to "*97\r\nX: y")))
+        assertNotNull(reject(mapOf("vm" to "a".repeat(65))))
+        assertNull(reject(mapOf("vm" to "*97")))
+        assertNull(validateProvisioning(parseProvisioningUri(qr(omit = setOf("vm")))!!))
+    }
 }

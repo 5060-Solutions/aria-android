@@ -24,6 +24,11 @@ class PbxApiClient(private val baseUrl: String) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
+        // The login POST carries the SIP password and every call carries the
+        // JWT: a redirect (307/308 re-send the body) must never forward them.
+        // A 3xx is an error to the caller. Signed downloads opt back in below.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     /**
@@ -434,7 +439,11 @@ class PbxApiClient(private val baseUrl: String) {
             .addHeader("Authorization", "Bearer $jwt")
             .get()
             .build()
-        client.newCall(request).execute().use { response ->
+        // Attachments are served as a redirect to signed storage. OkHttp drops
+        // the Authorization header when the host changes, and https never
+        // follows to http (followSslRedirects stays off).
+        val follow = client.newBuilder().followRedirects(true).build()
+        follow.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw httpException(response.code, response.body?.string().orEmpty())
             return response.body?.bytes() ?: ByteArray(0)
         }

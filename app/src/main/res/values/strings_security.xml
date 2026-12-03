@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_security">Security</string>
+    <string name="app_lock_title">App lock</string>
+    <string name="app_lock_desc">Ask for your fingerprint, face or screen lock before showing recordings, transcripts, voicemail and messages. Calls are never blocked.</string>
+    <string name="app_lock_timeout_title">Lock after</string>
+    <string name="app_lock_timeout_now">Leaving</string>
+    <string name="app_lock_timeout_1">1 min</string>
+    <string name="app_lock_timeout_5">5 min</string>
+    <string name="app_lock_unavailable">Set up a screen lock on this phone to use app lock.</string>
+    <string name="app_lock_prompt_unlock">Unlock Aria</string>
+    <string name="app_lock_prompt_enable">Turn on app lock</string>
+    <string name="app_lock_prompt_disable">Turn off app lock</string>
+    <string name="app_lock_cover_title">Locked</string>
+    <string name="app_lock_cover_body">Unlock to see this. Calls still ring and can be answered.</string>
+    <string name="app_lock_cover_button">Unlock</string>
+    <string name="require_encryption_title">Require encryption</string>
+    <string name="require_encryption_desc">End a call whose audio cannot be encrypted instead of continuing without encryption. Some calls may not connect.</string>
+    <string name="call_ended_encryption_required">Call ended: its audio could not be encrypted.</string>
+    <string name="recordings_stop">Stop</string>
+    <string name="recordings_key_missing">Some recordings are protected and cannot be opened because their encryption key is missing. Nothing was deleted.</string>
+    <string name="recordings_open_failed">This recording could not be opened.</string>
+</resources>

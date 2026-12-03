@@ -71,6 +71,8 @@ class AriaApplication : Application() {
         // Register phone account for Telecom integration
         TelecomAccount.register(this)
         CallManager.init(this)
+        // Recordings from before encryption at rest, or left plain while the key was out of reach.
+        CallManager.sweepRecordings()
 
         // Start network monitoring for registration resilience.
         // Uses SipEngineHolder.engine which is set when the user provisions.
@@ -84,6 +86,7 @@ class AriaApplication : Application() {
         // offline, or a push-only process), or confirm the registration.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
+                com.solutions5060.aria.security.AppLock.get(this@AriaApplication).onForeground()
                 if (com.solutions5060.aria.fixtures.Fixtures.active) return
                 GatewayConnection.onForeground(this@AriaApplication)
                 // DND / forwarding may have been changed from another device or the portal.
@@ -97,6 +100,7 @@ class AriaApplication : Application() {
             }
 
             override fun onStop(owner: LifecycleOwner) {
+                com.solutions5060.aria.security.AppLock.get(this@AriaApplication).onBackground()
                 VoicemailMonitor.stopPolling()
                 com.solutions5060.aria.move.CallMoveDriver.stop(this@AriaApplication)
             }
