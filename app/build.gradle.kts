@@ -158,7 +158,7 @@ dependencies {
     implementation(libs.biometric)
 
     // Encrypted storage for sensitive credentials (SIP password, JWT, gateway token)
-    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.security:security-crypto:1.1.0")
 
     // HTTP client for PBX API
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
