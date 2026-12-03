@@ -50,6 +50,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // The activity that can host the app lock's OS prompt.
+        com.solutions5060.aria.security.AppLock.attachActivity(this, this)
+    }
+
+    override fun onStop() {
+        com.solutions5060.aria.security.AppLock.attachActivity(this, null)
+        super.onStop()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        com.solutions5060.aria.security.AppLock.get(this).onInteraction()
+    }
+
     /** The tab one of our own notifications asks for (not exported to other apps' data). */
     private fun tabLink(intent: android.content.Intent?): com.solutions5060.aria.provisioning.DeepLink? {
         com.solutions5060.aria.messaging.MessagingNotifier.threadLink(

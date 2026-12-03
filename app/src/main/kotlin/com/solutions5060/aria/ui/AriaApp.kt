@@ -9,6 +9,7 @@ import android.os.Build
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dialpad
@@ -243,10 +244,26 @@ private fun MainApp(
     val callNotice by CallManager.notice.collectAsState()
     val snackbar = com.solutions5060.aria.ui.components.LocalSnackbarHostState.current
     val droppedText = stringResource(R.string.call_dropped_connection_lost)
+    val encryptionRequiredText = stringResource(R.string.call_ended_encryption_required)
     LaunchedEffect(callNotice) {
-        if (callNotice == com.solutions5060.aria.call.CallNotice.DROPPED) {
-            CallManager.clearNotice()
-            snackbar.showSnackbar(droppedText)
+        when (callNotice) {
+            com.solutions5060.aria.call.CallNotice.DROPPED -> {
+                CallManager.clearNotice()
+                snackbar.showSnackbar(droppedText)
+            }
+            com.solutions5060.aria.call.CallNotice.ENCRYPTION_REQUIRED -> {
+                CallManager.clearNotice()
+                snackbar.showSnackbar(encryptionRequiredText)
+            }
+            null -> {}
+        }
+    }
+    // App lock: relock after the app has been idle in the foreground (leaving it is handled in AriaApplication).
+    LaunchedEffect(Unit) {
+        val lock = com.solutions5060.aria.security.AppLock.get(context)
+        while (true) {
+            kotlinx.coroutines.delay(10_000)
+            lock.tick()
         }
     }
     // A tab named by a notification (new voicemail).
@@ -489,12 +506,17 @@ private fun MainApp(
                     moveSnackbar.showSnackbar(text)
                 }
             }
-            NavHost(
-                navController = navController,
-                startDestination = fixture?.startTab ?: "dialer",
+            // Recordings, transcripts, voicemail and message threads sit behind the app lock when it is on.
+            com.solutions5060.aria.ui.security.AppLockGate(
+                route = currentRoute,
                 modifier = Modifier.weight(1f).then(
                     if (bannersShown) Modifier.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.Companion.statusBars) else Modifier,
                 ),
+            ) {
+            NavHost(
+                navController = navController,
+                startDestination = fixture?.startTab ?: "dialer",
+                modifier = Modifier.fillMaxSize(),
             ) {
                 composable("dialer") {
                     DialerScreen(
@@ -578,6 +600,7 @@ private fun MainApp(
                                 com.solutions5060.aria.ui.recordings.RecordingsSection(
                                     onOpen = { navController.navigate("recordings") },
                                 )
+                                com.solutions5060.aria.ui.security.SecuritySection()
                                 com.solutions5060.aria.ui.connection.DiagnosticsSection(
                                     onOpen = { navController.navigate("diagnostics") },
                                 )
@@ -606,6 +629,7 @@ private fun MainApp(
                 composable("transcripts") {
                     TranscriptsScreen(onBack = { navController.popBackStack() })
                 }
+            }
             }
             // Fixture mode (debug only): the messages-thread scene opens its conversation once.
             var fixtureThreadOpened by rememberSaveable { mutableStateOf(false) }

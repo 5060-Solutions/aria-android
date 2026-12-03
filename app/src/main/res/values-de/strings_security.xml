@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_security">Sicherheit</string>
+    <string name="app_lock_title">App-Sperre</string>
+    <string name="app_lock_desc">Fragt nach Fingerabdruck, Gesicht oder Bildschirmsperre, bevor Aufnahmen, Transkripte, Mailbox und Nachrichten angezeigt werden. Anrufe werden nie blockiert.</string>
+    <string name="app_lock_timeout_title">Sperren nach</string>
+    <string name="app_lock_timeout_now">Verlassen</string>
+    <string name="app_lock_timeout_1">1 Min.</string>
+    <string name="app_lock_timeout_5">5 Min.</string>
+    <string name="app_lock_unavailable">Richte auf diesem Telefon eine Bildschirmsperre ein, um die App-Sperre zu nutzen.</string>
+    <string name="app_lock_prompt_unlock">Aria entsperren</string>
+    <string name="app_lock_prompt_enable">App-Sperre einschalten</string>
+    <string name="app_lock_prompt_disable">App-Sperre ausschalten</string>
+    <string name="app_lock_cover_title">Gesperrt</string>
+    <string name="app_lock_cover_body">Entsperre, um dies zu sehen. Anrufe klingeln weiterhin und können angenommen werden.</string>
+    <string name="app_lock_cover_button">Entsperren</string>
+    <string name="require_encryption_title">Verschlüsselung erzwingen</string>
+    <string name="require_encryption_desc">Beendet einen Anruf, dessen Audio nicht verschlüsselt werden kann, statt ohne Verschlüsselung fortzufahren. Manche Anrufe kommen eventuell nicht zustande.</string>
+    <string name="call_ended_encryption_required">Anruf beendet: Das Audio konnte nicht verschlüsselt werden.</string>
+    <string name="recordings_stop">Stopp</string>
+    <string name="recordings_key_missing">Einige Aufnahmen sind geschützt und lassen sich nicht öffnen, weil ihr Schlüssel fehlt. Es wurde nichts gelöscht.</string>
+    <string name="recordings_open_failed">Diese Aufnahme konnte nicht geöffnet werden.</string>
+</resources>

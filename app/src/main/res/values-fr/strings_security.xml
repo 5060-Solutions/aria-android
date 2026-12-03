@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_security">Sécurité</string>
+    <string name="app_lock_title">Verrouillage de l\'app</string>
+    <string name="app_lock_desc">Demande votre empreinte, votre visage ou le verrouillage d\'écran avant d\'afficher les enregistrements, les transcriptions, la messagerie vocale et les messages. Les appels ne sont jamais bloqués.</string>
+    <string name="app_lock_timeout_title">Verrouiller après</string>
+    <string name="app_lock_timeout_now">À la sortie</string>
+    <string name="app_lock_timeout_1">1 min</string>
+    <string name="app_lock_timeout_5">5 min</string>
+    <string name="app_lock_unavailable">Configurez un verrouillage d\'écran sur ce téléphone pour utiliser le verrouillage de l\'app.</string>
+    <string name="app_lock_prompt_unlock">Déverrouiller Aria</string>
+    <string name="app_lock_prompt_enable">Activer le verrouillage de l\'app</string>
+    <string name="app_lock_prompt_disable">Désactiver le verrouillage de l\'app</string>
+    <string name="app_lock_cover_title">Verrouillé</string>
+    <string name="app_lock_cover_body">Déverrouillez pour voir ceci. Les appels sonnent toujours et peuvent être décrochés.</string>
+    <string name="app_lock_cover_button">Déverrouiller</string>
+    <string name="require_encryption_title">Exiger le chiffrement</string>
+    <string name="require_encryption_desc">Termine un appel dont l\'audio ne peut pas être chiffré au lieu de continuer sans chiffrement. Certains appels peuvent ne pas aboutir.</string>
+    <string name="call_ended_encryption_required">Appel terminé : son audio n\'a pas pu être chiffré.</string>
+    <string name="recordings_stop">Arrêter</string>
+    <string name="recordings_key_missing">Certains enregistrements sont protégés et ne peuvent pas être ouverts, car leur clé de chiffrement est absente. Rien n\'a été supprimé.</string>
+    <string name="recordings_open_failed">Impossible d\'ouvrir cet enregistrement.</string>
+</resources>
