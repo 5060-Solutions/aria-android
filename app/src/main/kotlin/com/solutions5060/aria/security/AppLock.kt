@@ -60,7 +60,8 @@ interface AppLockSettings {
 class AppLock(
     private val settings: AppLockSettings,
     private val authenticator: UserAuthenticator,
-    private val now: () -> Long = System::currentTimeMillis,
+    /** A monotonic clock: a wall-clock change must not skip or force a relock. */
+    private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() },
 ) {
     private val _locked = MutableStateFlow(settings.enabled)
     val locked: StateFlow<Boolean> = _locked.asStateFlow()

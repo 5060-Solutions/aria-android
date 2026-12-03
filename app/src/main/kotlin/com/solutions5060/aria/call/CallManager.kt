@@ -1417,11 +1417,15 @@ object CallManager {
         }
     }
 
-    /** Encrypts a finished recording at rest; one that cannot be sealed stays as it is and is retried by [sweepRecordings]. */
+    /**
+     * Encrypts a finished recording at rest, but not at once: the core may
+     * still be flushing the file when stopRecording returns, so it is left to
+     * the sweep, which skips files written to within the last minute. One that
+     * cannot be sealed stays as it is and is retried by the next sweep.
+     */
+    @Suppress("UNUSED_PARAMETER")
     private fun sealRecording(file: java.io.File) {
-        if (!RecordingsRepository.vaultFor(appContext).seal(file)) {
-            Log.w(TAG, "Recording not sealed yet; it will be retried")
-        }
+        sweepRecordings(afterMillis = com.solutions5060.aria.recording.RecordingVault.YOUNG_MS + 2_000)
     }
 
     /**

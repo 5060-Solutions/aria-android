@@ -142,19 +142,28 @@ object CallHistoryRecorder {
  * Persistence for the call history list, encrypted at rest: the entries carry
  * phone numbers and names, so they are sealed with the app's at-rest key
  * (see [SealedStringStore]). History saved before that is sealed on first read.
+ * With no usable key the list is held in memory and never written in the
+ * clear; a history that is sealed under a key we cannot use is left untouched
+ * and new calls are not added to it until it can be opened.
  */
 object CallHistoryStore {
     private const val PREFS = "aria_history"
     private const val KEY = "call_history"
     private const val SEALED_KEY = "call_history_sealed"
 
-    private fun sealedStore(context: Context): SealedStringStore {
-        val app = context.applicationContext
-        val keys = AtRestKeys.get(app)
-        return SealedStringStore(
-            PrefsStringStore(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)),
-            SEALED_KEY, KEY, "store:call_history", keys::cipherOrNull,
-        )
+    // One instance, so a list held in memory while there is no key survives between calls.
+    @Volatile
+    private var shared: SealedStringStore? = null
+
+    private fun sealedStore(context: Context): SealedStringStore = shared ?: synchronized(this) {
+        shared ?: run {
+            val app = context.applicationContext
+            val keys = AtRestKeys.get(app)
+            SealedStringStore(
+                PrefsStringStore(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)),
+                SEALED_KEY, KEY, "store:call_history", keys::cipherOrNull,
+            ).also { shared = it }
+        }
     }
 
     fun load(context: Context): List<CallHistoryEntry> =

@@ -54,6 +54,8 @@ fun AppLockCover(modifier: Modifier = Modifier) {
     val lock = remember { AppLock.get(context) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { lock.unlock() }
+    // Blank recents thumbnail while locked.
+    com.solutions5060.aria.ui.SecureWindow()
     Surface(modifier = modifier.fillMaxSize().testTag(SecurityTags.COVER), color = MaterialTheme.colorScheme.background) {
         EmptyState(
             icon = AriaIcons.Secure,
@@ -66,14 +68,23 @@ fun AppLockCover(modifier: Modifier = Modifier) {
     }
 }
 
-/** Overlays [AppLockCover] on [content] while the lock covers [route]. */
+/**
+ * Shows [AppLockCover] instead of [content] while the lock covers [route].
+ * [content] is not composed at all then, so a protected screen is not drawn
+ * under the cover, not read by TalkBack, and loads nothing until unlock.
+ */
 @Composable
 fun AppLockGate(route: String?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val lock = AppLock.get(LocalContext.current)
     val locked by lock.locked.collectAsState()
+    AppLockGateContent(covered = locked && lock.covers(route), modifier = modifier, content = content)
+}
+
+/** The gate's switch, apart from the lock state so it can be tested on its own. */
+@Composable
+internal fun AppLockGateContent(covered: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(modifier) {
-        content()
-        if (locked && lock.covers(route)) AppLockCover()
+        if (covered) AppLockCover() else content()
     }
 }
 
