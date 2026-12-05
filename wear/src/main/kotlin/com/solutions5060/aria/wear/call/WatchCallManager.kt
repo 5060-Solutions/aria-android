@@ -21,9 +21,11 @@ import com.solutions5060.aria.wear.service.WatchEngine
 import com.solutions5060.aria.wear.status.WatchLineStatus
 import com.solutions5060.aria.wear.status.WatchStatus
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,7 +53,10 @@ object WatchCallManager {
     private const val TAG = "WatchCallManager"
 
     /** How long a ring waits for the engine to say anything before it counts as missed. */
-    private const val RING_TIMEOUT_MS = 60_000L
+    const val RING_TIMEOUT_MS = 60_000L
+
+    /** How long a call waits for the user to answer the microphone request. */
+    private const val MICROPHONE_TIMEOUT_MS = 30_000L
 
     private val _call = MutableStateFlow<WatchCall?>(null)
     val call: StateFlow<WatchCall?> = _call.asStateFlow()
@@ -79,16 +84,28 @@ object WatchCallManager {
     /** Engine calls block on the network; like the phone's, they run side by side so a hangup never waits on a dial. */
     private val engineDispatcher = Dispatchers.IO
 
+    /**
+     * Effects and Telecom steps, one at a time and in the order the reducer produced
+     * them, whatever thread the event came from (FCM, the engine, the UI): a stop can
+     * never overtake the start before it.
+     */
+    private val serial = Executors.newSingleThreadExecutor { Thread(it, "WatchCall") }
+    private val serialDispatcher = serial.asCoroutineDispatcher()
+
+    @Volatile
+    private var microphoneTimeout: Job? = null
+
     @Volatile
     private var afterMicrophone: (() -> Unit)? = null
 
     @Volatile
     private var localHangup = false
 
+    /** Created once in [init]. */
     @Volatile
     private var telecom: WatchTelecom? = null
 
-    @Volatile
+    /** Touched only on [serial]. */
     private var telecomJob: Job? = null
 
     @Volatile
@@ -107,7 +124,14 @@ object WatchCallManager {
 
     /** Keeps the application context; builds nothing. */
     fun init(context: Context) {
-        if (appContext == null) appContext = context.applicationContext
+        if (appContext != null) return
+        synchronized(lock) {
+            if (appContext == null) {
+                val app = context.applicationContext
+                telecom = WatchTelecom(app)
+                appContext = app
+            }
+        }
     }
 
     // ── Engine events ───────────────────────────────────────────────
@@ -158,8 +182,11 @@ object WatchCallManager {
             OriginatePush.fromOffer(offer.originate)?.let { offerOriginates[offer.callToken] = it }
             if (busy) WatchEngine.withAuthRetry(app) { engine.rejectIncomingCall(push.callToken) }
         } catch (e: Exception) {
-            // The ring stays up: answering tries again, and says why if it fails.
             Log.w(TAG, "The push could not be handed to the engine: ${e.javaClass.simpleName}")
+            if (!rings) return
+            val call = _call.value?.takeIf { it.callToken == push.callToken && it.phase == WatchCallPhase.Ringing } ?: return
+            // No offer: the caller is already gone. Network trouble keeps ringing (Answer tries again).
+            WatchCallSteps.pushFailure(call.callId ?: return, e)?.let { dispatch(it) }
         }
     }
 
@@ -183,8 +210,18 @@ object WatchCallManager {
             try {
                 // The originate leg is answered with no audio.
                 if (call.originate == null) WatchEngine.beginCallAudio()
-                WatchEngine.withAuthRetry(context) { engine.acceptIncomingCall(token, WatchEngine.CODECS) }
-                call.originate?.let { marker -> if (!localHangup) watchForRefer(context, engine, token, marker) }
+                val steps = object : WatchCallSteps.CallEngine {
+                    override fun accept(token: String): String =
+                        WatchEngine.withAuthRetry(context) { engine.acceptIncomingCall(token, WatchEngine.CODECS) }.callId
+
+                    override fun hangup(callId: String) = engine.hangup(callId)
+                }
+                // End tapped while the accept ran (the engine refuses a hangup then): hang up now that it is done.
+                val wanted = WatchCallSteps.acceptOrHangUp(steps, token) {
+                    !localHangup && _call.value?.let { it.key == key && it.isLive } == true
+                }
+                if (!wanted) return@launch
+                call.originate?.let { marker -> watchForRefer(context, engine, token, marker) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -223,7 +260,10 @@ object WatchCallManager {
             try {
                 // The offer's marker must agree with the ring's, as on the phone.
                 val outcome = watcher.await(marker) { offerOriginates[token] }
+                val leg = _call.value?.takeIf { it.isLive && it.originate == marker }
                 dispatch(WatchCallEvent.Refer(outcome))
+                // No call follows (refused, already placed, no REFER): the leg still up here is hung up too.
+                if (leg != null && _call.value?.key == leg.key && _call.value?.isLive == false) leg.callId?.let { endLeg(it) }
             } finally {
                 _waitingForRefer.value = false
             }
@@ -415,10 +455,17 @@ object WatchCallManager {
         afterMicrophone = { if (_call.value?.key == key) then() }
         _needsMicrophone.value = true
         WatchCallActivity.show(context)
+        microphoneTimeout?.cancel()
+        microphoneTimeout = WatchScope.scope.launch {
+            delay(MICROPHONE_TIMEOUT_MS)
+            // No answer to the request (the screen never came up, or was left): the call cannot wait.
+            if (_needsMicrophone.value && _call.value?.key == key) onMicrophoneResult(false)
+        }
     }
 
     /** The call screen's answer to the microphone request. */
     fun onMicrophoneResult(granted: Boolean) {
+        microphoneTimeout?.cancel()
         val next = afterMicrophone
         afterMicrophone = null
         _needsMicrophone.value = false
@@ -453,6 +500,17 @@ object WatchCallManager {
         _offer.value = null
     }
 
+    /**
+     * The call service could not run in the foreground. A call still being set up
+     * cannot go on without it: it ends with a reason (and the offer). An answered call goes on.
+     */
+    fun onForegroundRefused() {
+        val call = _call.value?.takeIf { it.isLive && WatchCallSteps.failsWithoutForeground(it.phase) } ?: return
+        localHangup = true
+        dispatch(WatchCallEvent.Failed(WatchEndReason.FAILED))
+        call.callId?.let { endLeg(it) }
+    }
+
     // ── State and effects ───────────────────────────────────────────
 
     private fun failIfCurrent(key: String, reason: WatchEndReason) {
@@ -471,9 +529,14 @@ object WatchCallManager {
             previous = _call.value
             update = WatchCallReducer.reduce(previous, event, SystemClock.elapsedRealtime(), WatchEmergency::isEmergency)
             _call.value = update.call
+            // Queued under the lock, so the effects run in the order the state changed.
+            if (update.effects.isNotEmpty() || previous != update.call) {
+                serial.execute {
+                    update.effects.forEach(::run)
+                    onTransition(previous, update.call)
+                }
+            }
         }
-        update.effects.forEach(::run)
-        onTransition(previous, update.call)
         return update.effects
     }
 
@@ -519,7 +582,7 @@ object WatchCallManager {
     private fun onTransition(previous: WatchCall?, current: WatchCall?) {
         val context = appContext ?: return
         if (current == null || previous?.phase == current.phase && previous.key == current.key) return
-        if (current.key != previous?.key && current.isLive) addToTelecom(context, current)
+        if (current.key != previous?.key && current.isLive) addToTelecom(current)
         if (current.phase is WatchCallPhase.Ended) {
             WatchEngine.endCallAudio()
             ringTimeout?.cancel()
@@ -529,18 +592,18 @@ object WatchCallManager {
         val telecom = telecom ?: return
         when (val phase = current.phase) {
             WatchCallPhase.Connecting ->
-                if (current.direction == WatchCallDirection.INCOMING) WatchScope.scope.launch { telecom.answer() }
-            WatchCallPhase.Active -> WatchScope.scope.launch { telecom.setActive() }
-            WatchCallPhase.Held -> WatchScope.scope.launch { telecom.setInactive() }
-            is WatchCallPhase.Ended -> WatchScope.scope.launch { telecom.disconnect(disconnectCause(phase.reason)) }
+                if (current.direction == WatchCallDirection.INCOMING) WatchScope.scope.launch(serialDispatcher) { telecom.answer() }
+            WatchCallPhase.Active -> WatchScope.scope.launch(serialDispatcher) { telecom.setActive() }
+            WatchCallPhase.Held -> WatchScope.scope.launch(serialDispatcher) { telecom.setInactive() }
+            is WatchCallPhase.Ended -> WatchScope.scope.launch(serialDispatcher) { telecom.disconnect(disconnectCause(phase.reason)) }
             else -> Unit
         }
     }
 
-    private fun addToTelecom(context: Context, call: WatchCall) {
-        val telecom = telecom ?: WatchTelecom(context).also { telecom = it }
+    private fun addToTelecom(call: WatchCall) {
+        val telecom = telecom ?: return
         telecomJob?.cancel()
-        telecomJob = WatchScope.scope.launch {
+        telecomJob = WatchScope.scope.launch(serialDispatcher) {
             telecom.addCall(
                 call,
                 onAnswer = { if (_call.value?.key == call.key) answer() },

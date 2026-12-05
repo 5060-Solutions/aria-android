@@ -334,7 +334,7 @@ private fun EndedPane(
         )
         if (reason != null) {
             Text(
-                text = endedText(reason, movedTo),
+                text = endedText(reason, movedTo, call.originate?.to),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -357,7 +357,7 @@ private fun EndedPane(
 }
 
 @Composable
-internal fun endedText(reason: WatchEndReason, movedTo: String?): String = when (reason) {
+internal fun endedText(reason: WatchEndReason, movedTo: String?, originateTo: String? = null): String = when (reason) {
     WatchEndReason.HUNG_UP, WatchEndReason.REMOTE_HUNG_UP -> stringResource(R.string.wear_call_ended)
     WatchEndReason.DECLINED -> stringResource(R.string.wear_call_declined)
     WatchEndReason.ANSWERED_ELSEWHERE -> stringResource(R.string.wear_answered_elsewhere)
@@ -365,7 +365,13 @@ internal fun endedText(reason: WatchEndReason, movedTo: String?): String = when 
     WatchEndReason.MOVED ->
         movedTo?.let { stringResource(R.string.wear_moved_to, it) } ?: stringResource(R.string.wear_call_moved)
     WatchEndReason.BUSY -> stringResource(R.string.wear_call_busy)
-    WatchEndReason.FAILED -> stringResource(R.string.wear_err_failed)
+    // A call another device asked for, to an emergency number: refused, and the user is told why.
+    WatchEndReason.FAILED ->
+        if (originateTo != null && WatchEmergency.isEmergency(originateTo)) {
+            stringResource(R.string.wear_err_emergency)
+        } else {
+            stringResource(R.string.wear_err_failed)
+        }
     WatchEndReason.NO_NETWORK -> stringResource(R.string.wear_reason_no_network)
     WatchEndReason.NO_MICROPHONE -> stringResource(R.string.wear_reason_no_microphone)
     WatchEndReason.ENGINE_UNAVAILABLE -> stringResource(R.string.wear_reason_not_registered)

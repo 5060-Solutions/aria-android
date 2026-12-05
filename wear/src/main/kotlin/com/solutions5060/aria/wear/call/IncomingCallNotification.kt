@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.content.ContextCompat
@@ -37,8 +38,11 @@ object IncomingCallNotification {
         context.getString(R.string.wear_your_call_to, OriginateCall.shownNumber(it.to))
     } ?: call.remoteName ?: PhoneFormat.display(call.remote).ifBlank { context.getString(R.string.wear_unknown_caller) }
 
+    /**
+     * Posted even without POST_NOTIFICATIONS: a self-managed call's CallStyle ring is
+     * exempt from it. If the system still drops it, the call screen is brought up directly.
+     */
     fun show(context: Context, call: WatchCall) {
-        if (!canNotify(context)) return
         val name = title(context, call)
         val person = Person.Builder().setName(name).setImportant(true).build()
         val screen = PendingIntent.getActivity(
@@ -60,10 +64,17 @@ object IncomingCallNotification {
             .setOngoing(true)
             .setContentIntent(screen)
             .setFullScreenIntent(screen, true)
+            // A backstop: the call manager stops the ring well before this.
+            .setTimeoutAfter(WatchCallManager.RING_TIMEOUT_MS + RING_BACKSTOP_MS)
             .build()
         // Rings and vibrates until canceled, as a phone call does.
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
-        manager(context)?.notify(ID, notification)
+        try {
+            manager(context)?.notify(ID, notification)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Ring not posted: ${e.javaClass.simpleName}")
+        }
+        if (!canNotify(context)) WatchCallActivity.show(context)
     }
 
     fun cancel(context: Context) {
@@ -95,5 +106,7 @@ object IncomingCallNotification {
 
     private fun manager(context: Context): NotificationManager? = context.getSystemService(NotificationManager::class.java)
 
+    private const val TAG = "IncomingCallNotification"
+    private const val RING_BACKSTOP_MS = 15_000L
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 }
