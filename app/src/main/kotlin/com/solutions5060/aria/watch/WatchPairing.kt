@@ -1,0 +1,107 @@
+package com.solutions5060.aria.watch
+
+import android.content.Context
+import androidx.core.content.edit
+import com.solutions5060.aria.AppScope
+import com.solutions5060.aria.pbx.StoredPbxAuth
+import com.solutions5060.aria.pbx.withAuth
+import com.solutions5060.aria.security.SecurePrefs
+import com.solutions5060.aria.service.EngineManager
+import com.solutions5060.aria.service.PbxApiClient
+import kotlinx.coroutines.launch
+
+/**
+ * The watch pairing state on the phone, in its own prefs file: unpairing
+ * clears the device but keeps [generation], and signing out does not touch it.
+ */
+class PrefsWatchPairingStore(context: Context) : WatchPairingStore {
+    private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    override var generation: Long
+        get() = prefs.getLong(KEY_GENERATION, 0L)
+        set(value) = prefs.edit { putLong(KEY_GENERATION, value) }
+
+    override var deviceId: String?
+        get() = prefs.getString(KEY_DEVICE_ID, null)
+        set(value) = prefs.edit { if (value == null) remove(KEY_DEVICE_ID) else putString(KEY_DEVICE_ID, value) }
+
+    override var paired: Boolean
+        get() = prefs.getBoolean(KEY_PAIRED, false)
+        set(value) = prefs.edit { putBoolean(KEY_PAIRED, value) }
+
+    override var watchName: String?
+        get() = prefs.getString(KEY_WATCH_NAME, null)
+        set(value) = prefs.edit { if (value == null) remove(KEY_WATCH_NAME) else putString(KEY_WATCH_NAME, value) }
+
+    private companion object {
+        const val FILE = "aria_watch_pairing"
+        const val KEY_GENERATION = "generation"
+        const val KEY_DEVICE_ID = "device_id"
+        const val KEY_PAIRED = "paired"
+        const val KEY_WATCH_NAME = "watch_name"
+    }
+}
+
+object WatchPairing {
+    @Volatile
+    private var instance: WatchPairingController? = null
+
+    /** The process-wide controller. */
+    fun controller(context: Context): WatchPairingController {
+        val appContext = context.applicationContext
+        return instance ?: synchronized(this) {
+            instance ?: WatchPairingController(
+                link = GmsWatchLink(appContext),
+                store = PrefsWatchPairingStore(appContext),
+                account = { generation -> accountPayload(appContext, generation) },
+                unregisterOnPbx = { deviceId ->
+                    val auth = StoredPbxAuth(appContext)
+                    val client = PbxApiClient(auth.apiUrl())
+                    auth.withAuth { client.unregisterDevice(it, deviceId) }
+                },
+                clock = System::currentTimeMillis,
+            ).also { instance = it }
+        }
+    }
+
+    /**
+     * Sign-out: captures the JWT and API URL now (the account is cleared right
+     * after), then unpairs in the background with those values.
+     */
+    fun signOut(context: Context) {
+        val appContext = context.applicationContext
+        val controller = controller(appContext)
+        val jwt = SecurePrefs.getString(appContext, "jwt", null)?.ifEmpty { null }
+        val apiUrl = appContext.getSharedPreferences(EngineManager.PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("api_url", "")?.ifEmpty { null }
+        AppScope.scope.launch {
+            controller.unpair(
+                unregister = { deviceId ->
+                    if (jwt != null && apiUrl != null) PbxApiClient(apiUrl).unregisterDevice(jwt, deviceId)
+                },
+            )
+        }
+    }
+
+    private fun accountPayload(context: Context, generation: Long): WatchAccountPayload? {
+        val credentials = EngineManager.savedCredentials(context) ?: return null
+        if (credentials.password.isEmpty()) return null
+        val prefs = context.getSharedPreferences(EngineManager.PREFS_NAME, Context.MODE_PRIVATE)
+        val apiUrl = prefs.getString("api_url", "")?.ifEmpty { null } ?: return null
+        return WatchAccountPayload(
+            version = WatchAccountPayload.VERSION,
+            generation = generation,
+            apiUrl = apiUrl,
+            tenantDomain = prefs.getString("tenant_domain", "") ?: "",
+            extension = credentials.username,
+            sipPassword = credentials.password,
+            sipDomain = credentials.domain,
+            sipRegistrar = credentials.registrar,
+            sipTransport = credentials.transport,
+            sipPort = credentials.port.toInt(),
+            displayName = credentials.displayName,
+            gatewayUrl = prefs.getString("gateway_url", null)?.ifEmpty { null },
+            voicemailAccess = prefs.getString("voicemail_access", null)?.ifEmpty { null },
+        )
+    }
+}

@@ -144,6 +144,9 @@ dependencies {
     // The UniFFI bindings, native libraries and audio bridge (brings JNA)
     implementation(project(":engine"))
 
+    // Wear OS Data Layer: pairing the watch from Settings.
+    implementation(libs.play.services.wearable)
+
     // CameraX + ML Kit for QR scanning
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     implementation("androidx.camera:camera-camera2:1.7.0")

@@ -273,4 +273,12 @@
     <string name="ui_hold_error_save">Speichern fehlgeschlagen. Bitte erneut versuchen.</string>
     <string name="ui_call_hide_keypad">Tastatur ausblenden</string>
     <string name="ui_call_keypad_sent">Gesendete Ziffern</string>
+    <string name="ui_settings_watch">Uhr</string>
+    <string name="ui_settings_watch_add">Diese Uhr hinzufügen</string>
+    <string name="ui_settings_watch_pairing">Deine Uhr wird eingerichtet…</string>
+    <string name="ui_settings_watch_paired">Aria ist auf %1$s eingerichtet</string>
+    <string name="ui_settings_watch_failed_platform">Deine Telefonanlage unterstützt noch keine Uhren. Frag deine Administratorin oder deinen Administrator.</string>
+    <string name="ui_settings_watch_failed_sign_in">Die Uhr konnte sich nicht anmelden. Versuche es erneut.</string>
+    <string name="ui_settings_watch_failed_network">Deine Uhr ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.</string>
+    <string name="ui_settings_watch_failed_push">Die Uhr kann gerade keine Anrufe empfangen. Versuche es später erneut.</string>
 </resources>

@@ -211,6 +211,7 @@ fun AriaApp() {
                         phase = AppPhase.SETUP
                         return@MainApp
                     }
+                    com.solutions5060.aria.watch.WatchPairing.signOut(context)
                     clearAccount()
                     com.solutions5060.aria.move.CallMoveCoordinator.reset()
                     com.solutions5060.aria.hold.HoldForMeCoordinator.reset()
