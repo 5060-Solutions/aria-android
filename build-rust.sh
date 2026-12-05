@@ -25,8 +25,8 @@ fi
 
 MODE="${1:-release}"
 RUST_DIR="${RUST_DIR:-../aria-mobile-core}"
-OUT_DIR="app/src/main/kotlin/com/solutions5060/aria/bridge/uniffi"
-JNI_DIR="app/src/main/jniLibs"
+OUT_DIR="engine/src/main/kotlin/com/solutions5060/aria/bridge/uniffi"
+JNI_DIR="engine/src/main/jniLibs"
 
 cd "$(dirname "$0")"
 

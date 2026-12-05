@@ -1,0 +1,232 @@
+package com.solutions5060.aria.wear.debug
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.wear.compose.material3.AppScaffold
+import com.solutions5060.aria.messaging.Conversation
+import com.solutions5060.aria.messaging.DeliveryStatus
+import com.solutions5060.aria.messaging.MessageThread
+import com.solutions5060.aria.messaging.ThreadMessage
+import com.solutions5060.aria.originate.OriginateError
+import com.solutions5060.aria.originate.OriginateState
+import com.solutions5060.aria.pbx.CallForward
+import com.solutions5060.aria.pbx.ForwardType
+import com.solutions5060.aria.voicemail.VoicemailMessage
+import com.solutions5060.aria.wear.call.IncomingCallScreen
+import com.solutions5060.aria.wear.call.TalkOn
+import com.solutions5060.aria.wear.call.TalkOnContent
+import com.solutions5060.aria.wear.call.TalkOnOption
+import com.solutions5060.aria.wear.call.TalkOnReason
+import com.solutions5060.aria.wear.call.WatchCall
+import com.solutions5060.aria.wear.call.WatchCallDirection
+import com.solutions5060.aria.wear.call.WatchCallPhase
+import com.solutions5060.aria.wear.forwarding.ForwardingContent
+import com.solutions5060.aria.wear.forwarding.ForwardingUiState
+import com.solutions5060.aria.wear.glance.WatchGlance
+import com.solutions5060.aria.wear.home.HomeScreen
+import com.solutions5060.aria.wear.home.HomeState
+import com.solutions5060.aria.wear.keypad.KeypadScreen
+import com.solutions5060.aria.wear.messages.ChatContent
+import com.solutions5060.aria.wear.messages.ChatMessage
+import com.solutions5060.aria.wear.messages.ChatPeer
+import com.solutions5060.aria.wear.messages.ChatUiState
+import com.solutions5060.aria.wear.messages.MessagesContent
+import com.solutions5060.aria.wear.messages.MessagesUiState
+import com.solutions5060.aria.wear.messages.ThreadContent
+import com.solutions5060.aria.wear.messages.unreadKey
+import com.solutions5060.aria.wear.status.WatchLineStatus
+import com.solutions5060.aria.wear.ui.theme.WearTheme
+import com.solutions5060.aria.wear.voicemail.AudioOutput
+import com.solutions5060.aria.wear.voicemail.PlaybackState
+import com.solutions5060.aria.wear.voicemail.VoicemailDetailContent
+import com.solutions5060.aria.wear.voicemail.VoicemailListContent
+import com.solutions5060.aria.wear.voicemail.VoicemailState
+
+/**
+ * Debug builds only: draws one real screen with made-up data so it can be screenshotted on an
+ * emulator without a phone or a PBX. Start it from the shell:
+ * `adb shell am start -n com.solutions5060.aria/com.solutions5060.aria.wear.debug.ScreenGalleryActivity --es screen home`.
+ */
+class ScreenGalleryActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val screen = intent?.getStringExtra(EXTRA_SCREEN) ?: "home"
+        setContent {
+            WearTheme {
+                if (screen == "incoming") {
+                    // The ring is drawn by the call activity, outside the app scaffold.
+                    IncomingCallScreen(call = RINGING, onAnswer = {}, onDecline = {})
+                } else {
+                    AppScaffold { Screen(screen) }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Screen(screen: String) {
+        when (screen) {
+            "keypad" -> KeypadScreen(onCall = {}, onQuickCall = {})
+            "talkon" -> TalkOnContent(
+                destination = "+13035550142",
+                options = listOf(
+                    TalkOnOption(TalkOn.Watch, enabled = true, reason = null),
+                    TalkOnOption(TalkOn.Device("r1", "Pixel 9 Pro"), enabled = true, reason = null),
+                    TalkOnOption(TalkOn.Device("r2", "Desk phone"), enabled = false, reason = TalkOnReason.DEVICE_UNAVAILABLE),
+                ),
+                note = null,
+                noteLabel = "",
+                failed = null,
+                onPick = {},
+            )
+            "talkon_failed" -> TalkOnContent(
+                destination = "+13035550142",
+                options = listOf(TalkOnOption(TalkOn.Watch, enabled = false, reason = TalkOnReason.NO_NETWORK)),
+                note = TalkOnReason.DEVICE_UNAVAILABLE,
+                noteLabel = "Pixel 9 Pro",
+                failed = OriginateState.Failed(OriginateError.entries.first()),
+                onPick = {},
+            )
+            "voicemail" -> VoicemailListContent(VoicemailState.Loaded(VOICEMAILS), onOpen = {}, onRetry = {})
+            "voicemail_detail" -> VoicemailDetailContent(
+                message = VOICEMAILS.first(),
+                output = AudioOutput.SPEAKER,
+                playback = PlaybackState.IDLE,
+                deleteFailed = false,
+                onBluetoothSettings = {},
+                onPlay = {},
+                onCallBack = {},
+                onDelete = {},
+            )
+            "voicemail_no_output" -> VoicemailDetailContent(
+                message = VOICEMAILS.first(),
+                output = AudioOutput.NONE,
+                playback = PlaybackState.IDLE,
+                deleteFailed = false,
+                onBluetoothSettings = {},
+                onPlay = {},
+                onCallBack = {},
+                onDelete = {},
+            )
+            "forwarding" -> ForwardingContent(FORWARDING, onRetry = {}, onDnd = {}, onToggle = { _, _, _ -> }, onPickDestination = {})
+            "forwarding_error" -> ForwardingContent(
+                FORWARDING.copy(error = "Forwarding to this number is not allowed by your administrator"),
+                onRetry = {},
+                onDnd = {},
+                onToggle = { _, _, _ -> },
+                onPickDestination = {},
+            )
+            "forwarding_load_failed" -> ForwardingContent(
+                ForwardingUiState(loadFailed = true),
+                onRetry = {},
+                onDnd = {},
+                onToggle = { _, _, _ -> },
+                onPickDestination = {},
+            )
+            "messages" -> MessagesContent(MESSAGES, onOpenThread = { _, _ -> }, onOpenChat = {}, onRetry = {})
+            "messages_failed" -> MessagesContent(
+                MESSAGES.copy(loadFailed = true, conversations = emptyMap(), chatFailed = true, chats = emptyList()),
+                onOpenThread = { _, _ -> },
+                onOpenChat = {},
+                onRetry = {},
+            )
+            "thread" -> ThreadContent(
+                number = "+13035550199",
+                state = MESSAGES.copy(thread = THREAD),
+                replying = false,
+                problem = null,
+                onRetry = {},
+                onCall = {},
+                onStartReply = {},
+                onQuickReply = {},
+                onDictate = {},
+            )
+            "thread_replying" -> ThreadContent(
+                number = "+13035550199",
+                state = MESSAGES.copy(thread = THREAD, error = "Recipient has opted out"),
+                replying = true,
+                problem = null,
+                onRetry = {},
+                onCall = {},
+                onStartReply = {},
+                onQuickReply = {},
+                onDictate = {},
+            )
+            "chat" -> ChatContent(
+                peerId = "e2",
+                title = "Maria Gonzalez-Whitfield",
+                state = ChatUiState(messages = CHAT),
+                replying = false,
+                problem = null,
+                onRetry = {},
+                onStartReply = {},
+                onQuickReply = {},
+                onDictate = {},
+            )
+            else -> HomeScreen(
+                state = HomeState(WatchLineStatus.READY, WatchGlance(unreadVoicemail = 1, missedCalls = 2, unreadMessages = 3)),
+                onOpen = {},
+                onSignOut = {},
+            )
+        }
+    }
+
+    private companion object {
+        const val EXTRA_SCREEN = "screen"
+
+        val RINGING = WatchCall(
+            key = "k1",
+            callId = "incoming-1",
+            callToken = "t1",
+            remote = "+13035550142",
+            remoteName = "Alexandra Montgomery-Smith",
+            direction = WatchCallDirection.INCOMING,
+            phase = WatchCallPhase.Ringing,
+        )
+
+        val VOICEMAILS = listOf(
+            VoicemailMessage("v1", "b1", "+13035550142", 74, read = false, createdAt = "2026-12-05T09:41:00Z", transcription = "Hi, it's Alex. Call me back about the install on Thursday, thanks."),
+            VoicemailMessage("v2", "b1", "+17205550123", 12, read = true, createdAt = "2026-12-04T16:02:00Z", transcription = null),
+        )
+
+        val FORWARDING = ForwardingUiState(
+            dnd = true,
+            forwards = listOf(
+                CallForward("f1", ForwardType.UNCONDITIONAL, "+442071234567890", 20, enabled = true),
+                CallForward("f3", ForwardType.NO_ANSWER, "+13035550142", 20, enabled = true),
+            ),
+        )
+
+        val MESSAGES = MessagesUiState(
+            conversations = mapOf(
+                "d1" to listOf(
+                    Conversation("+13035550199", 4, "Running ten minutes late, sorry!", "inbound", "received", "2026-12-05T10:12:00Z", false, false),
+                    Conversation("+17205550123", 2, "Thanks, see you then", "outbound", "delivered", "2026-12-04T18:30:00Z", false, false),
+                ),
+            ),
+            chats = listOf(
+                ChatPeer("e2", "Maria Gonzalez-Whitfield", "102", unread = 1, lastBody = "Can you take the 2pm?", lastAt = "2026-12-05T09:58:00Z"),
+                ChatPeer("e3", "", "103", unread = 0, lastBody = "Done", lastAt = "2026-12-03T14:00:00Z"),
+            ),
+            unread = setOf(unreadKey("d1", "+13035550199")),
+            loaded = true,
+        )
+
+        val THREAD = MessageThread(
+            remoteNumber = "+13035550199",
+            optedOut = false,
+            messages = listOf(
+                ThreadMessage("m3", false, "Running ten minutes late, sorry! Call 303-555-0142 if needed", DeliveryStatus.RECEIVED, null, false, "2026-12-05T10:12:00Z", emptyList()),
+                ThreadMessage("m2", true, "Sounds good", DeliveryStatus.FAILED, "Carrier rejected", false, "2026-12-05T10:05:00Z", emptyList()),
+                ThreadMessage("m1", false, "Are we still on for 10?", DeliveryStatus.RECEIVED, null, false, "2026-12-05T09:50:00Z", emptyList()),
+            ),
+        )
+
+        val CHAT = listOf(
+            ChatMessage("c1", "e2", "Can you take the 2pm?", read = false, createdAt = "2026-12-05T09:58:00Z"),
+            ChatMessage("c2", "e1", "Yes, I'll grab it", read = true, createdAt = "2026-12-05T10:01:00Z"),
+        )
+    }
+}

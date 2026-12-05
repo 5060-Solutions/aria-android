@@ -20,41 +20,18 @@ object EmergencyRouting {
 
     private const val TAG = "EmergencyRouting"
 
-    /**
-     * The desktop list, used only if the core cannot answer (its native
-     * library failed to load). Failing open here would route 911 over VoIP.
-     */
-    private val FALLBACK_NUMBERS = setOf("911", "112", "999", "000")
+    /** The shared check's core seam, kept here so tests can set it. */
+    internal var coreCheck: (String) -> Boolean
+        get() = EmergencyNumbers.coreCheck
+        set(value) {
+            EmergencyNumbers.coreCheck = value
+        }
 
-    /** Overridable in tests, where the native core is not loaded. */
-    @Volatile
-    internal var coreCheck: (String) -> Boolean = { uniffi.aria_mobile.isEmergencyNumber(it) }
-
-    /** Whether [dial] is an emergency number (911, 112, 999, 000 after normalising). */
-    fun isEmergency(dial: String): Boolean = try {
-        coreCheck(dial)
-    } catch (e: Throwable) {
-        // UnsatisfiedLinkError and friends: never let a broken core make an
-        // emergency number look ordinary. Logging must not be what fails.
-        runCatching { Log.w(TAG, "Core emergency check unavailable: ${e.javaClass.simpleName}") }
-        fallbackIsEmergency(dial)
-    }
-
-    /** The same normalisation as the core, for when the core is unavailable. */
-    internal fun fallbackIsEmergency(dial: String): Boolean = FALLBACK_NUMBERS.contains(normalise(dial))
+    /** Whether [dial] is an emergency number (911, 112, 999, 000 after normalizing); fails closed. */
+    fun isEmergency(dial: String): Boolean = EmergencyNumbers.isEmergency(dial)
 
     /** The digits the native dialer is given: a `tel:` number without scheme, host or params. */
-    fun normalise(dial: String): String {
-        var s = dial.trim()
-        for (prefix in listOf("sips:", "sip:", "tel:")) {
-            if (s.startsWith(prefix, ignoreCase = true)) {
-                s = s.substring(prefix.length)
-                break
-            }
-        }
-        s = s.substringBefore('@').substringBefore(';')
-        return s.filterNot { it == ' ' || it == '-' }
-    }
+    fun normalise(dial: String): String = EmergencyNumbers.normalize(dial)
 
     /** `ACTION_DIAL tel:<number>`: opens the phone app with the number filled in, never calls by itself. */
     fun dialIntent(dial: String): Intent =

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Network security policy for the Aria watch app.
+
+    This watch app's minSdk is 33, so the policy always applies and it OVERRIDES the
+    manifest's android:usesCleartextTraffic flag, which is still set to "false" as
+    defense-in-depth for any tooling that reads only the flag.
+
+    Policy:
+      * base-config denies cleartext for ALL destinations by default. This covers every
+        connection that goes through the platform HTTP stack (OkHttp in :shared, which
+        talks to the PBX API, and the Rust reqwest client), so the PBX and the push
+        gateway can only be reached over TLS.
+      * Only the system trust anchors are kept (no user-added CAs), so a locally
+        installed or MITM CA cannot silently intercept app TLS.
+
+    SIP is NOT affected by this policy. SIP signaling and RTP media are sent over raw
+    UDP/TCP sockets opened by the native Rust SIP stack (via the UniFFI bridge), not
+    through Android's managed HTTP stack. Denying cleartext here therefore does not
+    break SIP registration or calling. Media confidentiality comes from SDES-SRTP;
+    SIP signaling itself is not confidential unless the TLS transport is chosen.
+
+    The domain-config below re-permits cleartext ONLY for loopback and the Android
+    emulator host alias, so a developer can point the app at a local plaintext dev
+    backend without weakening the production policy. These hosts are not routable
+    off-device.
+-->
+<network-security-config>
+
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Dev/local only: localhost and the emulator's host-loopback alias. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">localhost</domain>
+        <domain includeSubdomains="true">127.0.0.1</domain>
+        <domain includeSubdomains="true">10.0.2.2</domain>
+    </domain-config>
+
+</network-security-config>

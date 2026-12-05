@@ -1,0 +1,326 @@
+package com.solutions5060.aria.watch
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private class FakeWatchLink(var node: WatchNode? = WatchNode("n1", "Pixel Watch")) : WatchLink {
+    class Sent(val nodeId: String, val path: String, val bytes: ByteArray)
+
+    val sent = mutableListOf<Sent>()
+    val states = mutableListOf<WatchPairingState>()
+    var sendFails = false
+
+    override suspend fun watchNode(): WatchNode? = node
+
+    override suspend fun reachableNodes(): List<WatchNode> = listOfNotNull(node)
+
+    override suspend fun send(nodeId: String, path: String, bytes: ByteArray) {
+        if (sendFails) throw java.io.IOException("out of reach")
+        sent += Sent(nodeId, path, bytes)
+    }
+
+    override suspend fun putState(state: WatchPairingState) {
+        states += state
+    }
+}
+
+private fun payload() = WatchAccountPayload(
+    version = WatchAccountPayload.VERSION,
+    generation = 0,
+    apiUrl = "https://pbx.example.com",
+    tenantDomain = "acme",
+    extension = "101",
+    sipPassword = "s3cret-pw",
+    sipDomain = "acme.example.com",
+    sipRegistrar = null,
+    sipTransport = "tls",
+    sipPort = 5061,
+    displayName = "Ada",
+    gatewayUrl = null,
+    voicemailAccess = null,
+)
+
+private class MemoryStore : WatchPairingStore {
+    override var generation = 0L
+    override var deviceId: String? = null
+    override var paired = false
+    override var watchName: String? = null
+    override var nodeId: String? = null
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class WatchPairingControllerTest {
+    private val link = FakeWatchLink()
+    private val store = MemoryStore()
+    private val unregistered = mutableListOf<String>()
+    private var account: WatchAccountPayload? = payload()
+
+    private lateinit var scope: kotlinx.coroutines.CoroutineScope
+
+    private fun TestScope.controller(): WatchPairingController {
+        scope = this
+        return build()
+    }
+
+    private fun build() = WatchPairingController(
+        link = link,
+        store = store,
+        account = { generation -> account?.copy(generation = generation) },
+        unregisterOnPbx = { unregistered += it },
+        clock = { 1_000L },
+        scope = scope,
+    )
+
+    @Test fun noWatchNodeShowsNoWatch() = runTest {
+        link.node = null
+        val c = controller()
+        c.refresh()
+        assertEquals(WatchPairingStatus.NoWatch, c.status.value)
+        c.pair()
+        assertTrue(link.sent.isEmpty())
+    }
+
+    @Test fun refreshShowsOffWhenNotPaired() = runTest {
+        val c = controller()
+        c.refresh()
+        assertEquals(WatchPairingStatus.Off, c.status.value)
+    }
+
+    @Test fun pairSendsPayloadWithNewGeneration() = runTest {
+        val c = controller()
+        val job = launch { c.pair() }
+        runCurrent()
+        val sent = link.sent.single()
+        assertEquals(WatchPaths.PAIR, sent.path)
+        assertEquals("n1", sent.nodeId)
+        val expected = WatchPairingRules.nextGeneration(0, 1_000L)
+        assertEquals(expected, WatchAccountPayload.fromBytes(sent.bytes)!!.generation)
+        assertEquals(expected, store.generation)
+        assertEquals(WatchPairingStatus.Pairing, c.status.value)
+        c.onPairResult(WatchPairResult(expected, "dev-w", null))
+        job.join()
+    }
+
+    @Test fun pairResultForCurrentGenerationMarksPaired() = runTest {
+        val c = controller()
+        val job = launch { c.pair() }
+        runCurrent()
+        c.onPairResult(WatchPairResult(store.generation, "dev-w", null))
+        job.join()
+        assertEquals("dev-w", store.deviceId)
+        assertEquals("n1", store.nodeId)
+        assertTrue(store.paired)
+        assertEquals(WatchPairingStatus.Paired("Pixel Watch"), c.status.value)
+        assertEquals(WatchPairingState(store.generation, true), link.states.last())
+    }
+
+    @Test fun pairResultForOldGenerationIsIgnored() = runTest {
+        val c = controller()
+        val job = launch { c.pair() }
+        runCurrent()
+        c.onPairResult(WatchPairResult(store.generation - 1, "dev-old", null))
+        runCurrent()
+        assertNull(store.deviceId)
+        assertEquals(WatchPairingStatus.Pairing, c.status.value)
+        c.onPairResult(WatchPairResult(store.generation, "dev-w", null))
+        job.join()
+        assertEquals("dev-w", store.deviceId)
+    }
+
+    @Test fun pairResultWithErrorShowsFailed() = runTest {
+        val c = controller()
+        val job = launch { c.pair() }
+        runCurrent()
+        c.onPairResult(WatchPairResult(store.generation, null, WatchPairError.PLATFORM_UNSUPPORTED))
+        job.join()
+        assertEquals(WatchPairingStatus.Failed(WatchPairError.PLATFORM_UNSUPPORTED), c.status.value)
+        assertFalse(store.paired)
+    }
+
+    @Test fun noResultWithinTimeoutFails() = runTest {
+        val c = controller()
+        val job = launch { c.pair() }
+        runCurrent()
+        advanceTimeBy(60_001)
+        runCurrent()
+        job.join()
+        assertEquals(WatchPairingStatus.Failed(WatchPairError.NETWORK), c.status.value)
+        assertFalse(store.paired)
+    }
+
+    @Test fun timeoutPublishesTheUnpairedState() = runTest {
+        val c = controller()
+        val job = launch { c.pair() }
+        runCurrent()
+        val generation = store.generation
+        advanceTimeBy(60_001)
+        job.join()
+        assertEquals(WatchPairingState(generation, false), link.states.last())
+    }
+
+    @Test fun lateResultWithADeviceIsUnregistered() = runTest {
+        val c = controller()
+        val job = launch { c.pair() }
+        runCurrent()
+        val generation = store.generation
+        advanceTimeBy(60_001)
+        job.join()
+        link.states.clear()
+        c.onPairResult(WatchPairResult(generation, "dev-w", null))
+        runCurrent()
+        assertNull(store.deviceId)
+        assertFalse(store.paired)
+        assertEquals(listOf("dev-w"), unregistered)
+        assertEquals(WatchPairingState(generation, false), link.states.last())
+        assertEquals(WatchPairingStatus.Failed(WatchPairError.NETWORK), c.status.value)
+    }
+
+    @Test fun lateErrorResultDoesNothingHarmful() = runTest {
+        val c = controller()
+        val job = launch { c.pair() }
+        runCurrent()
+        val generation = store.generation
+        advanceTimeBy(60_001)
+        job.join()
+        link.states.clear()
+        c.onPairResult(WatchPairResult(generation, null, WatchPairError.PUSH_UNAVAILABLE))
+        runCurrent()
+        assertTrue(unregistered.isEmpty())
+        assertTrue(link.states.isEmpty())
+    }
+
+    @Test fun resultForThePairedDeviceIsNotUnregistered() = runTest {
+        store.deviceId = "dev-w"
+        store.paired = true
+        val c = controller()
+        c.onPairResult(WatchPairResult(store.generation, "dev-w", null))
+        runCurrent()
+        assertTrue(unregistered.isEmpty())
+    }
+
+    @Test fun notSignedInFailsWithoutSending() = runTest {
+        account = null
+        val c = controller()
+        c.pair()
+        assertTrue(link.sent.isEmpty())
+        assertEquals(WatchPairingStatus.Failed(WatchPairError.SIGN_IN_FAILED), c.status.value)
+    }
+
+    @Test fun unpairUnregistersOnPbxThenPublishesState() = runTest {
+        store.deviceId = "dev-w"
+        store.paired = true
+        store.generation = 50
+        val c = controller()
+        c.unpair()
+        assertEquals(listOf("dev-w"), unregistered)
+        assertEquals(WatchPairingState(WatchPairingRules.nextGeneration(50, 1_000L), false), link.states.last())
+        assertNull(store.deviceId)
+        assertFalse(store.paired)
+        assertEquals(WatchPairingStatus.Off, c.status.value)
+    }
+
+    @Test fun unpairForgetsTheWatchNode() = runTest {
+        store.deviceId = "dev-w"
+        store.paired = true
+        store.nodeId = "n1"
+        controller().unpair()
+        assertNull(store.nodeId)
+    }
+
+    @Test fun unpairDoesNothingWhenNoWatchWasPaired() = runTest {
+        store.generation = 50
+        val c = controller()
+        c.unpair()
+        assertTrue(unregistered.isEmpty())
+        assertTrue(link.states.isEmpty())
+        assertEquals(50L, store.generation)
+    }
+
+    @Test fun unpairDuringPairingStillTellsTheWatchToForget() = runTest {
+        val c = controller()
+        val job = launch { c.pair() }
+        runCurrent()
+        c.unpair()
+        assertFalse(link.states.last().paired)
+        job.cancel()
+    }
+
+    @Test fun pairedWatchReachableChecksThePairedNode() {
+        assertTrue(pairedWatchReachable("n1", listOf("n2", "n1")))
+        assertFalse(pairedWatchReachable("n1", listOf("n2")))
+        assertFalse(pairedWatchReachable("n1", emptyList()))
+        // Paired before the node id was kept: any reachable watch counts.
+        assertTrue(pairedWatchReachable(null, listOf("n2")))
+        assertFalse(pairedWatchReachable(null, emptyList()))
+    }
+
+    @Test fun unpairWithWatchOutOfReachStillUnregisters() = runTest {
+        store.deviceId = "dev-w"
+        store.paired = true
+        link.sendFails = true
+        val c = controller()
+        c.unpair()
+        assertEquals(listOf("dev-w"), unregistered)
+        assertEquals(1, link.states.size)
+        assertFalse(link.states.single().paired)
+    }
+
+    @Test fun unpairUsesTheCapturedUnregisterOverride() = runTest {
+        store.deviceId = "dev-w"
+        val captured = mutableListOf<String>()
+        controller().unpair(unregister = { captured += it })
+        assertEquals(listOf("dev-w"), captured)
+        assertTrue(unregistered.isEmpty())
+    }
+
+    @Test fun unpairKeepsGoingWhenUnregisterThrows() = runTest {
+        store.deviceId = "dev-w"
+        store.paired = true
+        val c = controller()
+        c.unpair(unregister = { error("offline") })
+        assertEquals(1, link.states.size)
+        assertNull(store.deviceId)
+        assertFalse(store.paired)
+    }
+
+    @Test fun sendFailureLeavesSwitchOff() = runTest {
+        link.sendFails = true
+        val c = controller()
+        c.pair()
+        assertEquals(WatchPairingStatus.Failed(WatchPairError.NETWORK), c.status.value)
+        assertFalse(store.paired)
+    }
+
+    @Test fun watchSignedOutTurnsSwitchOff() = runTest {
+        store.deviceId = "dev-w"
+        store.paired = true
+        store.generation = 7
+        store.watchName = "Pixel Watch"
+        val c = controller()
+        c.refresh()
+        assertEquals(WatchPairingStatus.Paired("Pixel Watch"), c.status.value)
+        c.onWatchSignedOut(WatchPairingState(7, false))
+        assertFalse(store.paired)
+        assertNull(store.deviceId)
+        assertEquals(WatchPairingStatus.Off, c.status.value)
+    }
+
+    @Test fun olderWatchSignedOutDoesNotUnpairANewerPairing() = runTest {
+        store.deviceId = "dev-w"
+        store.paired = true
+        store.generation = 9
+        store.watchName = "Pixel Watch"
+        val c = controller()
+        c.onWatchSignedOut(WatchPairingState(8, false))
+        assertTrue(store.paired)
+    }
+}

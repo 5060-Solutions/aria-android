@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The watch app finds the phone app through this capability. -->
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>aria_phone_app</item>
+    </string-array>
+</resources>
