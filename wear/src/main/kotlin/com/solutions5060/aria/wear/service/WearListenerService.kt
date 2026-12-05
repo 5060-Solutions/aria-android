@@ -11,6 +11,7 @@ import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchPairingHandler
 import com.solutions5060.aria.wear.account.WatchRegistration
 import com.solutions5060.aria.wear.status.WatchStatus
+import kotlinx.coroutines.runBlocking
 
 /** Receives the phone's pair message and its pairing state. Callbacks run off the main thread. */
 class WearListenerService : WearableListenerService() {
@@ -39,6 +40,7 @@ class WearListenerService : WearableListenerService() {
             },
             wipe = { WatchSignOut.wipe(this) },
             reply = reply,
+            unregisterGateway = { runBlocking { WatchSignOut.unregisterFromGateway(this@WearListenerService) } },
         )
     }
 

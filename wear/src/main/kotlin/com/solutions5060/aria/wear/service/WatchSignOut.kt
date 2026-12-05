@@ -8,15 +8,19 @@ import com.solutions5060.aria.service.GatewayDeviceIds
 import com.solutions5060.aria.service.PbxApiClient
 import com.solutions5060.aria.watch.WatchPairingState
 import com.solutions5060.aria.watch.WatchPaths
+import com.solutions5060.aria.wear.WatchScope
 import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchPbxAuth
 import com.solutions5060.aria.wear.glance.GlanceUpdates
 import com.solutions5060.aria.wear.status.WatchStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 object WatchSignOut {
     private const val TAG = "WatchSignOut"
+    private const val GATEWAY_TIMEOUT_MILLIS = 5_000L
 
     /** Unregisters this watch from the PBX and the gateway, tells the phone, then wipes. Every step is best effort. */
     suspend fun signOut(context: Context) = withContext(Dispatchers.IO) {
@@ -34,7 +38,7 @@ object WatchSignOut {
                 Log.w(TAG, "PBX unregister failed: ${e.javaClass.simpleName}")
             }
         }
-        WatchEngine.current()?.let { GatewayDeviceIds.of(appContext).unregister(it) }
+        unregisterFromGateway(appContext)
 
         try {
             WatchPhoneLink.phoneNodeId(appContext)?.let { node ->
@@ -50,11 +54,36 @@ object WatchSignOut {
         wipe(appContext)
     }
 
-    /** Local only: drops the engine, the account and every credential, and clears notifications. */
+    /**
+     * Best effort, bounded by [GATEWAY_TIMEOUT_MILLIS]: removes this watch from
+     * the gateway, building an engine from the stored credentials when none is
+     * running. A call still in flight at the timeout finishes in the background;
+     * the caller wipes without waiting for it.
+     */
+    suspend fun unregisterFromGateway(context: Context) {
+        val appContext = context.applicationContext
+        val attempt = WatchScope.scope.async(Dispatchers.IO) {
+            try {
+                val engine = WatchEngine.current() ?: WatchEngine.ensureEngine(appContext) ?: return@async
+                GatewayDeviceIds.of(appContext).unregister(engine)
+            } catch (e: Exception) {
+                Log.w(TAG, "Gateway unregister failed: ${e.javaClass.simpleName}")
+            }
+        }
+        if (withTimeoutOrNull(GATEWAY_TIMEOUT_MILLIS) { attempt.await() } == null) {
+            Log.w(TAG, "Gateway unregister timed out")
+        }
+    }
+
+    /**
+     * Local only: drops the account and every credential first, then the
+     * engine, and clears notifications. The account goes before the engine so
+     * an engine still being built for [unregisterFromGateway] cannot delay it.
+     */
     fun wipe(context: Context) {
         val appContext = context.applicationContext
-        WatchEngine.reset()
         WatchAccountStore(appContext).wipe()
+        WatchEngine.reset()
         appContext.getSystemService(NotificationManager::class.java)?.cancelAll()
         // The glance lives in the prefs file the wipe cleared; the tile and complication must not keep the old counts.
         GlanceUpdates.request(appContext)

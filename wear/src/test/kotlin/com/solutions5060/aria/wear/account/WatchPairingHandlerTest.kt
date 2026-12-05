@@ -25,6 +25,10 @@ class WatchPairingHandlerTest {
             store.wipe()
         },
         reply = { replies += it },
+        unregisterGateway = {
+            // The credentials are still there for the gateway call.
+            events += if (store.account() != null) "unregister" else "unregister-without-account"
+        },
     )
 
     @Test
@@ -101,10 +105,24 @@ class WatchPairingHandlerTest {
     }
 
     @Test
+    fun unpairStateUnregistersFromTheGatewayBeforeTheWipe() {
+        store.save(testPayload(generation = 10))
+        handler.onPairingState(WatchPairingState(12, false).toBytes())
+        assertEquals(listOf("unregister", "wipe"), events)
+    }
+
+    @Test
+    fun unpairStateWithNoAccountSkipsTheGateway() {
+        handler.onPairingState(WatchPairingState(12, false).toBytes())
+        assertEquals(listOf("wipe"), events)
+    }
+
+    @Test
     fun staleUnpairDoesNotWipe() {
         store.save(testPayload(generation = 12))
         handler.onPairingState(WatchPairingState(11, false).toBytes())
         assertEquals(0, wipes)
+        assertTrue(events.isEmpty())
         assertEquals("101", store.account()?.extension)
     }
 

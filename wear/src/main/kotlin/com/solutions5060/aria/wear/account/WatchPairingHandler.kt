@@ -16,6 +16,8 @@ class WatchPairingHandler(
     private val register: () -> WatchRegistrationResult,
     private val wipe: () -> Unit,
     private val reply: (WatchPairResult) -> Unit,
+    /** Best effort and bounded: removes this watch from the gateway while the credentials are still here. */
+    private val unregisterGateway: () -> Unit = {},
 ) {
     fun onPair(bytes: ByteArray) {
         val payload = WatchAccountPayload.fromBytes(bytes) ?: return
@@ -48,6 +50,7 @@ class WatchPairingHandler(
     fun onPairingState(bytes: ByteArray) {
         val state = WatchPairingState.fromBytes(bytes) ?: return
         if (!WatchPairingRules.mustWipe(state, store.heldGeneration)) return
+        if (store.account() != null) unregisterGateway()
         wipe()
         store.lastUnpairedGeneration = maxOf(store.lastUnpairedGeneration, state.generation)
     }
