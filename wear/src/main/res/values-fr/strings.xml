@@ -27,4 +27,6 @@
     <string name="wear_keypad_delete">Effacer</string>
     <string name="wear_cancel">Annuler</string>
     <string name="wear_error_load">Chargement impossible. Touchez pour réessayer.</string>
+    <string name="wear_call_quick">Appeler avec le dernier choix</string>
+    <string name="wear_unknown_caller">Inconnu</string>
 </resources>

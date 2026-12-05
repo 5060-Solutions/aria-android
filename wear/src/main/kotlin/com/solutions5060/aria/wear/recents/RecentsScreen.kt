@@ -58,7 +58,11 @@ fun RecentsScreen(onOpenNumber: (number: String, name: String?) -> Unit) {
 @Composable
 private fun RecentRow(call: RecentCall, onOpenNumber: (String, String?) -> Unit) {
     val dialable = call.dialable
-    val label = call.name ?: PhoneFormat.display(call.number)
+    val label = when {
+        !call.name.isNullOrEmpty() -> call.name
+        dialable == null -> stringResource(R.string.wear_unknown_caller)
+        else -> PhoneFormat.display(call.number)
+    }
     val secondary = when {
         call.missed -> stringResource(R.string.wear_recents_missed)
         call.direction == RecentDirection.IN -> stringResource(R.string.wear_recents_incoming)

@@ -27,4 +27,6 @@
     <string name="wear_keypad_delete">Borrar</string>
     <string name="wear_cancel">Cancelar</string>
     <string name="wear_error_load">No se pudo cargar. Toca para reintentar.</string>
+    <string name="wear_call_quick">Llamar con la última opción</string>
+    <string name="wear_unknown_caller">Desconocido</string>
 </resources>

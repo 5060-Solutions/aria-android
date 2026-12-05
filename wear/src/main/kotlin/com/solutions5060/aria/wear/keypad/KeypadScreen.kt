@@ -41,10 +41,10 @@ private val Rows = listOf("123", "456", "789", "*0#")
 fun KeypadScreen(onCall: (number: String) -> Unit, onQuickCall: (number: String) -> Unit) {
     var typed by rememberSaveable { mutableStateOf("") }
     Column(
-        Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = 12.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Row(Modifier.fillMaxWidth().weight(0.9f), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().weight(0.7f), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = typed,
                 modifier = Modifier.weight(1f),
@@ -64,13 +64,18 @@ fun KeypadScreen(onCall: (number: String) -> Unit, onQuickCall: (number: String)
             }
         }
         for (row in Rows) {
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 for (key in row) {
                     Key(
                         label = key.toString(),
                         modifier = Modifier.fillMaxHeight().weight(1f),
                         onClick = { typed = Keypad.append(typed, key) },
-                        onLongClick = if (key == '0') ({ typed = Keypad.append(typed, '+') }) else null,
+                        onLongClick = if (key == '0') {
+                            // A plus only starts a number; further on the long-press is just a 0.
+                            { typed = Keypad.append(typed, if (typed.isEmpty()) '+' else '0') }
+                        } else {
+                            null
+                        },
                     )
                 }
             }
@@ -79,12 +84,13 @@ fun KeypadScreen(onCall: (number: String) -> Unit, onQuickCall: (number: String)
         Box(
             Modifier
                 .fillMaxWidth()
-                .weight(1.1f)
+                .weight(1f)
                 .clip(RoundedCornerShape(50))
                 .background(if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer)
                 .combinedClickable(
                     enabled = enabled,
                     role = Role.Button,
+                    onLongClickLabel = stringResource(R.string.wear_call_quick),
                     onClick = { onCall(typed) },
                     onLongClick = { onQuickCall(typed) },
                 ),

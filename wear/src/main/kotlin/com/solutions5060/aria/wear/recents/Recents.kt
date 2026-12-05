@@ -1,6 +1,7 @@
 package com.solutions5060.aria.wear.recents
 
 import com.solutions5060.aria.pbx.ServerCall
+import java.net.URLDecoder
 import java.time.OffsetDateTime
 
 enum class RecentDirection { IN, OUT }
@@ -26,11 +27,12 @@ object Recents {
         val numberField = if (outgoing) call.toNumber else call.fromNumber
         val uri = if (outgoing) call.toUri else call.fromUri
         val user = userPart(uri)
-        val dialable = (numberField?.let(::clean) ?: user)?.takeUnless { it.equals("anonymous", ignoreCase = true) }
+        val cleaned = numberField?.let(::clean)?.ifEmpty { null }
+        val dialable = (cleaned ?: user)?.takeUnless { it.equals("anonymous", ignoreCase = true) }
         RecentCall(
             id = call.id,
             name = if (outgoing) call.toName else call.fromName,
-            number = numberField ?: user ?: uri,
+            number = cleaned ?: user ?: uri,
             dialable = dialable?.ifEmpty { null },
             direction = if (outgoing) RecentDirection.OUT else RecentDirection.IN,
             missed = !outgoing && call.answeredAt == null && call.disposition != "answered",
@@ -48,11 +50,18 @@ object Recents {
         val lt = s.indexOf('<')
         if (lt >= 0) s = s.substring(lt + 1).substringBefore('>')
         s = s.removePrefix("sips:").removePrefix("sip:").removePrefix("tel:")
-        s = s.substringBefore('@').substringBefore(';')
+        s = decode(s.substringBefore('@').substringBefore(';'))
         return s.ifEmpty { null }
     }
 
-    private fun clean(number: String): String = number.trim().removePrefix("tel:").substringBefore(';')
+    private fun clean(number: String): String = decode(number.trim().removePrefix("tel:").substringBefore(';'))
+
+    /** Percent-escapes such as `%23` and `%2A` (a `#` or `*` feature code); `+` stays a plus. */
+    private fun decode(s: String): String = try {
+        URLDecoder.decode(s.replace("+", "%2B"), Charsets.UTF_8)
+    } catch (_: IllegalArgumentException) {
+        s
+    }
 
     private fun isAfter(a: String, b: String): Boolean = try {
         OffsetDateTime.parse(a).isAfter(OffsetDateTime.parse(b))

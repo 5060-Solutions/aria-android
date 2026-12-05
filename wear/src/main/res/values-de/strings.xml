@@ -27,4 +27,6 @@
     <string name="wear_keypad_delete">Löschen</string>
     <string name="wear_cancel">Abbrechen</string>
     <string name="wear_error_load">Laden fehlgeschlagen. Tippen Sie, um es erneut zu versuchen.</string>
+    <string name="wear_call_quick">Mit letzter Auswahl anrufen</string>
+    <string name="wear_unknown_caller">Unbekannt</string>
 </resources>

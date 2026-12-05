@@ -3,10 +3,12 @@ package com.solutions5060.aria.wear.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -57,12 +59,15 @@ fun HomeScreen(state: HomeState, onOpen: (route: String) -> Unit, onSignOut: (()
         ScalingLazyColumn(
             state = listState,
             modifier = Modifier.fillMaxWidth(),
+            // Start at the top, not centered on the first item, so all five actions are visible at rest.
+            autoCentering = null,
+            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item { StatusRow(state.status) }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     HomeTile(stringResource(R.string.wear_home_recents), state.glance.missedCalls, Modifier.weight(1f)) {
                         onOpen(Routes.RECENTS)
                     }
@@ -70,7 +75,7 @@ fun HomeScreen(state: HomeState, onOpen: (route: String) -> Unit, onSignOut: (()
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     HomeTile(stringResource(R.string.wear_home_voicemail), state.glance.unreadVoicemail, Modifier.weight(1f)) {
                         onOpen(Routes.VOICEMAIL)
                     }
@@ -80,13 +85,13 @@ fun HomeScreen(state: HomeState, onOpen: (route: String) -> Unit, onSignOut: (()
                 }
             }
             item {
-                HomeTile(stringResource(R.string.wear_home_forwarding), 0, Modifier.fillMaxWidth()) {
+                HomeTile(stringResource(R.string.wear_home_forwarding), 0, Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                     onOpen(Routes.FORWARDING)
                 }
             }
             if (onSignOut != null) {
                 item {
-                    FilledTonalButton(onClick = { confirmSignOut = true }, modifier = Modifier.fillMaxWidth()) {
+                    FilledTonalButton(onClick = { confirmSignOut = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                         Text(stringResource(R.string.wear_sign_out), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -138,7 +143,11 @@ private fun statusText(status: WatchLineStatus): Int = when (status) {
 
 @Composable
 private fun HomeTile(label: String, badge: Int, modifier: Modifier, onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, modifier = modifier.height(48.dp)) {
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = modifier.height(40.dp),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (badge > 0) {

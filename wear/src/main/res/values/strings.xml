@@ -27,4 +27,6 @@
     <string name="wear_keypad_delete">Delete</string>
     <string name="wear_cancel">Cancel</string>
     <string name="wear_error_load">Couldn\u0027t load. Tap to try again.</string>
+    <string name="wear_call_quick">Call with last choice</string>
+    <string name="wear_unknown_caller">Unknown</string>
 </resources>

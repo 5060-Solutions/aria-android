@@ -88,4 +88,31 @@ class RecentsTest {
         assertEquals(1, Recents.missedSince(recents, "2026-12-01T11:00:00Z"))
         assertEquals(2, Recents.missedSince(recents, null))
     }
+
+    private fun dial(fromNumber: String? = null, fromUri: String = "") =
+        Recents.from(listOf(call(fromNumber = fromNumber, fromUri = fromUri)), "101").single()
+
+    @Test fun featureCodesAreKept() {
+        assertEquals("*97", dial(fromNumber = "*97").dialable)
+        assertEquals("#21", dial(fromNumber = "#21").number)
+        assertEquals("*97", dial(fromUri = "sip:*97@pbx").dialable)
+        assertEquals("#21", dial(fromUri = "sip:#21@pbx").dialable)
+    }
+
+    @Test fun percentEscapesAreDecoded() {
+        assertEquals("#21", dial(fromUri = "sip:%2321@pbx").dialable)
+        assertEquals("*97", dial(fromUri = "sip:%2A97@pbx").dialable)
+        assertEquals("#21", dial(fromUri = "sip:%2321@pbx").number)
+    }
+
+    @Test fun telUriIsCleanedForNumberAndDialable() {
+        val r = dial(fromNumber = "tel:+13035550100;phone-context=x")
+        assertEquals("+13035550100", r.number)
+        assertEquals("+13035550100", r.dialable)
+    }
+
+    @Test fun displayNameAndSipsSchemeAreStripped() {
+        assertEquals("alice", dial(fromUri = "\"Alice\" <sip:alice@pbx>").dialable)
+        assertEquals("bob", dial(fromUri = "sips:bob@pbx").dialable)
+    }
 }
