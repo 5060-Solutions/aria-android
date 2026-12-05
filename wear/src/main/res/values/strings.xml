@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wear_app_name">Aria</string>
+    <string name="wear_pair_from_phone_title">Set up on your phone</string>
+    <string name="wear_pair_from_phone_body">Open Aria on your phone, go to Settings &gt; Watch, and turn on Add this watch.</string>
+    <string name="wear_channel_incoming">Incoming calls</string>
+    <string name="wear_channel_ongoing">Ongoing call</string>
+    <string name="wear_channel_messages">Messages</string>
+    <string name="wear_channel_voicemail">Voicemail</string>
+</resources>

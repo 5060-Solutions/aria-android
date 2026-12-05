@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "AriaSoftphone"
-include(":app", ":shared", ":engine")
+include(":app", ":shared", ":engine", ":wear")

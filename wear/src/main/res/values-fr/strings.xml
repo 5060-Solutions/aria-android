@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wear_app_name">Aria</string>
+    <string name="wear_pair_from_phone_title">Configurer sur votre téléphone</string>
+    <string name="wear_pair_from_phone_body">Ouvrez Aria sur votre téléphone, allez dans Réglages &gt; Montre et activez Ajouter cette montre.</string>
+    <string name="wear_channel_incoming">Appels entrants</string>
+    <string name="wear_channel_ongoing">Appel en cours</string>
+    <string name="wear_channel_messages">Messages</string>
+    <string name="wear_channel_voicemail">Messagerie vocale</string>
+</resources>
