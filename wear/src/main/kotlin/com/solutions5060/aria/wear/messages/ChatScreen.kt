@@ -133,7 +133,7 @@ fun ChatScreen(peerId: String) {
     val model: ChatViewModel = viewModel(factory = factory)
     val state by model.state.collectAsStateWithLifecycle()
     // The peer's name comes from the list the Messages screen already loaded.
-    val peers = messagesModel().state.collectAsStateWithLifecycle().value.chats.orEmpty()
+    val peers = messagesModel().state.collectAsStateWithLifecycle().value.chats
     val title = peers.firstOrNull { it.extensionId == peerId }?.let { it.name.ifBlank { it.number } }
         ?: stringResource(R.string.wear_messages_chat)
     LaunchedEffect(peerId) { model.open(peerId) }

@@ -8,19 +8,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,23 +80,10 @@ fun MessagesScreen(onOpenThread: (didId: String, number: String) -> Unit, onOpen
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { model.refresh() }
     val conversations = remember(state.conversations) { state.allConversations() }
-    val chats = state.chats.orEmpty()
+    val chats = state.chats
 
     if (!state.loaded) {
         Box(Modifier.fillMaxSize())
-        return
-    }
-    if (conversations.isEmpty() && chats.isEmpty()) {
-        val failed = state.loadFailed
-        Box(
-            Modifier.fillMaxSize().let { if (failed) it.clickable { model.refresh() } else it }.padding(24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(if (failed) R.string.wear_error_load else R.string.wear_messages_empty),
-                textAlign = TextAlign.Center,
-            )
-        }
         return
     }
 
@@ -114,6 +98,15 @@ fun MessagesScreen(onOpenThread: (didId: String, number: String) -> Unit, onOpen
                         modifier = Modifier.fillMaxWidth().clickable { model.refresh() },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            if (conversations.isEmpty() && !state.loadFailed) {
+                item {
+                    Text(
+                        text = stringResource(R.string.wear_messages_empty),
+                        modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -137,21 +130,38 @@ fun MessagesScreen(onOpenThread: (didId: String, number: String) -> Unit, onOpen
                     },
                 )
             }
-            // Chat only when the PBX can list conversations.
-            if (chats.isNotEmpty()) {
-                item { ListHeader { Text(stringResource(R.string.wear_messages_chat)) } }
-                items(chats.size, key = { i -> "chat|" + chats[i].extensionId }) { i ->
-                    val peer = chats[i]
-                    val weight = if (peer.unread > 0) FontWeight.Bold else FontWeight.Normal
-                    Button(
-                        onClick = { onOpenChat(peer.extensionId) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = {
-                            Text(peer.name.ifBlank { peer.number }, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        },
-                        secondaryLabel = { Text(peer.lastBody, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            // Chat is always listed; its failure or emptiness is stated right under the header.
+            item { ListHeader { Text(stringResource(R.string.wear_messages_chat)) } }
+            if (state.chatFailed) {
+                item {
+                    Text(
+                        text = stringResource(R.string.wear_chat_unavailable),
+                        modifier = Modifier.fillMaxWidth().clickable { model.refresh() },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
                     )
                 }
+            } else if (chats.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.wear_chat_empty),
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            items(chats.size, key = { i -> "chat|" + chats[i].extensionId }) { i ->
+                val peer = chats[i]
+                val weight = if (peer.unread > 0) FontWeight.Bold else FontWeight.Normal
+                Button(
+                    onClick = { onOpenChat(peer.extensionId) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = {
+                        Text(peer.name.ifBlank { peer.number }, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                    secondaryLabel = { Text(peer.lastBody, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                )
             }
         }
     }

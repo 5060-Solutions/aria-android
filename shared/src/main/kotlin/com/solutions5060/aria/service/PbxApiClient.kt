@@ -473,11 +473,11 @@ class PbxApiClient(private val baseUrl: String) {
     }
 
     /**
-     * GET /api/v1/extensions/{ext}/chat/conversations — the people this extension chats with. A PBX
-     * change that is proposed, not shipped: today it answers 404 or 405 and the watch hides Chat.
+     * GET /api/v1/extensions/{ext}/chat/conversations — the people this extension chats with,
+     * newest first, at most [limit] (the PBX allows 1 to 100).
      */
-    fun chatConversations(jwt: String, extensionId: String): String =
-        send(jwt, "GET", "/api/v1/extensions/${encode(extensionId)}/chat/conversations")
+    fun chatConversations(jwt: String, extensionId: String, limit: Int = 50): String =
+        send(jwt, "GET", "/api/v1/extensions/${encode(extensionId)}/chat/conversations?limit=$limit")
 
     /** The event socket's URL (`wss://…/api/v1/ws`); the session goes in the Authorization header. */
     fun eventSocketRequest(jwt: String): Request {

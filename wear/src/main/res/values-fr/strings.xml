@@ -109,6 +109,8 @@
     <string name="wear_forward_load_failed">Chargement impossible. Touchez pour réessayer.</string>
     <string name="wear_messages_empty">Aucun message</string>
     <string name="wear_messages_chat">Chat</string>
+    <string name="wear_chat_unavailable">Le chat n\'est pas disponible pour le moment.</string>
+    <string name="wear_chat_empty">Aucun chat</string>
     <string name="wear_reply">Répondre</string>
     <string name="wear_reply_dictate">Dicter ou saisir</string>
     <string name="wear_quick_reply_on_my_way">J\'arrive</string>

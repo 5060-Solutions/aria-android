@@ -109,6 +109,8 @@
     <string name="wear_forward_load_failed">Laden fehlgeschlagen. Tippen Sie, um es erneut zu versuchen.</string>
     <string name="wear_messages_empty">Keine Nachrichten</string>
     <string name="wear_messages_chat">Chat</string>
+    <string name="wear_chat_unavailable">Chat ist derzeit nicht verfügbar.</string>
+    <string name="wear_chat_empty">Keine Chats</string>
     <string name="wear_reply">Antworten</string>
     <string name="wear_reply_dictate">Diktieren oder tippen</string>
     <string name="wear_quick_reply_on_my_way">Bin unterwegs</string>

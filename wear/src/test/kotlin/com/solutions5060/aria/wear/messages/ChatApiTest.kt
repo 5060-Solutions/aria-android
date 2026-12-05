@@ -8,7 +8,6 @@ import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
@@ -28,26 +27,31 @@ class ChatApiTest {
     }
 
     @Test
-    fun missingConversationRouteHidesChat() {
-        pbx.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"not found"}"""))
-        assertNull(chat().conversations())
-        assertEquals("/api/v1/extensions/e1/chat/conversations", pbx.takeRequest().path)
+    fun listsConversationsFromThePublishedRoute() {
+        pbx.enqueue(MockResponse().setBody("[]"))
+        assertEquals(emptyList<ChatPeer>(), chat().conversations())
+        assertEquals("/api/v1/extensions/e1/chat/conversations?limit=50", pbx.takeRequest().path)
     }
 
     @Test
-    fun methodNotAllowedAlsoHidesChat() {
-        pbx.enqueue(MockResponse().setResponseCode(405))
-        assertNull(chat().conversations())
-    }
-
-    @Test
-    fun otherFailuresOfTheListAreNotSwallowedHere() {
-        pbx.enqueue(MockResponse().setResponseCode(500).setBody("""{"error":"boom"}"""))
+    fun noAccessIsAFailure() {
+        pbx.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"forbidden"}"""))
         try {
             chat().conversations()
             fail("expected the failure")
         } catch (e: PbxApiClient.HttpException) {
-            assertEquals(500, e.code)
+            assertEquals(403, e.code)
+        }
+    }
+
+    @Test
+    fun unknownExtensionIsAFailureToo() {
+        pbx.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"not found"}"""))
+        try {
+            chat().conversations()
+            fail("expected the failure")
+        } catch (e: PbxApiClient.HttpException) {
+            assertEquals(404, e.code)
         }
     }
 
@@ -55,11 +59,11 @@ class ChatApiTest {
     fun parsesPeers() {
         pbx.enqueue(
             MockResponse().setBody(
-                """[{"extension_id":"e2","name":"Sam","number":"102","unread":2,"last_body":"Hi","last_at":"2026-12-05T10:00:00Z"}]""",
+                """[{"peer_id":"e2","extension_number":"102","display_name":"Sam","last_message_preview":"Hi","last_message_at":"2026-12-05T10:00:00Z","last_message_from_me":true,"unread_count":2}]""",
             ),
         )
-        val peers = chat().conversations()!!
-        assertEquals(listOf(ChatPeer("e2", "Sam", "102", 2, "Hi", "2026-12-05T10:00:00Z")), peers)
+        val peers = chat().conversations()
+        assertEquals(listOf(ChatPeer("e2", "Sam", "102", 2, "Hi", "2026-12-05T10:00:00Z", true)), peers)
     }
 
     @Test

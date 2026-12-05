@@ -36,7 +36,7 @@ class MessagesViewModelTest {
     /** What each POST to the send route answers, in order; the last one repeats. */
     private val sendAnswers = ArrayDeque<MockResponse>()
     private val sendKeys = CopyOnWriteArrayList<String?>()
-    private var chatAnswer: () -> MockResponse = { MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""") }
+    private var chatAnswer: () -> MockResponse = { MockResponse().setBody("[]") }
     private var inboxesAnswer: () -> MockResponse = { MockResponse().setBody("""[{"did_id":"d1","number":"+13035550111","enabled":true}]""") }
 
     private fun conversationsJson(vararg numbers: String) = numbers.joinToString(prefix = "[", postfix = "]") {
@@ -64,7 +64,7 @@ class MessagesViewModelTest {
                         val answer = if (sendAnswers.size > 1) sendAnswers.removeFirst() else sendAnswers.first()
                         answer
                     }
-                    path.endsWith("/chat/conversations") -> chatAnswer()
+                    path.contains("/chat/conversations") -> chatAnswer()
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -95,7 +95,7 @@ class MessagesViewModelTest {
         val state = vm.state.value
         assertEquals(listOf("d1"), state.inboxes.map { it.didId })
         assertEquals(listOf(number, "+13035550122"), state.conversations["d1"]?.map { it.remoteNumber })
-        assertNull("no conversation route: chat stays hidden", state.chats)
+        assertTrue("an empty chat list is not a failure", state.chats.isEmpty() && !state.chatFailed)
         assertNull(state.error)
         assertFalse(state.loadFailed)
     }
@@ -103,23 +103,43 @@ class MessagesViewModelTest {
     @Test
     fun chatShowsWhenThePbxHasTheRoute() = runTest(dispatcher) {
         chatAnswer = {
-            MockResponse().setBody("""[{"extension_id":"e2","name":"Sam","number":"102","unread":1,"last_body":"Hi","last_at":"2026-12-05T10:00:00Z"}]""")
+            MockResponse().setBody("""[{"peer_id":"e2","extension_number":"102","display_name":"Sam","last_message_preview":"Hi","last_message_at":"2026-12-05T10:00:00Z","last_message_from_me":false,"unread_count":1}]""")
         }
         val vm = model()
         vm.refresh()
         dispatcher.scheduler.advanceUntilIdle()
-        assertEquals(listOf("Sam"), vm.state.value.chats?.map { it.name })
+        assertEquals(listOf("Sam"), vm.state.value.chats.map { it.name })
     }
 
     @Test
-    fun aBrokenChatListHidesChatWithoutFailingTheRefresh() = runTest(dispatcher) {
+    fun aBrokenChatListIsStatedAndDoesNotHideSms() = runTest(dispatcher) {
         chatAnswer = { MockResponse().setResponseCode(500).setBody("""{"error":"boom"}""") }
         val vm = model()
         vm.refresh()
         dispatcher.scheduler.advanceUntilIdle()
-        assertNull(vm.state.value.chats)
-        assertEquals(1, vm.state.value.inboxes.size)
+        assertTrue(vm.state.value.chatFailed)
+        assertEquals(listOf(number, "+13035550122"), vm.state.value.conversations["d1"]?.map { it.remoteNumber })
         assertFalse(vm.state.value.loadFailed)
+    }
+
+    @Test
+    fun noChatAccessIsStatedToo() = runTest(dispatcher) {
+        chatAnswer = { MockResponse().setResponseCode(403).setBody("""{"error":"forbidden"}""") }
+        val vm = model()
+        vm.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(vm.state.value.chatFailed)
+        assertEquals(1, vm.state.value.inboxes.size)
+    }
+
+    @Test
+    fun aChatFailureDoesNotReportAnUndercount() = runTest(dispatcher) {
+        chatAnswer = { MockResponse().setResponseCode(500) }
+        val counts = mutableListOf<Int>()
+        val vm = model { counts += it }
+        vm.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(emptyList<Int>(), counts)
     }
 
     @Test
@@ -240,7 +260,7 @@ class MessagesViewModelTest {
     @Test
     fun reportsUnreadThreadsAndChatAfterACompleteLoad() = runTest(dispatcher) {
         chatAnswer = {
-            MockResponse().setBody("""[{"extension_id":"e2","name":"Sam","number":"102","unread":1,"last_body":"Hi","last_at":"2026-12-05T10:00:00Z"}]""")
+            MockResponse().setBody("""[{"peer_id":"e2","extension_number":"102","display_name":"Sam","last_message_preview":"Hi","last_message_at":"2026-12-05T10:00:00Z","last_message_from_me":false,"unread_count":1}]""")
         }
         val counts = mutableListOf<Int>()
         val vm = model { counts += it }

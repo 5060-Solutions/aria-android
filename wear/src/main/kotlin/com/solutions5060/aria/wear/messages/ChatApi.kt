@@ -18,6 +18,8 @@ data class ChatPeer(
     val lastBody: String,
     /** RFC 3339. */
     val lastAt: String,
+    /** The last message is the account's own. */
+    val lastFromMe: Boolean = false,
 )
 
 /** One internal chat message; it is the peer's when [fromExtensionId] is the peer's id. */
@@ -30,23 +32,16 @@ data class ChatMessage(
     val createdAt: String,
 )
 
-/**
- * Internal chat between extensions. The PBX has no conversation list yet
- * (`GET /extensions/{ext}/chat/conversations` is proposed), so the list may
- * not exist; every method blocks on the network.
- */
+/** Internal chat between extensions; every method blocks on the network. */
 class ChatApi(
     private val api: PbxApiClient,
     private val auth: PbxAuth,
     private val tenantId: () -> String?,
 ) {
 
-    /** Null when the PBX has no conversation list (404/405): the Chat section is hidden. */
-    fun conversations(): List<ChatPeer>? = try {
-        parsePeers(auth.withAuth { api.chatConversations(it, auth.extensionId()) })
-    } catch (e: PbxApiClient.HttpException) {
-        if (e.code == 404 || e.code == 405) null else throw e
-    }
+    /** The people this extension chats with, newest first; any failure (403, 404, network) is thrown. */
+    fun conversations(): List<ChatPeer> =
+        parsePeers(auth.withAuth { api.chatConversations(it, auth.extensionId(), CONVERSATIONS) })
 
     /** The conversation with [peerId], in the order the PBX gives it. */
     fun messages(peerId: String): List<ChatMessage> =
@@ -67,12 +62,13 @@ class ChatApi(
         return (0 until a.length()).map { i ->
             val j = a.getJSONObject(i)
             ChatPeer(
-                extensionId = j.getString("extension_id"),
-                name = j.optString("name"),
-                number = j.optString("number"),
-                unread = j.optInt("unread", 0),
-                lastBody = j.optString("last_body"),
-                lastAt = j.optString("last_at"),
+                extensionId = j.getString("peer_id"),
+                name = j.optString("display_name"),
+                number = j.optString("extension_number"),
+                unread = j.optInt("unread_count", 0),
+                lastBody = j.optString("last_message_preview"),
+                lastAt = j.optString("last_message_at"),
+                lastFromMe = j.optBoolean("last_message_from_me", false),
             )
         }
     }
@@ -89,4 +85,8 @@ class ChatApi(
         read = j.optBoolean("is_read", false),
         createdAt = j.optString("created_at"),
     )
+
+    private companion object {
+        const val CONVERSATIONS = 50
+    }
 }

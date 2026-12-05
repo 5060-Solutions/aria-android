@@ -109,6 +109,8 @@
     <string name="wear_forward_load_failed">Couldn\u0027t load. Tap to try again.</string>
     <string name="wear_messages_empty">No messages</string>
     <string name="wear_messages_chat">Chat</string>
+    <string name="wear_chat_unavailable">Chat isn\u0027t available right now.</string>
+    <string name="wear_chat_empty">No chats</string>
     <string name="wear_reply">Reply</string>
     <string name="wear_reply_dictate">Dictate or type</string>
     <string name="wear_quick_reply_on_my_way">On my way</string>

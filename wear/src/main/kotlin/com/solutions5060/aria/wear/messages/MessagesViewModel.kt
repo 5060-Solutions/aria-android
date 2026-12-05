@@ -28,14 +28,15 @@ import kotlinx.coroutines.withContext
  * [error] is null when fine; an empty string means a failure the PBX gave no reason for (the
  * screen words it in the user's language), otherwise it is the PBX's own message. [thread] holds
  * at most [MessagesViewModel.THREAD_MESSAGES] messages, newest first as the PBX sends them.
- * [chats] is null while the PBX has no conversation list, which hides Chat.
+ * [chatFailed] says the chat list did not load (SMS is unaffected); [chats] then keeps what showed before.
  * [unread] holds [unreadKey]s. [loadFailed] says the last list load did not complete,
  * [threadLoadFailed] the last thread load.
  */
 data class MessagesUiState(
     val inboxes: List<Inbox> = emptyList(),
     val conversations: Map<String, List<Conversation>> = emptyMap(),
-    val chats: List<ChatPeer>? = null,
+    val chats: List<ChatPeer> = emptyList(),
+    val chatFailed: Boolean = false,
     val thread: MessageThread? = null,
     val sending: Boolean = false,
     val error: String? = null,
@@ -100,17 +101,19 @@ class MessagesViewModel(
             }.toSet()
             _state.update { it.copy(inboxes = inboxes, conversations = conversations, unread = unreadNow) }
         }
-        // Chat is optional: any failure of its list hides it and never fails the refresh.
+        // A chat failure is stated under the Chat header and never fails SMS or the refresh.
+        var chatFailed = false
         val chats = try {
             withContext(io) { chat.conversations() }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            null
+            chatFailed = true
+            _state.value.chats
         }
-        _state.update { it.copy(chats = chats, loadFailed = failed, loaded = true) }
+        _state.update { it.copy(chats = chats, chatFailed = chatFailed, loadFailed = failed, loaded = true) }
         // A partial load would undercount, so only a complete one updates the tile.
-        if (!failed) onUnreadCount(_state.value.unread.size + chats.orEmpty().sumOf { it.unread })
+        if (!failed && !chatFailed) onUnreadCount(_state.value.unread.size + chats.sumOf { it.unread })
     }
 
     /** Just the inboxes, for the number screen's Message button; a failure leaves the button out. */
@@ -139,7 +142,7 @@ class MessagesViewModel(
                 val shown = thread.copy(messages = thread.messages.take(THREAD_MESSAGES))
                 shown.messages.firstOrNull()?.let { unread.markRead(didId, number, it.createdAt) }
                 _state.update { it.copy(thread = shown, unread = it.unread - key, threadLoadFailed = false) }
-                onUnreadCount(_state.value.unread.size + _state.value.chats.orEmpty().sumOf { it.unread })
+                onUnreadCount(_state.value.unread.size + _state.value.chats.sumOf { it.unread })
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
