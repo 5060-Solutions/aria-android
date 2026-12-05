@@ -33,11 +33,15 @@ fun VoicemailListScreen(onOpen: (id: String) -> Unit) {
     val model: VoicemailViewModel = viewModel()
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { model.refresh() }
+    VoicemailListContent(state, onOpen, onRetry = { model.refresh() })
+}
 
+@Composable
+fun VoicemailListContent(state: VoicemailState, onOpen: (id: String) -> Unit, onRetry: () -> Unit) {
     when (val s = state) {
         VoicemailState.Loading -> Box(Modifier.fillMaxSize())
         VoicemailState.NoBox -> Message(stringResource(R.string.wear_voicemail_no_box), null)
-        is VoicemailState.Failed -> Message(stringResource(R.string.wear_error_load)) { model.refresh() }
+        is VoicemailState.Failed -> Message(stringResource(R.string.wear_error_load), onRetry)
         is VoicemailState.Loaded -> if (s.messages.isEmpty()) {
             Message(stringResource(R.string.wear_voicemail_empty), null)
         } else {

@@ -55,6 +55,25 @@ fun ForwardingScreen(onPickDestination: (ForwardType) -> Unit) {
     val model = forwardingModel()
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { model.refresh() }
+    ForwardingContent(
+        state = state,
+        onRetry = { model.refresh() },
+        onDnd = { model.setDnd(it) },
+        onToggle = { type, forward, on ->
+            if (ForwardingRules.needsDestination(forward, on)) onPickDestination(type) else model.setEnabled(type, on)
+        },
+        onPickDestination = onPickDestination,
+    )
+}
+
+@Composable
+fun ForwardingContent(
+    state: ForwardingUiState,
+    onRetry: () -> Unit,
+    onDnd: (Boolean) -> Unit,
+    onToggle: (type: ForwardType, forward: CallForward?, on: Boolean) -> Unit,
+    onPickDestination: (ForwardType) -> Unit,
+) {
     val listState = rememberScalingLazyListState()
     val message = when {
         state.loadFailed -> stringResource(R.string.wear_forward_load_failed)
@@ -69,7 +88,7 @@ fun ForwardingScreen(onPickDestination: (ForwardType) -> Unit) {
                 item {
                     Text(
                         text = text,
-                        modifier = Modifier.fillMaxWidth().then(if (state.loadFailed) Modifier.clickable { model.refresh() } else Modifier),
+                        modifier = Modifier.fillMaxWidth().then(if (state.loadFailed) Modifier.clickable { onRetry() } else Modifier),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         textAlign = TextAlign.Center,
@@ -79,7 +98,7 @@ fun ForwardingScreen(onPickDestination: (ForwardType) -> Unit) {
             item {
                 SwitchButton(
                     checked = state.dnd == true,
-                    onCheckedChange = { model.setDnd(it) },
+                    onCheckedChange = onDnd,
                     enabled = state.dnd != null && !state.busy,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.wear_dnd), maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -92,9 +111,7 @@ fun ForwardingScreen(onPickDestination: (ForwardType) -> Unit) {
                         type = type,
                         forward = forward,
                         enabled = !state.busy,
-                        onToggle = { on ->
-                            if (ForwardingRules.needsDestination(forward, on)) onPickDestination(type) else model.setEnabled(type, on)
-                        },
+                        onToggle = { on -> onToggle(type, forward, on) },
                         onPick = { onPickDestination(type) },
                     )
                 }

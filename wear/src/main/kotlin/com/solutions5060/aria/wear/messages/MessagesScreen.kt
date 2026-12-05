@@ -79,6 +79,16 @@ fun MessagesScreen(onOpenThread: (didId: String, number: String) -> Unit, onOpen
     val model = messagesModel()
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { model.refresh() }
+    MessagesContent(state, onOpenThread, onOpenChat, onRetry = { model.refresh() })
+}
+
+@Composable
+fun MessagesContent(
+    state: MessagesUiState,
+    onOpenThread: (didId: String, number: String) -> Unit,
+    onOpenChat: (peerId: String) -> Unit,
+    onRetry: () -> Unit,
+) {
     val conversations = remember(state.conversations) { state.allConversations() }
     val chats = state.chats
 
@@ -95,7 +105,7 @@ fun MessagesScreen(onOpenThread: (didId: String, number: String) -> Unit, onOpen
                 item {
                     Text(
                         text = stringResource(R.string.wear_error_load),
-                        modifier = Modifier.fillMaxWidth().clickable { model.refresh() },
+                        modifier = Modifier.fillMaxWidth().clickable { onRetry() },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         textAlign = TextAlign.Center,
@@ -136,7 +146,7 @@ fun MessagesScreen(onOpenThread: (didId: String, number: String) -> Unit, onOpen
                 item {
                     Text(
                         text = stringResource(R.string.wear_chat_unavailable),
-                        modifier = Modifier.fillMaxWidth().clickable { model.refresh() },
+                        modifier = Modifier.fillMaxWidth().clickable { onRetry() },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         textAlign = TextAlign.Center,

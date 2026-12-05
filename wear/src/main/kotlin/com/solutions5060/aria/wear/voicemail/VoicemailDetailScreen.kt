@@ -82,6 +82,79 @@ private fun Detail(
     DisposableEffect(player) { onDispose { player.stop() } }
 
     val callBack = VoicemailCallBack.target(message.callerId)
+    VoicemailDetailContent(
+        message = message,
+        output = output,
+        playback = playback,
+        deleteFailed = deleteFailed,
+        onBluetoothSettings = {
+            context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        },
+        onPlay = play@{
+            output = AudioOutputs.current(context)
+            if (output == AudioOutput.NONE || playback == PlaybackState.LOADING) return@play
+            val previous = playback
+            playback = Playback.next(previous, PlaybackEvent.TAP)
+            val onStarted = { playback = Playback.next(playback, PlaybackEvent.STARTED) }
+            val onDone = {
+                playback = Playback.next(playback, PlaybackEvent.FINISHED)
+                audio = null
+            }
+            val onError = {
+                playback = Playback.next(playback, PlaybackEvent.ERROR)
+                audio = null
+            }
+            when (previous) {
+                PlaybackState.PLAYING -> player.pause()
+                PlaybackState.PAUSED -> player.play(audio.orEmpty(), onStarted, onDone, onError)
+                else -> model.audioUrl(message.id) { url ->
+                    if (url == null) {
+                        onError()
+                    } else {
+                        audio = url
+                        player.play(url, onStarted, onDone, onError)
+                    }
+                }
+            }
+        },
+        onCallBack = callBack?.let { number -> { onCallBack(number) } },
+        onDelete = {
+            deleteFailed = false
+            confirmDelete = true
+        },
+    )
+
+    AlertDialog(
+        visible = confirmDelete,
+        onDismissRequest = { confirmDelete = false },
+        confirmButton = {
+            Button(onClick = {
+                confirmDelete = false
+                player.stop()
+                model.delete(message.id) { ok ->
+                    if (ok) onDeleted() else deleteFailed = true
+                }
+            }) { Text(stringResource(R.string.wear_voicemail_delete)) }
+        },
+        dismissButton = {
+            FilledTonalButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.wear_cancel)) }
+        },
+        title = { Text(stringResource(R.string.wear_voicemail_delete_confirm), textAlign = TextAlign.Center) },
+    )
+}
+
+/** One message as drawn: [onCallBack] is null when the caller's number was hidden. */
+@Composable
+fun VoicemailDetailContent(
+    message: VoicemailMessage,
+    output: AudioOutput,
+    playback: PlaybackState,
+    deleteFailed: Boolean,
+    onBluetoothSettings: () -> Unit,
+    onPlay: () -> Unit,
+    onCallBack: (() -> Unit)?,
+    onDelete: () -> Unit,
+) {
     val listState = rememberScalingLazyListState()
     ScreenScaffold(scrollState = listState) {
         ScalingLazyColumn(
@@ -125,43 +198,14 @@ private fun Detail(
                     )
                 }
                 item {
-                    FilledTonalButton(
-                        onClick = {
-                            context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.wear_voicemail_bluetooth_settings)) }
+                    FilledTonalButton(onClick = onBluetoothSettings, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.wear_voicemail_bluetooth_settings))
+                    }
                 }
             }
             item {
                 Button(
-                    onClick = {
-                        output = AudioOutputs.current(context)
-                        if (output == AudioOutput.NONE || playback == PlaybackState.LOADING) return@Button
-                        val previous = playback
-                        playback = Playback.next(previous, PlaybackEvent.TAP)
-                        val onStarted = { playback = Playback.next(playback, PlaybackEvent.STARTED) }
-                        val onDone = {
-                            playback = Playback.next(playback, PlaybackEvent.FINISHED)
-                            audio = null
-                        }
-                        val onError = {
-                            playback = Playback.next(playback, PlaybackEvent.ERROR)
-                            audio = null
-                        }
-                        when (previous) {
-                            PlaybackState.PLAYING -> player.pause()
-                            PlaybackState.PAUSED -> player.play(audio.orEmpty(), onStarted, onDone, onError)
-                            else -> model.audioUrl(message.id) { url ->
-                                if (url == null) {
-                                    onError()
-                                } else {
-                                    audio = url
-                                    player.play(url, onStarted, onDone, onError)
-                                }
-                            }
-                        }
-                    },
+                    onClick = onPlay,
                     enabled = output != AudioOutput.NONE && playback != PlaybackState.LOADING,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -180,19 +224,13 @@ private fun Detail(
             }
             item {
                 FilledTonalButton(
-                    onClick = { callBack?.let(onCallBack) },
-                    enabled = callBack != null,
+                    onClick = { onCallBack?.invoke() },
+                    enabled = onCallBack != null,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.wear_voicemail_call_back)) }
             }
             item {
-                FilledTonalButton(
-                    onClick = {
-                        deleteFailed = false
-                        confirmDelete = true
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                FilledTonalButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.wear_voicemail_delete))
                 }
             }
@@ -208,22 +246,4 @@ private fun Detail(
             }
         }
     }
-
-    AlertDialog(
-        visible = confirmDelete,
-        onDismissRequest = { confirmDelete = false },
-        confirmButton = {
-            Button(onClick = {
-                confirmDelete = false
-                player.stop()
-                model.delete(message.id) { ok ->
-                    if (ok) onDeleted() else deleteFailed = true
-                }
-            }) { Text(stringResource(R.string.wear_voicemail_delete)) }
-        },
-        dismissButton = {
-            FilledTonalButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.wear_cancel)) }
-        },
-        title = { Text(stringResource(R.string.wear_voicemail_delete_confirm), textAlign = TextAlign.Center) },
-    )
 }

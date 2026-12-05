@@ -138,12 +138,6 @@ fun ChatScreen(peerId: String) {
         ?: stringResource(R.string.wear_messages_chat)
     LaunchedEffect(peerId) { model.open(peerId) }
 
-    val listState = rememberScalingLazyListState()
-    // The Reply item (and the reason a send failed, just above it) follows the header and the messages.
-    val replyIndex = (if (state.loadFailed) 1 else 0) + 1 + state.messages.size
-    LaunchedEffect(state.messages.size, state.error) {
-        if (state.messages.isNotEmpty()) listState.scrollToItem(replyIndex)
-    }
     var replying by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
     val prompt = stringResource(R.string.wear_reply)
@@ -162,9 +156,41 @@ fun ChatScreen(peerId: String) {
         ReplyInput.result(result.data)?.let(::submit)
     }
 
+    ChatContent(
+        peerId = peerId,
+        title = title,
+        state = state,
+        replying = replying,
+        problem = problem,
+        onRetry = { model.open(peerId) },
+        onStartReply = { replying = true },
+        onQuickReply = ::submit,
+        onDictate = { dictate.launch(ReplyInput.intent(context, prompt)) },
+    )
+}
+
+/** The conversation as drawn, resting on Reply once messages are in. */
+@Composable
+fun ChatContent(
+    peerId: String,
+    title: String,
+    state: ChatUiState,
+    replying: Boolean,
+    problem: Int?,
+    onRetry: () -> Unit,
+    onStartReply: () -> Unit,
+    onQuickReply: (String) -> Unit,
+    onDictate: () -> Unit,
+) {
+    val listState = rememberScalingLazyListState()
+    // The Reply item (and the reason a send failed, just above it) follows the header and the messages.
+    val replyIndex = (if (state.loadFailed) 1 else 0) + 1 + state.messages.size
+    LaunchedEffect(state.messages.size, state.error) {
+        if (state.messages.isNotEmpty()) listState.scrollToItem(replyIndex)
+    }
     ScreenScaffold(scrollState = listState) {
         ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (state.loadFailed) item { Failure(stringResource(R.string.wear_error_load), onTap = { model.open(peerId) }) }
+            if (state.loadFailed) item { Failure(stringResource(R.string.wear_error_load), onTap = onRetry) }
             item {
                 Text(
                     text = title,
@@ -202,9 +228,9 @@ fun ChatScreen(peerId: String) {
                 noTenant = state.noTenant,
                 replying = replying,
                 problem = problem,
-                onStart = { replying = true },
-                onQuickReply = ::submit,
-                onDictate = { dictate.launch(ReplyInput.intent(context, prompt)) },
+                onStart = onStartReply,
+                onQuickReply = onQuickReply,
+                onDictate = onDictate,
             )
         }
     }

@@ -71,15 +71,6 @@ fun ThreadScreen(didId: String, number: String, onCall: (String) -> Unit) {
         WatchMessageNotifier.cancel(context, didId, number)
     }
     val thread = state.thread
-    val rows = remember(thread) { thread?.let { rowsOf(it.messages) }.orEmpty() }
-    val listState = rememberScalingLazyListState()
-    // The newest message is at the bottom: start there.
-    // The Reply item (and the reason a send failed, just above it) is the first one after the
-    // header and the messages; the header is item 0 and a failed load adds one before it.
-    val replyIndex = (if (state.threadLoadFailed) 1 else 0) + 1 + rows.size
-    LaunchedEffect(rows.size, state.error) {
-        if (rows.isNotEmpty()) listState.scrollToItem(replyIndex)
-    }
     var replying by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
     val prompt = stringResource(R.string.wear_reply)
@@ -98,10 +89,46 @@ fun ThreadScreen(didId: String, number: String, onCall: (String) -> Unit) {
         ReplyInput.result(result.data)?.let(::submit)
     }
 
+    ThreadContent(
+        number = number,
+        state = state,
+        replying = replying,
+        problem = problem,
+        onRetry = { model.openThread(didId, number) },
+        onCall = onCall,
+        onStartReply = { replying = true },
+        onQuickReply = ::submit,
+        onDictate = { dictate.launch(ReplyInput.intent(context, prompt)) },
+    )
+}
+
+/** The thread as drawn from [state]'s thread, resting on Reply once messages are in. */
+@Composable
+fun ThreadContent(
+    number: String,
+    state: MessagesUiState,
+    replying: Boolean,
+    problem: Int?,
+    onRetry: () -> Unit,
+    onCall: (String) -> Unit,
+    onStartReply: () -> Unit,
+    onQuickReply: (String) -> Unit,
+    onDictate: () -> Unit,
+) {
+    val thread = state.thread
+    val rows = remember(thread) { thread?.let { rowsOf(it.messages) }.orEmpty() }
+    val listState = rememberScalingLazyListState()
+    // The newest message is at the bottom: start there.
+    // The Reply item (and the reason a send failed, just above it) is the first one after the
+    // header and the messages; the header is item 0 and a failed load adds one before it.
+    val replyIndex = (if (state.threadLoadFailed) 1 else 0) + 1 + rows.size
+    LaunchedEffect(rows.size, state.error) {
+        if (rows.isNotEmpty()) listState.scrollToItem(replyIndex)
+    }
     ScreenScaffold(scrollState = listState) {
         ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (state.threadLoadFailed) {
-                item { Failure(stringResource(R.string.wear_error_load), onTap = { model.openThread(didId, number) }) }
+                item { Failure(stringResource(R.string.wear_error_load), onTap = onRetry) }
             }
             item {
                 Text(
@@ -127,9 +154,9 @@ fun ThreadScreen(didId: String, number: String, onCall: (String) -> Unit) {
                     error = state.error,
                     replying = replying,
                     problem = problem,
-                    onStart = { replying = true },
-                    onQuickReply = ::submit,
-                    onDictate = { dictate.launch(ReplyInput.intent(context, prompt)) },
+                    onStart = onStartReply,
+                    onQuickReply = onQuickReply,
+                    onDictate = onDictate,
                 )
             }
         }

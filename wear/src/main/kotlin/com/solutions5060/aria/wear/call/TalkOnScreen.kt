@@ -101,6 +101,38 @@ fun TalkOnScreen(destination: String, onRoute: (CallRoute) -> Unit, quick: Boole
 
     val waiting = !listed || awaitingList
     val shown = options.filter { it.target == TalkOn.Watch || !waiting }
+    TalkOnContent(
+        destination = destination,
+        options = shown,
+        note = note,
+        noteLabel = noteLabel,
+        failed = state as? OriginateState.Failed,
+    ) { option ->
+        val route = CallRouter.chosen(destination, option.target, devices, WatchEmergency::isEmergency)
+        when (route) {
+            is CallRoute.Choose -> {
+                note = route.note
+                noteLabel = (option.target as? TalkOn.Device)?.label.orEmpty()
+            }
+            is CallRoute.OnWatch, is CallRoute.OnDevice -> {
+                store.save(option.target)
+                onRoute(route)
+            }
+            is CallRoute.Emergency -> onRoute(route)
+        }
+    }
+}
+
+/** The picker as drawn: [options] in order, [note] in red above them, [failed] (the device list did not load) below. */
+@Composable
+fun TalkOnContent(
+    destination: String,
+    options: List<TalkOnOption>,
+    note: TalkOnReason?,
+    noteLabel: String,
+    failed: OriginateState.Failed?,
+    onPick: (TalkOnOption) -> Unit,
+) {
     val listState = rememberScalingLazyListState()
     ScreenScaffold(scrollState = listState) {
         ScalingLazyColumn(
@@ -136,26 +168,11 @@ fun TalkOnScreen(destination: String, onRoute: (CallRoute) -> Unit, quick: Boole
                 }
             }
             // The watch can always be offered at once; devices appear when the PBX has answered.
-            items(shown) { option ->
-                OptionButton(option) {
-                    val route = CallRouter.chosen(destination, option.target, devices, WatchEmergency::isEmergency)
-                    when (route) {
-                        is CallRoute.Choose -> {
-                            note = route.note
-                            noteLabel = (option.target as? TalkOn.Device)?.label.orEmpty()
-                        }
-                        is CallRoute.OnWatch, is CallRoute.OnDevice -> {
-                            store.save(option.target)
-                            onRoute(route)
-                        }
-                        is CallRoute.Emergency -> onRoute(route)
-                    }
-                }
-            }
-            (state as? OriginateState.Failed)?.let { failed ->
+            items(options) { option -> OptionButton(option) { onPick(option) } }
+            failed?.let { failure ->
                 item {
                     Text(
-                        text = originateErrorText(failed.error, failed.detail),
+                        text = originateErrorText(failure.error, failure.detail),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
