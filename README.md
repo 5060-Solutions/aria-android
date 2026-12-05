@@ -212,11 +212,7 @@ engine/src/main/kotlin/com/solutions5060/aria/
   bridge/uniffi/                  -- UniFFI-generated Kotlin bindings (from build-rust.sh)
   service/                        -- AudioBridge, AudioSessionGate, GatewayTokenRenewal, GatewayDeviceId, DnsServers
   originate/                      -- OriginateRefer, OriginatePushOffer
-```
 
-(native libraries land in `engine/src/main/jniLibs/`)
-
-```
 app/src/main/kotlin/com/solutions5060/aria/
   AriaApplication.kt              -- App init, notification channels, phone account
   MainActivity.kt                 -- Compose entry point, notification Answer action
