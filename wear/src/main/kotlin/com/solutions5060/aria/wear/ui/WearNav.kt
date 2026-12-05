@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavOptionsBuilder
 import com.solutions5060.aria.move.MoveDevice
+import com.solutions5060.aria.pbx.ForwardType
 import com.solutions5060.aria.wear.call.CallRoute
 import com.solutions5060.aria.wear.call.EmergencyDialScreen
 import com.solutions5060.aria.wear.call.RemoteCallScreen
@@ -20,7 +21,6 @@ import com.solutions5060.aria.wear.call.RemoteCallViewModel
 import com.solutions5060.aria.wear.call.TalkOnScreen
 import com.solutions5060.aria.wear.call.WatchCallManager
 import com.solutions5060.aria.wear.call.WatchEmergency
-import com.solutions5060.aria.pbx.ForwardType
 import com.solutions5060.aria.wear.forwarding.ForwardDestinationScreen
 import com.solutions5060.aria.wear.forwarding.ForwardingScreen
 import com.solutions5060.aria.wear.home.HomeScreen
@@ -256,7 +256,11 @@ fun WearNav(startRoute: String, talkElsewhere: String? = null, onTalkElsewhereSh
                 arguments = placeholderArguments(Routes.FORWARD_DESTINATION),
             ) { entry ->
                 val type = ForwardType.fromWire(entry.arguments?.getString("type").orEmpty())
-                if (type != null) ForwardDestinationScreen(type = type, onDone = { navController.popBackStack() })
+                if (type != null) {
+                    ForwardDestinationScreen(type = type, onDone = { navController.popBackStack() })
+                } else {
+                    LaunchedEffect(Unit) { navController.popBackStack() }
+                }
             }
             for (route in allRoutes) {
                 composable(

@@ -99,11 +99,12 @@
     <string name="wear_dnd">Ne pas déranger</string>
     <string name="wear_forward_always">Toujours renvoyer</string>
     <string name="wear_forward_busy">Si occupé</string>
-    <string name="wear_forward_no_answer">Si sans réponse</string>
+    <string name="wear_forward_no_answer">Sans réponse</string>
     <string name="wear_forward_after">Après %1$d s</string>
     <string name="wear_forward_pick">Renvoyer vers</string>
     <string name="wear_forward_enter_number">Saisissez un numéro</string>
     <string name="wear_forward_emergency">Les appels ne peuvent pas être renvoyés vers des numéros d’urgence.</string>
     <string name="wear_forward_not_set">Non défini</string>
     <string name="wear_forward_save_failed">Impossible d’enregistrer la modification.</string>
+    <string name="wear_forward_load_failed">Chargement impossible. Touchez pour réessayer.</string>
 </resources>

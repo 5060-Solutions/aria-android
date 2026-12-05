@@ -106,4 +106,5 @@
     <string name="wear_forward_emergency">Anrufe können nicht an Notrufnummern weitergeleitet werden.</string>
     <string name="wear_forward_not_set">Nicht festgelegt</string>
     <string name="wear_forward_save_failed">Die Änderung konnte nicht gespeichert werden.</string>
+    <string name="wear_forward_load_failed">Laden fehlgeschlagen. Tippen Sie, um es erneut zu versuchen.</string>
 </resources>

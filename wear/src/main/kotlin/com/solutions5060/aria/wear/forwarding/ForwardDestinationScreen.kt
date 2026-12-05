@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.MaterialTheme
@@ -71,9 +72,16 @@ fun ForwardDestinationScreen(type: ForwardType, onDone: () -> Unit) {
 
     if (typing) {
         KeypadScreen(
-            onCall = { if (!choose(it)) typing = false },
+            onCall = { choose(it) },
             onQuickCall = null,
             actionLabel = stringResource(R.string.wear_forward_pick),
+        )
+        // The typed digits stay on the keypad; the reason shows over it.
+        AlertDialog(
+            visible = refusal != null,
+            onDismissRequest = { refusal = null },
+            confirmButton = { Button(onClick = { refusal = null }) { Text(stringResource(R.string.wear_done)) } },
+            title = { Text(stringResource(refusal ?: R.string.wear_forward_emergency), textAlign = TextAlign.Center) },
         )
         return
     }

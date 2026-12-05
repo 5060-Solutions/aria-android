@@ -143,4 +143,69 @@ class ForwardingViewModelTest {
         assertEquals(false, vm.state.value.dnd)
         assertEquals("Not allowed", vm.state.value.error)
     }
+
+    @Test
+    fun aRefreshStartedDuringASaveWaitsAndDoesNotOverwriteIt() = runTest(dispatcher) {
+        val vm = model()
+        loaded(vm)
+        pbx.enqueue(MockResponse().setResponseCode(201).setBody(forwardJson("busy", true)))
+        pbx.enqueue(features(false))
+        pbx.enqueue(MockResponse().setBody("[${forwardJson("busy", true)}]"))
+        vm.setDestination(ForwardType.BUSY, "+13035550100")
+        vm.refresh()
+        assertTrue(vm.state.value.busy)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("POST", "GET", "GET"), List(3) { pbx.takeRequest().method })
+        assertEquals(listOf(ForwardType.BUSY), vm.state.value.forwards.map { it.type })
+        assertFalse(vm.state.value.busy)
+    }
+
+    @Test
+    fun aFailedLoadIsMarkedAndForwardsStillLoadWithoutDnd() = runTest(dispatcher) {
+        val vm = model()
+        pbx.enqueue(MockResponse().setResponseCode(500).setBody("""{"error":"boom"}"""))
+        pbx.enqueue(MockResponse().setBody("[${forwardJson("busy", true)}]"))
+        vm.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(vm.state.value.loadFailed)
+        assertNull(vm.state.value.dnd)
+        assertEquals(1, vm.state.value.forwards.size)
+        pbx.enqueue(features(true))
+        pbx.enqueue(MockResponse().setBody("[]"))
+        vm.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertFalse(vm.state.value.loadFailed)
+        assertEquals(true, vm.state.value.dnd)
+    }
+
+    @Test
+    fun aFailureWithoutAServerReasonIsEmptyForTheScreenToWord() = runTest(dispatcher) {
+        val vm = model()
+        loaded(vm)
+        pbx.enqueue(MockResponse().setResponseCode(500).setBody("""{"error":"internal detail"}"""))
+        vm.setDnd(true)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("", vm.state.value.error)
+        assertEquals(false, vm.state.value.dnd)
+    }
+
+    @Test
+    fun enablingAMissingForwardSendsNothing() = runTest(dispatcher) {
+        val vm = model()
+        loaded(vm)
+        vm.setEnabled(ForwardType.BUSY, true)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(2, pbx.requestCount)
+        assertFalse(vm.state.value.busy)
+    }
+
+    @Test
+    fun anEmptyDestinationSendsNothing() = runTest(dispatcher) {
+        val vm = model()
+        loaded(vm, forwards = "[${forwardJson("busy", true)}]")
+        vm.setDestination(ForwardType.BUSY, "")
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(2, pbx.requestCount)
+        assertEquals(1, vm.state.value.forwards.size)
+    }
 }

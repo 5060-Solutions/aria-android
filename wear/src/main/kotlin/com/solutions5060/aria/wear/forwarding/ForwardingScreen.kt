@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,9 +56,26 @@ fun ForwardingScreen(onPickDestination: (ForwardType) -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { model.refresh() }
     val listState = rememberScalingLazyListState()
+    val message = when {
+        state.loadFailed -> stringResource(R.string.wear_forward_load_failed)
+        state.error != null -> state.error.orEmpty().ifEmpty { stringResource(R.string.wear_forward_save_failed) }
+        else -> null
+    }
 
     ScreenScaffold(scrollState = listState) {
         ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
+            // Above the chips so a refused change shows its reason without scrolling.
+            message?.let { text ->
+                item {
+                    Text(
+                        text = text,
+                        modifier = Modifier.fillMaxWidth().then(if (state.loadFailed) Modifier.clickable { model.refresh() } else Modifier),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
             item {
                 SwitchButton(
                     checked = state.dnd == true,
@@ -73,22 +91,11 @@ fun ForwardingScreen(onPickDestination: (ForwardType) -> Unit) {
                     ForwardRow(
                         type = type,
                         forward = forward,
-                        enabled = state.dnd != null && !state.busy,
+                        enabled = !state.busy,
                         onToggle = { on ->
                             if (ForwardingRules.needsDestination(forward, on)) onPickDestination(type) else model.setEnabled(type, on)
                         },
                         onPick = { onPickDestination(type) },
-                    )
-                }
-            }
-            state.error?.let { error ->
-                item {
-                    Text(
-                        text = error.ifEmpty { stringResource(R.string.wear_forward_save_failed) },
-                        modifier = Modifier.fillMaxWidth(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center,
                     )
                 }
             }
