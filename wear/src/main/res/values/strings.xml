@@ -84,4 +84,14 @@
     <string name="wear_move_none">No other device is online.</string>
     <string name="wear_moving">Moving…</string>
     <string name="wear_done">Done</string>
+    <string name="wear_voicemail_empty">No voicemail</string>
+    <string name="wear_voicemail_no_box">No voicemail box is set up.</string>
+    <string name="wear_voicemail_play">Play</string>
+    <string name="wear_voicemail_pause">Pause</string>
+    <string name="wear_voicemail_call_back">Call back</string>
+    <string name="wear_voicemail_delete">Delete</string>
+    <string name="wear_voicemail_delete_confirm">Delete this voicemail?</string>
+    <string name="wear_voicemail_no_output">Connect headphones to listen.</string>
+    <string name="wear_voicemail_transcript">Transcript</string>
+    <string name="wear_voicemail_bluetooth_settings">Open Bluetooth settings</string>
 </resources>

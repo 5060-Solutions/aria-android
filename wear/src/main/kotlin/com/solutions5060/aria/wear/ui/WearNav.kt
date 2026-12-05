@@ -26,6 +26,8 @@ import com.solutions5060.aria.wear.keypad.KeypadScreen
 import com.solutions5060.aria.wear.number.NumberScreen
 import com.solutions5060.aria.wear.recents.RecentsScreen
 import com.solutions5060.aria.wear.service.WatchSignOut
+import com.solutions5060.aria.wear.voicemail.VoicemailDetailScreen
+import com.solutions5060.aria.wear.voicemail.VoicemailListScreen
 import com.solutions5060.aria.wear.status.WatchLineStatus
 import com.solutions5060.aria.wear.status.WatchStatus
 import kotlinx.coroutines.launch
@@ -83,13 +85,13 @@ object Routes {
 
     fun emergency(number: String): String = "emergency/${enc(number)}"
 
+    fun voicemail(id: String): String = "voicemail/${enc(id)}"
+
     fun thread(didId: String, number: String): String = "thread/${enc(didId)}/${enc(number)}"
 }
 
 // Routes still shown as placeholders; later tasks replace them one by one.
 private val allRoutes = listOf(
-    Routes.VOICEMAIL,
-    Routes.VOICEMAIL_DETAIL,
     Routes.FORWARDING,
     Routes.MESSAGES,
     Routes.THREAD,
@@ -225,6 +227,20 @@ fun WearNav(startRoute: String, talkElsewhere: String? = null, onTalkElsewhereSh
                     onCall = { navController.navigate(Routes.talkOn(number)) },
                     onQuickCall = { navController.navigate(Routes.talkOn(number, quick = true)) },
                     onMessage = null,
+                )
+            }
+            composable(Routes.VOICEMAIL) {
+                VoicemailListScreen(onOpen = { navController.navigate(Routes.voicemail(it)) })
+            }
+            composable(
+                route = Routes.VOICEMAIL_DETAIL,
+                arguments = placeholderArguments(Routes.VOICEMAIL_DETAIL),
+            ) { entry ->
+                VoicemailDetailScreen(
+                    id = entry.arguments?.getString("id").orEmpty(),
+                    // Tap semantics: Talk on runs the emergency check first.
+                    onCallBack = { navController.navigate(Routes.talkOn(it)) },
+                    onDeleted = { navController.popBackStack() },
                 )
             }
             for (route in allRoutes) {

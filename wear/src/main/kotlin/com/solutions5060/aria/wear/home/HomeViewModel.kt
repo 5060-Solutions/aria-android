@@ -5,8 +5,6 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.solutions5060.aria.pbx.SelfServiceRepository
-import com.solutions5060.aria.pbx.withAuth
-import com.solutions5060.aria.voicemail.VoicemailJson
 import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchApi
 import com.solutions5060.aria.wear.glance.GlanceStore
@@ -15,6 +13,7 @@ import com.solutions5060.aria.wear.glance.WatchGlance
 import com.solutions5060.aria.wear.recents.Recents
 import com.solutions5060.aria.wear.status.WatchLineStatus
 import com.solutions5060.aria.wear.status.WatchStatus
+import com.solutions5060.aria.wear.voicemail.WatchVoicemailRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -54,12 +53,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun unreadVoicemail(): Int {
         val app = getApplication<Application>()
-        val client = WatchApi.client(app)
-        val auth = WatchApi.auth(app)
-        return auth.withAuth { jwt ->
-            val boxId = VoicemailJson.parseBoxId(client.voicemailBox(jwt, auth.extensionId()))
-            VoicemailJson.parseMessages(client.voicemailMessages(jwt, boxId)).count { !it.read }
-        }
+        return WatchVoicemailRepository(WatchApi.client(app), WatchApi.auth(app)).unreadCount()
     }
 
     private fun missedCalls(): Int {

@@ -84,4 +84,14 @@
     <string name="wear_move_none">No hay ningún otro dispositivo en línea.</string>
     <string name="wear_moving">Moviendo…</string>
     <string name="wear_done">Listo</string>
+    <string name="wear_voicemail_empty">No hay mensajes de voz</string>
+    <string name="wear_voicemail_no_box">No hay un buzón de voz configurado.</string>
+    <string name="wear_voicemail_play">Reproducir</string>
+    <string name="wear_voicemail_pause">Pausa</string>
+    <string name="wear_voicemail_call_back">Devolver llamada</string>
+    <string name="wear_voicemail_delete">Eliminar</string>
+    <string name="wear_voicemail_delete_confirm">¿Eliminar este mensaje de voz?</string>
+    <string name="wear_voicemail_no_output">Conecta unos auriculares para escuchar.</string>
+    <string name="wear_voicemail_transcript">Transcripción</string>
+    <string name="wear_voicemail_bluetooth_settings">Abrir ajustes de Bluetooth</string>
 </resources>

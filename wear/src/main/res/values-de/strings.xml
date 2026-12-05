@@ -84,4 +84,14 @@
     <string name="wear_move_none">Kein anderes Gerät ist online.</string>
     <string name="wear_moving">Wird verschoben…</string>
     <string name="wear_done">Fertig</string>
+    <string name="wear_voicemail_empty">Keine Mailbox-Nachrichten</string>
+    <string name="wear_voicemail_no_box">Es ist keine Mailbox eingerichtet.</string>
+    <string name="wear_voicemail_play">Abspielen</string>
+    <string name="wear_voicemail_pause">Pause</string>
+    <string name="wear_voicemail_call_back">Zurückrufen</string>
+    <string name="wear_voicemail_delete">Löschen</string>
+    <string name="wear_voicemail_delete_confirm">Diese Nachricht löschen?</string>
+    <string name="wear_voicemail_no_output">Verbinden Sie Kopfhörer, um zuzuhören.</string>
+    <string name="wear_voicemail_transcript">Transkript</string>
+    <string name="wear_voicemail_bluetooth_settings">Bluetooth-Einstellungen öffnen</string>
 </resources>
