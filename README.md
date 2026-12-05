@@ -1,8 +1,66 @@
-# Aria Android
+<p align="center">
+  <img src="docs/images/icon.png" alt="Aria" width="112" height="112" />
+</p>
+
+<h1 align="center">Aria for Android</h1>
+
+<p align="center">
+  <strong>Your business phone line, on your Android phone.</strong><br/>
+  Part of <a href="https://github.com/5060-Solutions/aria">Aria</a>, the softphone for every device, by <a href="https://5060solutions.com">5060 Solutions</a>.
+</p>
+
+<p align="center">
+  <a href="https://play.google.com/store/apps/details?id=com.solutions5060.aria"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" height="72" /></a>
+</p>
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/images/play-in-call.webp" alt="Crystal-clear calls: an encrypted call with Amelia Chen" width="190" /></td>
+    <td align="center" width="25%"><img src="docs/images/play-call-waiting.webp" alt="Call waiting, handled: a second call with Decline, End and Answer, and Hold and Answer" width="190" /></td>
+    <td align="center" width="25%"><img src="docs/images/play-messages-thread.webp" alt="Business texting: a thread with Amelia Chen" width="190" /></td>
+    <td align="center" width="25%"><img src="docs/images/play-move-to.webp" alt="Switch devices mid-call: Move this call to a desk phone or Aria on Mac" width="190" /></td>
+  </tr>
+</table>
+
+## What it does
+
+Aria puts your business extension on your Android phone. Calls ring like ordinary phone calls, with a full-screen incoming call and the system's own call handling, and they go out on your business number, not your personal one.
+
+- **Calls that feel native**: Android Telecom integration and push, so calls ring even when the app is closed
+- **Encrypted calls**: the padlock appears only when the call audio really is encrypted (SRTP)
+- **Call waiting, conference and transfer**: hold and answer, swap, merge into a three-way call, transfer
+- **Move a live call** to your desk phone or computer, or pull one from them, without hanging up
+- **Business texting** (SMS and MMS) on the numbers assigned to you
+- **Visual voicemail**
+- **QR setup**: scan the code from your administrator, nothing to type
+- Material 3 design; English, Spanish, German and French; light and dark
+
+**In the next release** (1.1.0, in Google Play review): app lock with your fingerprint or screen lock, Require Encryption, encryption at rest for history and recordings, call from another device, caller verification, and opt-in Bluetooth proximity hand-off (off by default).
+
+<table>
+  <tr>
+    <td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dialer-dark.webp" /><img src="docs/images/dialer-light.webp" alt="The dialer" width="190" /></picture><br/><sub>Dialer</sub></td>
+    <td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/in-call-two-calls-dark.webp" /><img src="docs/images/in-call-two-calls-light.webp" alt="Two calls, one on hold, with Complete transfer" width="190" /></picture><br/><sub>Two calls and transfer</sub></td>
+    <td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/voicemail-playing-dark.webp" /><img src="docs/images/voicemail-playing-light.webp" alt="The voicemail list with one message playing" width="190" /></picture><br/><sub>Visual voicemail</sub></td>
+    <td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/contacts-dark.webp" /><img src="docs/images/contacts-light.webp" alt="Contacts with search" width="190" /></picture><br/><sub>Contacts</sub></td>
+  </tr>
+</table>
+
+**Requires** Android 8.0 or later and an extension on an Aria PBX, such as [AriaRoute](https://ariaroute.com), the hosted cloud PBX from 5060 Solutions. Your administrator gives you a setup QR code or link.
+
+## For businesses
+
+Aria is free for personal and other non-commercial use. Businesses can get per-seat commercial licenses, branded and custom builds, and [AriaRoute](https://ariaroute.com), where Aria is at its best. Write to [sales@5060solutions.com](mailto:sales@5060solutions.com).
+
+Aria is also on [macOS, Windows and Linux](https://github.com/5060-Solutions/aria) and [iPhone](https://github.com/5060-Solutions/aria-ios).
+
+---
+
+# Development
 
 Native Android softphone built with Jetpack Compose, Android Telecom ConnectionService, and Firebase Cloud Messaging. Uses [aria-mobile-core](https://github.com/5060-Solutions/aria-mobile-core) (Rust via UniFFI) for SIP signaling and RTP media.
 
-## Features
+## Implementation notes
 
 - **Telecom integration** -- a self-managed ConnectionService: every call, incoming and outgoing, is a Telecom connection, so the system arbitrates audio focus, routing and other calls
 - **FCM push** -- high-priority data messages are reported to Telecom, which raises one full-screen, call-style incoming notification with Answer and Decline actions
@@ -16,7 +74,7 @@ Native Android softphone built with Jetpack Compose, Android Telecom ConnectionS
 - **Messages** -- business SMS/MMS on the numbers assigned to the seat: conversations with unread state, threads with delivery status and the server's error, photos, a segment counter, tap-to-call numbers, live refresh over the PBX event socket, and an SMS push that opens the thread
 - **Hold for me** -- on an outgoing call, the call screen's overflow menu offers to wait on hold and ring you when a person answers: choose what they hear (silence, a short message, or an AI assistant that shows you what they say), follow the wait from an ongoing notification and an in-app card, and rejoin or hang up. The default greeting is in Settings, and a missed pickup's notification opens a banner with Call again. Everything is hidden unless `GET /api/v1/me` lists `hold_for_me` in `features`
 - **Bluetooth proximity** -- opt-in (Settings > Call handoff, off by default, Android 12+): while the app is open or a call is up, the phone advertises the PBX-issued rotating token and scans for the user's other devices, per the PBX's `docs/ble-proximity.md`, so a call can be offered on a nearby device. No service of its own; the permissions are asked for only when it is turned on
-- **Provisioning** -- scan an `aria://provision` QR code; the endpoints are shown for confirmation before sign-in, and signalling defaults to TLS
+- **Provisioning** -- scan an `aria://provision` QR code; the endpoints are shown for confirmation before sign-in, and signaling defaults to TLS
 - **On-device transcription** -- opt-in, with transcripts encrypted at rest (arm64 builds with `AI=1`)
 - **Splash and icon** -- AndroidX Splash Screen API; adaptive icon with monochrome (themed) layer
 
@@ -181,4 +239,4 @@ app/src/main/kotlin/com/solutions5060/aria/
 
 ## License
 
-MIT
+Proprietary: free for personal and other non-commercial use; commercial use needs a license from 5060 Solutions ([sales@5060solutions.com](mailto:sales@5060solutions.com)). See [LICENSE](LICENSE).
