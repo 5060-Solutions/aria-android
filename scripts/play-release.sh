@@ -14,7 +14,7 @@
 #
 # The track follows the tag on HEAD unless --track is given:
 #   no release tag        -> internal    (team builds; testers get every cut of main)
-#   v1.2.0-beta.3         -> alpha       (closed testing: the beta programme)
+#   v1.2.0-beta.3         -> alpha       (closed testing: the beta program)
 #   v1.2.0                -> production, saved as a draft to roll out by hand
 # A tag also sets versionName (v1.2.0-beta.3 -> 1.2.0-beta.3).
 #
