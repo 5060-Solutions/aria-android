@@ -1,0 +1,222 @@
+package com.solutions5060.aria.wear.call
+
+import com.solutions5060.aria.originate.OriginatePush
+import com.solutions5060.aria.originate.ReferOutcome
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import uniffi.aria_mobile.CallState
+import uniffi.aria_mobile.EndReason
+
+class WatchCallReducerTest {
+    private val notEmergency: (String) -> Boolean = { false }
+
+    private fun reduce(
+        current: WatchCall?,
+        event: WatchCallEvent,
+        now: Long = 1_000L,
+        isEmergency: (String) -> Boolean = notEmergency,
+    ) = WatchCallReducer.reduce(current, event, now, isEmergency)
+
+    private fun push(token: String = "token1", originate: OriginatePush? = null) =
+        CallPush(token, "sip:+13035550100@pbx.example.com", "Alex", "https://push.example.com", originate)
+
+    private fun ringing(token: String = "token1", originate: OriginatePush? = null): WatchCall =
+        reduce(null, WatchCallEvent.Push(push(token, originate))).call!!
+
+    private fun dialing(destination: String = "102", isEmergency: (String) -> Boolean = notEmergency): WatchCall =
+        reduce(null, WatchCallEvent.Dial(destination, "out-1"), isEmergency = isEmergency).call!!
+
+    private fun active(): WatchCall {
+        val connecting = reduce(ringing(), WatchCallEvent.Answer).call!!
+        return reduce(connecting, WatchCallEvent.Engine(connecting.callId!!, CallState.CONNECTED, null)).call!!
+    }
+
+    @Test
+    fun pushRingsAndShowsIncoming() {
+        val update = reduce(null, WatchCallEvent.Push(push()))
+        val call = update.call!!
+        assertEquals(WatchCallPhase.Ringing, call.phase)
+        assertEquals(WatchCallDirection.INCOMING, call.direction)
+        assertEquals("token1", call.callToken)
+        assertEquals("Alex", call.remoteName)
+        assertEquals(listOf<WatchCallEffect>(WatchCallEffect.ShowIncoming(call)), update.effects)
+    }
+
+    @Test
+    fun secondPushWhileInCallIsBusy() {
+        val current = active()
+        val update = reduce(current, WatchCallEvent.Push(push("token2")))
+        assertEquals(current, update.call)
+        assertEquals(
+            listOf(WatchCallEffect.RejectBusy("token2"), WatchCallEffect.PostMissed("+13035550100", "Alex")),
+            update.effects,
+        )
+    }
+
+    @Test
+    fun duplicatePushIsDropped() {
+        val first = ringing()
+        val update = reduce(first, WatchCallEvent.Push(push()))
+        assertEquals(first, update.call)
+        assertTrue(update.effects.isEmpty())
+    }
+
+    @Test
+    fun answerConnects() {
+        val answered = reduce(ringing(), WatchCallEvent.Answer)
+        val connecting = answered.call!!
+        assertEquals(WatchCallPhase.Connecting, connecting.phase)
+        assertTrue(WatchCallEffect.StopRinging in answered.effects)
+        val connected = reduce(connecting, WatchCallEvent.Engine(connecting.callId!!, CallState.CONNECTED, null), now = 5_000L)
+        val call = connected.call!!
+        assertEquals(WatchCallPhase.Active, call.phase)
+        assertEquals(5_000L, call.connectedAtElapsed)
+        assertTrue(WatchCallEffect.StartForeground in connected.effects)
+    }
+
+    @Test
+    fun answeredElsewhereEndsQuietly() {
+        val call = ringing()
+        val update = reduce(call, WatchCallEvent.Engine(call.callId!!, CallState.ENDED, EndReason.ANSWERED_ELSEWHERE))
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.ANSWERED_ELSEWHERE), update.call!!.phase)
+        assertTrue(WatchCallEffect.StopRinging in update.effects)
+        assertFalse(update.effects.any { it is WatchCallEffect.PostMissed })
+        assertFalse(update.effects.any { it is WatchCallEffect.OfferOtherMode })
+    }
+
+    @Test
+    fun pushAfterCallerCanceledEndsQuietly() {
+        val call = ringing()
+        val update = reduce(call, WatchCallEvent.Engine(call.callId!!, CallState.ENDED, EndReason.CALLER_CANCELLED))
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.CALLER_CANCELED), update.call!!.phase)
+        assertEquals(1, update.effects.count { it is WatchCallEffect.PostMissed })
+        assertFalse(update.effects.any { it is WatchCallEffect.OfferOtherMode })
+        // A late repeat of the same end changes nothing.
+        assertTrue(reduce(update.call, WatchCallEvent.Engine(call.callId, CallState.ENDED, EndReason.CALLER_CANCELLED)).effects.isEmpty())
+    }
+
+    @Test
+    fun declineEnds() {
+        val update = reduce(ringing(), WatchCallEvent.Decline)
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.DECLINED), update.call!!.phase)
+        assertTrue(WatchCallEffect.StopRinging in update.effects)
+        assertFalse(update.effects.any { it is WatchCallEffect.PostMissed })
+    }
+
+    @Test
+    fun failureOffersOtherMode() {
+        val update = reduce(dialing("102"), WatchCallEvent.Failed(WatchEndReason.NO_NETWORK))
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.NO_NETWORK), update.call!!.phase)
+        assertTrue(WatchCallEffect.OfferOtherMode("102", WatchEndReason.NO_NETWORK) in update.effects)
+        assertTrue(WatchCallEffect.StopForeground in update.effects)
+    }
+
+    @Test
+    fun microphoneDeniedOffersOtherMode() {
+        val update = reduce(dialing("102"), WatchCallEvent.Failed(WatchEndReason.NO_MICROPHONE))
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.NO_MICROPHONE), update.call!!.phase)
+        assertTrue(WatchCallEffect.OfferOtherMode("102", WatchEndReason.NO_MICROPHONE) in update.effects)
+    }
+
+    @Test
+    fun microphoneDeniedOnAnswerOffersOtherMode() {
+        val update = reduce(ringing(), WatchCallEvent.Failed(WatchEndReason.NO_MICROPHONE))
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.NO_MICROPHONE), update.call!!.phase)
+        assertTrue(WatchCallEffect.StopRinging in update.effects)
+        assertTrue(WatchCallEffect.OfferOtherMode("+13035550100", WatchEndReason.NO_MICROPHONE) in update.effects)
+        assertFalse(update.effects.any { it is WatchCallEffect.PostMissed })
+    }
+
+    @Test
+    fun emergencyNeverOffersOtherMode() {
+        val isEmergency: (String) -> Boolean = { it == "911" }
+        // The reducer never starts a call to an emergency number...
+        val refused = reduce(null, WatchCallEvent.Dial("911", "out-1"), isEmergency = isEmergency)
+        assertNull(refused.call)
+        assertTrue(refused.effects.isEmpty())
+        // ...and even a call already under way to one is never offered to another device.
+        val call = dialing("911")
+        val update = reduce(call, WatchCallEvent.Failed(WatchEndReason.NO_NETWORK), isEmergency = isEmergency)
+        assertFalse(update.effects.any { it is WatchCallEffect.OfferOtherMode })
+    }
+
+    @Test
+    fun originateReferDialsOnce() {
+        val marker = OriginatePush("o-1", "+13035550100")
+        val connecting = reduce(ringing(originate = marker), WatchCallEvent.Answer).call!!
+        // The originate leg carries no audio: no microphone service for it.
+        val connected = reduce(connecting, WatchCallEvent.Engine(connecting.callId!!, CallState.CONNECTED, null))
+        assertFalse(WatchCallEffect.StartForeground in connected.effects)
+        val update = reduce(connected.call, WatchCallEvent.Refer(ReferOutcome.Dial("+13035550100")))
+        assertEquals(listOf<WatchCallEffect>(WatchCallEffect.DialOut("+13035550100")), update.effects)
+        // The outgoing call replaces the originate leg.
+        val dialed = reduce(update.call, WatchCallEvent.Dial("+13035550100", "out-2"))
+        assertEquals(WatchCallDirection.OUTGOING, dialed.call!!.direction)
+        assertEquals("out-2", dialed.call?.callId)
+        // A second REFER for the replaced leg dials nothing.
+        assertTrue(reduce(dialed.call, WatchCallEvent.Refer(ReferOutcome.Dial("+13035550100"))).effects.isEmpty())
+    }
+
+    @Test
+    fun originateReferToEmergencyIsRefused() {
+        val marker = OriginatePush("o-1", "911")
+        val connecting = reduce(ringing(originate = marker), WatchCallEvent.Answer).call!!
+        val refused = reduce(connecting, WatchCallEvent.Refer(ReferOutcome.Refused), isEmergency = { it == "911" })
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.FAILED), refused.call!!.phase)
+        assertFalse(refused.effects.any { it is WatchCallEffect.DialOut })
+        assertFalse(refused.effects.any { it is WatchCallEffect.OfferOtherMode })
+        // A REFER naming an emergency number is refused here too, whatever the watcher said.
+        val dial = reduce(connecting, WatchCallEvent.Refer(ReferOutcome.Dial("911")), isEmergency = { it == "911" })
+        assertFalse(dial.effects.any { it is WatchCallEffect.DialOut })
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.FAILED), dial.call!!.phase)
+    }
+
+    @Test
+    fun movedEndsWithMoved() {
+        val update = reduce(active(), WatchCallEvent.MovedTo("Pixel 9"))
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.MOVED), update.call!!.phase)
+        assertTrue(WatchCallEffect.StopForeground in update.effects)
+        // The far end's BYE for the moved leg may arrive first: the call still reads as moved, with nothing to redo.
+        val call = active()
+        val byeFirst = reduce(call, WatchCallEvent.Engine(call.callId!!, CallState.ENDED, EndReason.REMOTE_HANGUP)).call
+        val late = reduce(byeFirst, WatchCallEvent.MovedTo("Pixel 9"))
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.MOVED), late.call!!.phase)
+        assertTrue(late.effects.isEmpty())
+        // Move is only for an answered call.
+        assertEquals(WatchCallPhase.Ringing, reduce(ringing(), WatchCallEvent.MovedTo("Pixel 9")).call!!.phase)
+    }
+
+    @Test
+    fun endedStopsForeground() {
+        val hungUp = reduce(active(), WatchCallEvent.Hangup)
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.HUNG_UP), hungUp.call!!.phase)
+        assertTrue(WatchCallEffect.StopForeground in hungUp.effects)
+        val call = active()
+        val remote = reduce(call, WatchCallEvent.Engine(call.callId!!, CallState.ENDED, EndReason.REMOTE_HANGUP))
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.REMOTE_HUNG_UP), remote.call!!.phase)
+        assertTrue(WatchCallEffect.StopForeground in remote.effects)
+        assertFalse(remote.effects.any { it is WatchCallEffect.OfferOtherMode })
+    }
+
+    @Test
+    fun engineUnavailableWhileRingingIsMissed() {
+        val update = reduce(ringing(), WatchCallEvent.Failed(WatchEndReason.ENGINE_UNAVAILABLE))
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.ENGINE_UNAVAILABLE), update.call!!.phase)
+        assertTrue(WatchCallEffect.StopRinging in update.effects)
+        assertTrue(update.effects.any { it is WatchCallEffect.PostMissed })
+    }
+
+    @Test
+    fun holdAndMuteFollowTheUser() {
+        val call = active()
+        val held = reduce(call, WatchCallEvent.Hold(true)).call!!
+        assertEquals(WatchCallPhase.Held, held.phase)
+        assertEquals(WatchCallPhase.Active, reduce(held, WatchCallEvent.Hold(false)).call!!.phase)
+        assertTrue(reduce(call, WatchCallEvent.Muted(true)).call!!.muted)
+        // Events for some other call are ignored.
+        assertEquals(call, reduce(call, WatchCallEvent.Engine("other", CallState.ENDED, EndReason.REMOTE_HANGUP)).call)
+    }
+}

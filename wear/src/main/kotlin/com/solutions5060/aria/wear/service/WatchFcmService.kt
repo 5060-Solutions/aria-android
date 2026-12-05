@@ -5,6 +5,7 @@ import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
 import com.solutions5060.aria.pbx.withAuth
 import com.solutions5060.aria.service.GatewayDeviceIds
 import com.solutions5060.aria.service.PbxApiClient
@@ -15,6 +16,8 @@ import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchPbxAuth
 import com.solutions5060.aria.wear.account.WatchRegistration
 import com.solutions5060.aria.wear.account.WatchRegistrationResult
+import com.solutions5060.aria.wear.call.CallPush
+import com.solutions5060.aria.wear.call.WatchCallManager
 import com.solutions5060.aria.wear.status.WatchStatus
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
@@ -39,8 +42,16 @@ internal object WatchPush {
     }
 }
 
-/** Receives Firebase tokens and pushes. Call routing grows in later tasks. */
+/** Receives Firebase tokens and pushes: a call push rings the watch. */
 class WatchFcmService : FirebaseMessagingService() {
+
+    override fun onMessageReceived(message: RemoteMessage) {
+        // Neither the data nor the token is logged: the token is a secret.
+        val push = CallPush.from(message.data) ?: return
+        Log.i(TAG, "Incoming call push")
+        // Rings first, then builds the engine; this is Firebase's background thread, so blocking is fine.
+        WatchCallManager.onPush(applicationContext, push)
+    }
 
     override fun onNewToken(token: String) {
         val appContext = applicationContext

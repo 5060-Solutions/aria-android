@@ -35,9 +35,11 @@ import kotlinx.coroutines.withContext
  * Where to talk: the watch, or one of the user's other devices. Tap on Call lands
  * here; a long-press lands here with [quick] set and goes straight on when the
  * remembered choice still works. Only a pick in this list is remembered.
+ * With [watchDisabled] (the call just failed on the watch) the watch is shown
+ * but cannot be picked, and nothing is chosen without the user.
  */
 @Composable
-fun TalkOnScreen(destination: String, onRoute: (CallRoute) -> Unit, quick: Boolean = false) {
+fun TalkOnScreen(destination: String, onRoute: (CallRoute) -> Unit, quick: Boolean = false, watchDisabled: Boolean = false) {
     val context = LocalContext.current.applicationContext
     val model: RemoteCallViewModel = viewModel()
     val state by model.state.collectAsStateWithLifecycle()
@@ -51,14 +53,15 @@ fun TalkOnScreen(destination: String, onRoute: (CallRoute) -> Unit, quick: Boole
     // The emergency check runs first and needs neither the watch status nor the PBX.
     LaunchedEffect(Unit) {
         val last = withContext(Dispatchers.IO) { store.load() }
-        var step = TalkOnEntry.start(destination, quick, last, null, WatchEmergency::isEmergency)
+        val quickPick = quick && !watchDisabled
+        var step = TalkOnEntry.start(destination, quickPick, last, null, WatchEmergency::isEmergency)
         if (step == TalkOnStart.Go(CallRoute.Emergency(destination))) {
             onRoute((step as TalkOnStart.Go).route)
             return@LaunchedEffect
         }
         withContext(Dispatchers.IO) { WatchStatus.refresh(context) }
         if (step == TalkOnStart.NeedStatus) {
-            step = TalkOnEntry.start(destination, quick, last, WatchStatus.current.value, WatchEmergency::isEmergency)
+            step = TalkOnEntry.start(destination, quickPick, last, WatchStatus.current.value, WatchEmergency::isEmergency)
         }
         when (step) {
             is TalkOnStart.Go -> onRoute(step.route)
@@ -69,7 +72,7 @@ fun TalkOnScreen(destination: String, onRoute: (CallRoute) -> Unit, quick: Boole
                 model.load()
             }
             else -> {
-                awaitingList = quick && !settled
+                awaitingList = quickPick && !settled
                 model.load()
             }
         }
@@ -77,7 +80,9 @@ fun TalkOnScreen(destination: String, onRoute: (CallRoute) -> Unit, quick: Boole
 
     val devices: List<MoveDevice> = (state as? OriginateState.Choosing)?.devices.orEmpty()
     val listed = state is OriginateState.Choosing || state is OriginateState.Failed
-    val options = TalkOnOptions.build(destination, watch, devices, ownRegistrationId = null)
+    val options = TalkOnOptions.build(destination, watch, devices, ownRegistrationId = null).map {
+        if (watchDisabled && it.target == TalkOn.Watch) it.copy(enabled = false, reason = null) else it
+    }
 
     // Long-press with a remembered device (or nothing): once the list is in, the router decides.
     LaunchedEffect(awaitingList, listed) {

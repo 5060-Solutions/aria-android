@@ -18,4 +18,18 @@ class WearManifestTest {
     @Test
     fun declaresTheWatchCapability() =
         assertTrue(File("src/main/res/values/wear.xml").readText().contains("<item>aria_wear_app</item>"))
+
+    @Test
+    fun callServiceIsForPhoneCallsAndTheMicrophone() = assertTrue(
+        Regex("WatchCallService\"\\s+android:exported=\"false\"\\s+android:foregroundServiceType=\"phoneCall\\|microphone\"")
+            .containsMatchIn(manifest),
+    )
+
+    @Test
+    fun callScreenShowsOverTheLockScreen() {
+        val activity = Regex("<activity\\s+android:name=\"\\.call\\.WatchCallActivity\"[^>]*>").find(manifest)?.value.orEmpty()
+        assertTrue(activity.contains("android:showWhenLocked=\"true\""))
+        assertTrue(activity.contains("android:turnScreenOn=\"true\""))
+        assertTrue(activity.contains("android:exported=\"false\""))
+    }
 }

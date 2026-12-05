@@ -1,0 +1,99 @@
+package com.solutions5060.aria.wear.call
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
+import androidx.core.content.ContextCompat
+import com.solutions5060.aria.originate.OriginateCall
+import com.solutions5060.aria.ui.components.PhoneFormat
+import com.solutions5060.aria.wear.R
+import com.solutions5060.aria.wear.WatchNotifications
+import com.solutions5060.aria.wear.WearMainActivity
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * The ring: a full-screen call notification with Answer and Decline only (no
+ * "answer on phone"), insistent until the call is answered, declined or gone.
+ * Also the missed-call notification.
+ */
+object IncomingCallNotification {
+    const val ID = 8101
+    private const val MISSED_ID_BASE = 8200
+    private val missedIds = AtomicInteger(0)
+
+    private const val REQUEST_SHOW = 1
+    private const val REQUEST_ANSWER = 2
+    private const val REQUEST_DECLINE = 3
+    private const val REQUEST_MISSED = 4
+
+    /** What the ring shows as the caller: "Your call to …" for an originate ring. */
+    fun title(context: Context, call: WatchCall): String = call.originate?.let {
+        context.getString(R.string.wear_your_call_to, OriginateCall.shownNumber(it.to))
+    } ?: call.remoteName ?: PhoneFormat.display(call.remote).ifBlank { context.getString(R.string.wear_unknown_caller) }
+
+    fun show(context: Context, call: WatchCall) {
+        if (!canNotify(context)) return
+        val name = title(context, call)
+        val person = Person.Builder().setName(name).setImportant(true).build()
+        val screen = PendingIntent.getActivity(
+            context, REQUEST_SHOW, WatchCallActivity.intent(context), FLAGS,
+        )
+        val answer = PendingIntent.getActivity(
+            context, REQUEST_ANSWER, WatchCallActivity.intent(context, WatchCallActivity.ACTION_ANSWER), FLAGS,
+        )
+        val decline = PendingIntent.getBroadcast(
+            context, REQUEST_DECLINE, CallActionReceiver.intent(context, CallActionReceiver.ACTION_DECLINE), FLAGS,
+        )
+        val notification = NotificationCompat.Builder(context, WatchNotifications.CHANNEL_INCOMING)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(name)
+            .setContentText(context.getString(R.string.wear_incoming_call))
+            .setStyle(NotificationCompat.CallStyle.forIncomingCall(person, decline, answer))
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setOngoing(true)
+            .setContentIntent(screen)
+            .setFullScreenIntent(screen, true)
+            .build()
+        // Rings and vibrates until canceled, as a phone call does.
+        notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        manager(context)?.notify(ID, notification)
+    }
+
+    fun cancel(context: Context) {
+        manager(context)?.cancel(ID)
+    }
+
+    fun postMissed(context: Context, remote: String, remoteName: String?) {
+        if (!canNotify(context)) return
+        val open = PendingIntent.getActivity(
+            context,
+            REQUEST_MISSED,
+            Intent(context, WearMainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            FLAGS,
+        )
+        val who = remoteName ?: PhoneFormat.display(remote).ifBlank { context.getString(R.string.wear_unknown_caller) }
+        val notification = NotificationCompat.Builder(context, WatchNotifications.CHANNEL_MISSED)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(context.getString(R.string.wear_missed_call))
+            .setContentText(who)
+            .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        manager(context)?.notify(MISSED_ID_BASE + missedIds.getAndIncrement() % 50, notification)
+    }
+
+    private fun canNotify(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun manager(context: Context): NotificationManager? = context.getSystemService(NotificationManager::class.java)
+
+    private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+}

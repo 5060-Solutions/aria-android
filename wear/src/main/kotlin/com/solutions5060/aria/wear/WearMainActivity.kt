@@ -1,8 +1,18 @@
 package com.solutions5060.aria.wear
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import com.solutions5060.aria.wear.call.WatchEmergency
 import com.solutions5060.aria.wear.status.WatchLineStatus
 import com.solutions5060.aria.wear.status.WatchStatus
 import com.solutions5060.aria.wear.ui.Routes
@@ -10,6 +20,13 @@ import com.solutions5060.aria.wear.ui.WearNav
 import com.solutions5060.aria.wear.ui.theme.WearTheme
 
 class WearMainActivity : ComponentActivity() {
+
+    /** A number to pick another device for, after a call failed on the watch. */
+    private var talkElsewhere by mutableStateOf<String?>(null)
+
+    // Incoming calls ring as notifications: without this permission the watch could never ring.
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WatchStatus.refresh(this)
@@ -17,6 +34,45 @@ class WearMainActivity : ComponentActivity() {
             WatchLineStatus.UNPAIRED, WatchLineStatus.NEEDS_PAIRING -> Routes.PAIR_FROM_PHONE
             else -> Routes.HOME
         }
-        setContent { WearTheme { WearNav(startRoute = start) } }
+        if (savedInstanceState == null) {
+            talkElsewhere = talkElsewhereNumber(intent)
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        setContent {
+            WearTheme {
+                WearNav(
+                    startRoute = start,
+                    talkElsewhere = talkElsewhere,
+                    onTalkElsewhereShown = { talkElsewhere = null },
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        talkElsewhereNumber(intent)?.let { talkElsewhere = it }
+    }
+
+    /**
+     * This activity is exported (the launcher), so the extra only ever opens the
+     * Talk on picker, where the user still chooses; emergency numbers are ignored.
+     */
+    private fun talkElsewhereNumber(intent: Intent?): String? =
+        intent?.getStringExtra(EXTRA_TALK_ELSEWHERE)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && it.length <= MAX_NUMBER_LENGTH && !WatchEmergency.isEmergency(it) }
+
+    companion object {
+        private const val EXTRA_TALK_ELSEWHERE = "com.solutions5060.aria.wear.extra.TALK_ELSEWHERE"
+        private const val MAX_NUMBER_LENGTH = 64
+
+        /** The Talk on picker for [number], with the watch left out. */
+        fun talkElsewhereIntent(context: Context, number: String): Intent =
+            Intent(context, WearMainActivity::class.java)
+                .putExtra(EXTRA_TALK_ELSEWHERE, number)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }

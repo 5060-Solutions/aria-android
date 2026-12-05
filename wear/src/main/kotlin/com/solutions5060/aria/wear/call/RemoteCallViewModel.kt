@@ -4,10 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.solutions5060.aria.move.MoveDevice
-import com.solutions5060.aria.move.MoveJson
 import com.solutions5060.aria.originate.OriginateFlow
 import com.solutions5060.aria.originate.OriginateState
-import com.solutions5060.aria.pbx.withAuth
 import com.solutions5060.aria.service.GatewayDeviceIds
 import com.solutions5060.aria.wear.account.WatchApi
 import kotlinx.coroutines.Dispatchers
@@ -20,15 +18,12 @@ import kotlinx.coroutines.launch
 class RemoteCallViewModel(app: Application) : AndroidViewModel(app) {
     private val auth = WatchApi.auth(app)
 
-    @Volatile
-    private var ownCache: Pair<String, String>? = null
-
     private val flow = OriginateFlow(
         api = WatchOriginateApi(
             client = { WatchApi.client(app) },
             auth = auth,
             sipInstance = { GatewayDeviceIds.of(app).sipInstance() },
-            ownRegistrationId = ::ownRegistration,
+            ownRegistrationId = { WatchOwnRegistration.resolve(app) },
         ),
         isEmergency = WatchEmergency::isEmergency,
         pause = { delay(it) },
@@ -37,19 +32,6 @@ class RemoteCallViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<OriginateState> = flow.state
 
     private var job: Job? = null
-
-    /** This watch's own registration id, or null when the PBX has none (it is then simply not left out of the list). */
-    private fun ownRegistration(): String? {
-        val urn = GatewayDeviceIds.of(getApplication()).sipInstance() ?: return null
-        ownCache?.takeIf { it.first == urn }?.let { return it.second }
-        val id = try {
-            MoveJson.device(auth.withAuth { WatchApi.client(getApplication()).currentDevice(it, urn) })?.registrationId
-        } catch (_: Exception) {
-            null
-        }
-        if (id != null) ownCache = urn to id
-        return id
-    }
 
     /** Lists the devices that can place a call. */
     fun load() {

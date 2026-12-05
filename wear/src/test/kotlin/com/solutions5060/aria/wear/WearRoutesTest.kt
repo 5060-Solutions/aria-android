@@ -20,4 +20,10 @@ class WearRoutesTest {
         // No raw '+' remains, so URLDecoder matches what Uri.decode does for this output.
         assertEquals(name, URLDecoder.decode(Routes.enc(name), "UTF-8"))
     }
+
+    @Test
+    fun talkOnCanLeaveTheWatchOut() {
+        assertEquals("talk_on/102?quick=false&noWatch=true", Routes.talkOn("102", noWatch = true))
+        assertEquals("talk_on/102?quick=true&noWatch=false", Routes.talkOn("102", quick = true))
+    }
 }

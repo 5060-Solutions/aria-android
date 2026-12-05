@@ -8,20 +8,20 @@ import com.solutions5060.aria.service.DnsServers
 import com.solutions5060.aria.service.GatewayDeviceIds
 import com.solutions5060.aria.service.GatewayTokenRenewal
 import com.solutions5060.aria.service.PbxApiClient
+import com.solutions5060.aria.wear.WatchScope
 import com.solutions5060.aria.wear.account.NeedsPairingException
 import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchGateway
 import com.solutions5060.aria.wear.account.WatchPbxAuth
 import com.solutions5060.aria.wear.account.WearPlatform
+import com.solutions5060.aria.wear.call.WatchCallManager
 import com.solutions5060.aria.wear.status.WatchStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import uniffi.aria_mobile.AriaMobileEngine
 import uniffi.aria_mobile.AudioCodec
-import uniffi.aria_mobile.CallInfo
-import uniffi.aria_mobile.CallOffer
 import uniffi.aria_mobile.DeviceRegistration
 import uniffi.aria_mobile.GatewayConfig
-import uniffi.aria_mobile.MediaStats
-import uniffi.aria_mobile.MobileEventHandler
 import uniffi.aria_mobile.MobileException
 import uniffi.aria_mobile.SipCredentials
 
@@ -36,7 +36,7 @@ object WatchEngine {
     private const val TAG = "WatchEngine"
 
     /** The fixed codec order on the watch. */
-    private val CODECS = listOf(AudioCodec.OPUS, AudioCodec.PCMU, AudioCodec.PCMA)
+    internal val CODECS = listOf(AudioCodec.OPUS, AudioCodec.PCMU, AudioCodec.PCMA)
 
     @Volatile
     private var engine: AriaMobileEngine? = null
@@ -46,10 +46,6 @@ object WatchEngine {
 
     @Volatile
     private var renewal: GatewayTokenRenewal? = null
-
-    /** The call and registration events; Task 8 replaces the no-op with the call manager's handler. */
-    @Volatile
-    var eventHandler: MobileEventHandler = NoopEventHandler
 
     /** The running engine, or one built from the stored gateway token; null when unpaired or never registered. */
     @Synchronized
@@ -84,6 +80,29 @@ object WatchEngine {
     /** Runs an engine call, renewing the gateway token and retrying once on a rejection. Blocks. */
     fun <T> withAuthRetry(context: Context, call: () -> T): T = tokenRenewal(context).retryOnAuthFailure(call)
 
+    /** A call is starting: the next media callback may open the microphone and speaker. */
+    fun beginCallAudio() {
+        audioBridge?.beginCall()
+    }
+
+    /** The call is over: close the microphone and speaker. */
+    fun endCallAudio() {
+        audioBridge?.stop()
+    }
+
+    /** The gateway rejected the token outside a request we can retry: renew it in the background. */
+    fun renewTokenInBackground(context: Context) {
+        val appContext = context.applicationContext
+        WatchScope.scope.launch(Dispatchers.IO) {
+            try {
+                val tokens = tokenRenewal(appContext)
+                tokens.renew(tokens.generation)
+            } catch (e: Exception) {
+                Log.w(TAG, "Token renewal failed: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
     /** Drops the running engine. */
     @Synchronized
     fun reset() {
@@ -116,7 +135,7 @@ object WatchEngine {
         DnsServers.apply(context, newEngine)
         val bridge = AudioBridge(context)
         newEngine.setAudioBridge(bridge)
-        newEngine.setEventHandler(eventHandler)
+        newEngine.setEventHandler(WatchCallManager.eventHandler)
         newEngine.setCodecPreferences(CODECS)
         val tokens = tokenRenewal(context)
         val seen = tokens.generation
@@ -162,15 +181,6 @@ object WatchEngine {
                 }
             },
         ).also { renewal = it }
-    }
-
-    private object NoopEventHandler : MobileEventHandler {
-        override fun onRegistrationChanged(deviceId: String, status: String, error: String?) = Unit
-        override fun onIncomingCall(offer: CallOffer) = Unit
-        override fun onCallStateChanged(info: CallInfo) = Unit
-        override fun onMediaStats(callId: String, stats: MediaStats) = Unit
-        override fun onError(context: String, message: String) = Unit
-        override fun onAuthRequired() = Unit
     }
 }
 

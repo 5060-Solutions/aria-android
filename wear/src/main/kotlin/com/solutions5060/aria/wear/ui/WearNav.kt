@@ -18,6 +18,7 @@ import com.solutions5060.aria.wear.call.EmergencyDialScreen
 import com.solutions5060.aria.wear.call.RemoteCallScreen
 import com.solutions5060.aria.wear.call.RemoteCallViewModel
 import com.solutions5060.aria.wear.call.TalkOnScreen
+import com.solutions5060.aria.wear.call.WatchCallManager
 import com.solutions5060.aria.wear.call.WatchEmergency
 import com.solutions5060.aria.wear.home.HomeScreen
 import com.solutions5060.aria.wear.home.HomeViewModel
@@ -49,10 +50,9 @@ object Routes {
     const val RECENTS = "recents"
     const val KEYPAD = "keypad"
     const val NUMBER = "number/{number}?name={name}"
-    const val TALK_ON = "talk_on/{number}?quick={quick}"
+    const val TALK_ON = "talk_on/{number}?quick={quick}&noWatch={noWatch}"
     const val REMOTE_CALL = "remote_call/{number}/{deviceId}?label={label}"
     const val EMERGENCY = "emergency/{number}"
-    const val IN_CALL = "in_call"
     const val VOICEMAIL = "voicemail"
     const val VOICEMAIL_DETAIL = "voicemail/{id}"
     const val FORWARDING = "forwarding"
@@ -71,8 +71,12 @@ object Routes {
     fun number(number: String, name: String?): String =
         "number/${enc(number)}?name=${enc(name.orEmpty())}"
 
-    /** [quick]: a long-press on Call, which uses the remembered choice instead of asking. */
-    fun talkOn(number: String, quick: Boolean = false): String = "talk_on/${enc(number)}?quick=$quick"
+    /**
+     * [quick]: a long-press on Call, which uses the remembered choice instead of asking.
+     * [noWatch]: the call just failed on the watch, so the watch is shown but cannot be picked.
+     */
+    fun talkOn(number: String, quick: Boolean = false, noWatch: Boolean = false): String =
+        "talk_on/${enc(number)}?quick=$quick&noWatch=$noWatch"
 
     fun remoteCall(number: String, deviceId: String, label: String): String =
         "remote_call/${enc(number)}/${enc(deviceId)}?label=${enc(label)}"
@@ -84,7 +88,6 @@ object Routes {
 
 // Routes still shown as placeholders; later tasks replace them one by one.
 private val allRoutes = listOf(
-    Routes.IN_CALL,
     Routes.VOICEMAIL,
     Routes.VOICEMAIL_DETAIL,
     Routes.FORWARDING,
@@ -94,13 +97,20 @@ private val allRoutes = listOf(
 )
 
 @Composable
-fun WearNav(startRoute: String) {
+fun WearNav(startRoute: String, talkElsewhere: String? = null, onTalkElsewhereShown: () -> Unit = {}) {
     val navController = rememberSwipeDismissableNavController()
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    // The one place a call on the watch starts. Task 8 replaces the body with WatchCallManager.dial(destination).
-    val onWatchCall: (String, NavOptionsBuilder.() -> Unit) -> Unit = { _, options ->
-        navController.navigate(Routes.IN_CALL, options)
+    // The one place a call on the watch starts: the call screen takes over, and the screen that asked is left.
+    val onWatchCall: (String) -> Unit = { destination ->
+        WatchCallManager.dial(context, destination)
+        navController.popBackStack()
+    }
+    // A call failed on the watch: pick another device for the same number.
+    LaunchedEffect(talkElsewhere) {
+        val number = talkElsewhere ?: return@LaunchedEffect
+        if (startRoute == Routes.HOME) navController.navigate(Routes.talkOn(number, noWatch = true))
+        onTalkElsewhereShown()
     }
     AppScaffold {
         SwipeDismissableNavHost(navController = navController, startDestination = startRoute) {
@@ -138,17 +148,23 @@ fun WearNav(startRoute: String) {
                         type = NavType.BoolType
                         defaultValue = false
                     },
+                    navArgument("noWatch") {
+                        type = NavType.BoolType
+                        defaultValue = false
+                    },
                 ),
             ) { entry ->
                 val number = entry.arguments?.getString("number").orEmpty()
                 val quick = entry.arguments?.getBoolean("quick") ?: false
+                val noWatch = entry.arguments?.getBoolean("noWatch") ?: false
                 TalkOnScreen(
                     destination = number,
                     quick = quick,
+                    watchDisabled = noWatch,
                     onRoute = { route ->
                         val leavePicker: NavOptionsBuilder.() -> Unit = { popUpTo(Routes.TALK_ON) { inclusive = true } }
                         when (route) {
-                            is CallRoute.OnWatch -> onWatchCall(route.destination, leavePicker)
+                            is CallRoute.OnWatch -> onWatchCall(route.destination)
                             is CallRoute.OnDevice ->
                                 navController.navigate(Routes.remoteCall(route.destination, route.device.registrationId, route.device.label), leavePicker)
                             is CallRoute.Emergency -> navController.navigate(Routes.emergency(route.destination), leavePicker)
@@ -175,7 +191,7 @@ fun WearNav(startRoute: String) {
                 RemoteCallScreen(
                     state = state,
                     onTryWatch = if (tryWatch) {
-                        { onWatchCall(number) { popUpTo(Routes.REMOTE_CALL) { inclusive = true } } }
+                        { onWatchCall(number) }
                     } else {
                         null
                     },

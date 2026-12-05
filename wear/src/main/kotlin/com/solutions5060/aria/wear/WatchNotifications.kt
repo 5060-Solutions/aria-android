@@ -9,6 +9,7 @@ object WatchNotifications {
     const val CHANNEL_ONGOING = "wear_ongoing_call"
     const val CHANNEL_MESSAGES = "wear_messages"
     const val CHANNEL_VOICEMAIL = "wear_voicemail"
+    const val CHANNEL_MISSED = "wear_missed_calls"
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -23,6 +24,11 @@ object WatchNotifications {
                     CHANNEL_ONGOING,
                     context.getString(R.string.wear_channel_ongoing),
                     NotificationManager.IMPORTANCE_LOW,
+                ),
+                NotificationChannel(
+                    CHANNEL_MISSED,
+                    context.getString(R.string.wear_channel_missed),
+                    NotificationManager.IMPORTANCE_DEFAULT,
                 ),
                 NotificationChannel(
                     CHANNEL_MESSAGES,

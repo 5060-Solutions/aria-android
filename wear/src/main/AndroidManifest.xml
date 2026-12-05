@@ -63,6 +63,26 @@
             </intent-filter>
         </service>
 
+        <!-- The call on the watch: the ring, the controls and why it ended; shown over the lock screen. -->
+        <activity
+            android:name=".call.WatchCallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:taskAffinity="com.solutions5060.aria.wear.call"
+            android:turnScreenOn="true" />
+
+        <!-- Runs only between a call's start and its end. -->
+        <service
+            android:name=".call.WatchCallService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall|microphone" />
+
+        <receiver
+            android:name=".call.CallActionReceiver"
+            android:exported="false" />
+
         <service
             android:name=".service.WatchFcmService"
             android:exported="false">
