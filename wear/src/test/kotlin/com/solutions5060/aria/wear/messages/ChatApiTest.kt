@@ -34,13 +34,13 @@ class ChatApiTest {
     }
 
     @Test
-    fun noAccessIsAFailure() {
+    fun noAccessIsItsOwnState() {
         pbx.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"forbidden"}"""))
         try {
             chat().conversations()
-            fail("expected the failure")
-        } catch (e: PbxApiClient.HttpException) {
-            assertEquals(403, e.code)
+            fail("expected no access")
+        } catch (_: NoChatAccessException) {
+            // The 403 is not an HttpException failure.
         }
     }
 
@@ -63,7 +63,7 @@ class ChatApiTest {
             ),
         )
         val peers = chat().conversations()
-        assertEquals(listOf(ChatPeer("e2", "Sam", "102", 2, "Hi", "2026-12-05T10:00:00Z", true)), peers)
+        assertEquals(listOf(ChatPeer("e2", "Sam", "102", 2, "Hi", "2026-12-05T10:00:00Z")), peers)
     }
 
     @Test

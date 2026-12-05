@@ -123,23 +123,54 @@ class MessagesViewModelTest {
     }
 
     @Test
-    fun noChatAccessIsStatedToo() = runTest(dispatcher) {
+    fun noChatAccessHidesChatWithoutAFailure() = runTest(dispatcher) {
         chatAnswer = { MockResponse().setResponseCode(403).setBody("""{"error":"forbidden"}""") }
         val vm = model()
         vm.refresh()
         dispatcher.scheduler.advanceUntilIdle()
-        assertTrue(vm.state.value.chatFailed)
+        assertFalse(vm.state.value.chatAccess)
+        assertFalse(vm.state.value.chatFailed)
         assertEquals(1, vm.state.value.inboxes.size)
     }
 
     @Test
-    fun aChatFailureDoesNotReportAnUndercount() = runTest(dispatcher) {
+    fun noChatAccessStillReportsSmsUnread() = runTest(dispatcher) {
+        chatAnswer = { MockResponse().setResponseCode(403) }
+        val counts = mutableListOf<Int>()
+        val vm = model { counts += it }
+        vm.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+        lastAt = "2026-12-05T11:00:00Z"
+        vm.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf(0, 2), counts)
+    }
+
+    @Test
+    fun aChatFailureReportsSmsPlusTheLastKnownChatUnread() = runTest(dispatcher) {
+        val counts = mutableListOf<Int>()
+        chatAnswer = {
+            MockResponse().setBody("""[{"peer_id":"e2","extension_number":"102","display_name":"Sam","last_message_preview":"Hi","last_message_at":"2026-12-05T10:00:00Z","last_message_from_me":false,"unread_count":1}]""")
+        }
+        val vm = model { counts += it }
+        vm.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+        chatAnswer = { MockResponse().setResponseCode(500) }
+        lastAt = "2026-12-05T11:00:00Z"
+        vm.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(vm.state.value.chatFailed)
+        assertEquals("two SMS threads plus the retained chat message", 3, counts.last())
+    }
+
+    @Test
+    fun aChatFailureNeverLoadedReportsSmsOnly() = runTest(dispatcher) {
         chatAnswer = { MockResponse().setResponseCode(500) }
         val counts = mutableListOf<Int>()
         val vm = model { counts += it }
         vm.refresh()
         dispatcher.scheduler.advanceUntilIdle()
-        assertEquals(emptyList<Int>(), counts)
+        assertEquals(listOf(0), counts)
     }
 
     @Test

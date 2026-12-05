@@ -9,6 +9,9 @@ import org.json.JSONObject
 /** The account has no tenant id, which the PBX needs to send a chat message. */
 class NoTenantException : IllegalStateException("No tenant")
 
+/** The PBX answered 403: this user has no chat access, which is a state rather than a failure. */
+class NoChatAccessException : IllegalStateException("No chat access")
+
 /** Someone this extension chats with: [extensionId] is the PBX id, [number] the extension number. */
 data class ChatPeer(
     val extensionId: String,
@@ -18,8 +21,6 @@ data class ChatPeer(
     val lastBody: String,
     /** RFC 3339. */
     val lastAt: String,
-    /** The last message is the account's own. */
-    val lastFromMe: Boolean = false,
 )
 
 /** One internal chat message; it is the peer's when [fromExtensionId] is the peer's id. */
@@ -39,9 +40,15 @@ class ChatApi(
     private val tenantId: () -> String?,
 ) {
 
-    /** The people this extension chats with, newest first; any failure (403, 404, network) is thrown. */
-    fun conversations(): List<ChatPeer> =
+    /**
+     * The people this extension chats with, newest first. Throws [NoChatAccessException] on 403 and
+     * the original failure on anything else (404, 5xx, network).
+     */
+    fun conversations(): List<ChatPeer> = try {
         parsePeers(auth.withAuth { api.chatConversations(it, auth.extensionId(), CONVERSATIONS) })
+    } catch (e: PbxApiClient.HttpException) {
+        if (e.code == 403) throw NoChatAccessException() else throw e
+    }
 
     /** The conversation with [peerId], in the order the PBX gives it. */
     fun messages(peerId: String): List<ChatMessage> =
@@ -68,7 +75,6 @@ class ChatApi(
                 unread = j.optInt("unread_count", 0),
                 lastBody = j.optString("last_message_preview"),
                 lastAt = j.optString("last_message_at"),
-                lastFromMe = j.optBoolean("last_message_from_me", false),
             )
         }
     }

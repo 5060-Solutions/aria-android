@@ -54,6 +54,13 @@ class PbxApiClientChatTest {
     }
 
     @Test
+    fun conversationListTakesACustomLimit() {
+        pbx.enqueue(MockResponse().setBody("[]"))
+        client().chatConversations("jwt", "e1", limit = 100)
+        assertEquals("/api/v1/extensions/e1/chat/conversations?limit=100", pbx.takeRequest().path)
+    }
+
+    @Test
     fun conversationListIsThePublishedRoute() {
         pbx.enqueue(MockResponse().setBody("[]"))
         client().chatConversations("jwt", "e1")

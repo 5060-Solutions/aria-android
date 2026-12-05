@@ -130,9 +130,9 @@ fun MessagesScreen(onOpenThread: (didId: String, number: String) -> Unit, onOpen
                     },
                 )
             }
-            // Chat is always listed; its failure or emptiness is stated right under the header.
-            item { ListHeader { Text(stringResource(R.string.wear_messages_chat)) } }
-            if (state.chatFailed) {
+            // Chat is listed unless this user has no access; its failure or emptiness is stated under the header.
+            if (state.chatAccess) item { ListHeader { Text(stringResource(R.string.wear_messages_chat)) } }
+            if (state.chatAccess && state.chatFailed) {
                 item {
                     Text(
                         text = stringResource(R.string.wear_chat_unavailable),
@@ -142,7 +142,7 @@ fun MessagesScreen(onOpenThread: (didId: String, number: String) -> Unit, onOpen
                         textAlign = TextAlign.Center,
                     )
                 }
-            } else if (chats.isEmpty()) {
+            } else if (state.chatAccess && chats.isEmpty()) {
                 item {
                     Text(
                         text = stringResource(R.string.wear_chat_empty),

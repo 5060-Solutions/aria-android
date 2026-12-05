@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
  * [error] is null when fine; an empty string means a failure the PBX gave no reason for (the
  * screen words it in the user's language), otherwise it is the PBX's own message. [thread] holds
  * at most [MessagesViewModel.THREAD_MESSAGES] messages, newest first as the PBX sends them.
+ * [chatAccess] is false when the PBX answered 403 for the chat list: Chat is then hidden entirely.
  * [chatFailed] says the chat list did not load (SMS is unaffected); [chats] then keeps what showed before.
  * [unread] holds [unreadKey]s. [loadFailed] says the last list load did not complete,
  * [threadLoadFailed] the last thread load.
@@ -36,6 +37,7 @@ data class MessagesUiState(
     val inboxes: List<Inbox> = emptyList(),
     val conversations: Map<String, List<Conversation>> = emptyMap(),
     val chats: List<ChatPeer> = emptyList(),
+    val chatAccess: Boolean = true,
     val chatFailed: Boolean = false,
     val thread: MessageThread? = null,
     val sending: Boolean = false,
@@ -103,17 +105,22 @@ class MessagesViewModel(
         }
         // A chat failure is stated under the Chat header and never fails SMS or the refresh.
         var chatFailed = false
+        var chatAccess = true
         val chats = try {
             withContext(io) { chat.conversations() }
         } catch (e: CancellationException) {
             throw e
+        } catch (_: NoChatAccessException) {
+            chatAccess = false
+            emptyList()
         } catch (_: Exception) {
             chatFailed = true
             _state.value.chats
         }
-        _state.update { it.copy(chats = chats, chatFailed = chatFailed, loadFailed = failed, loaded = true) }
-        // A partial load would undercount, so only a complete one updates the tile.
-        if (!failed && !chatFailed) onUnreadCount(_state.value.unread.size + chats.sumOf { it.unread })
+        _state.update { it.copy(chats = chats, chatAccess = chatAccess, chatFailed = chatFailed, loadFailed = failed, loaded = true) }
+        // A partial SMS load would undercount, so only a complete one updates the tile. A chat failure
+        // still reports, with the chat unread last known (zero if never loaded).
+        if (!failed) onUnreadCount(_state.value.unread.size + chats.sumOf { it.unread })
     }
 
     /** Just the inboxes, for the number screen's Message button; a failure leaves the button out. */
