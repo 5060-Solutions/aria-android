@@ -6,6 +6,8 @@ import com.solutions5060.aria.AppScope
 import com.solutions5060.aria.pbx.StoredPbxAuth
 import com.solutions5060.aria.pbx.withAuth
 import com.solutions5060.aria.security.SecurePrefs
+import com.solutions5060.aria.move.CallMoveCoordinator
+import com.solutions5060.aria.service.DiagLog
 import com.solutions5060.aria.service.EngineManager
 import com.solutions5060.aria.service.PbxApiClient
 import kotlinx.coroutines.launch
@@ -59,8 +61,46 @@ object WatchPairing {
                     val client = PbxApiClient(auth.apiUrl())
                     auth.withAuth { client.unregisterDevice(it, deviceId) }
                 },
+                announceUnpaired = { deviceId -> connectedSync(appContext).onUnpaired(deviceId) },
                 clock = System::currentTimeMillis,
             ).also { instance = it }
+        }
+    }
+
+    @Volatile
+    private var syncInstance: WatchConnectedSync? = null
+
+    /** Tells the PBX whether the watch is connected; see [WatchConnectedSync]. */
+    fun connectedSync(context: Context): WatchConnectedSync {
+        val appContext = context.applicationContext
+        return syncInstance ?: synchronized(this) {
+            syncInstance ?: WatchConnectedSync(
+                store = PrefsWatchPairingStore(appContext),
+                scope = AppScope.scope,
+                clock = System::currentTimeMillis,
+                post = { _, body ->
+                    val auth = StoredPbxAuth(appContext)
+                    val urn = CallMoveCoordinator.sipInstance(appContext)
+                    auth.withAuth { PbxApiClient(auth.apiUrl()).reportProximity(it, urn, body) }
+                },
+                log = { DiagLog.log("watch", it) },
+            ).also { syncInstance = it }
+        }
+    }
+
+    /** App start: reads whether the watch is reachable now and reports it (only if paired). */
+    fun syncConnection(context: Context) {
+        val appContext = context.applicationContext
+        if (!PrefsWatchPairingStore(appContext).paired) return
+        AppScope.scope.launch {
+            val connected = try {
+                GmsWatchLink(appContext).watchNode() != null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@launch
+            }
+            connectedSync(appContext).onLink(connected)
         }
     }
 
@@ -74,8 +114,18 @@ object WatchPairing {
         val jwt = SecurePrefs.getString(appContext, "jwt", null)?.ifEmpty { null }
         val apiUrl = appContext.getSharedPreferences(EngineManager.PREFS_NAME, Context.MODE_PRIVATE)
             .getString("api_url", "")?.ifEmpty { null }
+        val urn = runCatching { CallMoveCoordinator.sipInstance(appContext) }.getOrNull()
         AppScope.scope.launch {
             controller.unpair(
+                announce = { deviceId ->
+                    if (jwt != null && apiUrl != null && urn != null) {
+                        connectedSync(appContext).onUnpaired(deviceId) { _, body ->
+                            PbxApiClient(apiUrl).reportProximity(jwt, urn, body)
+                        }
+                    } else {
+                        connectedSync(appContext).onUnpaired(deviceId) { _, _ -> }
+                    }
+                },
                 unregister = { deviceId ->
                     if (jwt != null && apiUrl != null) PbxApiClient(apiUrl).unregisterDevice(jwt, deviceId)
                 },

@@ -1,9 +1,12 @@
 package com.solutions5060.aria.watch
 
+import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
+import com.solutions5060.aria.AppScope
+import kotlinx.coroutines.launch
 
-/** Receives the watch's answers: the pair result and a watch-side sign-out. */
+/** Receives the watch's answers (the pair result, a watch-side sign-out) and whether the watch is connected. */
 class PhoneWearListenerService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         val controller = WatchPairing.controller(this)
@@ -13,5 +16,12 @@ class PhoneWearListenerService : WearableListenerService() {
             WatchPaths.WATCH_SIGNED_OUT ->
                 controller.onWatchSignedOut(WatchPairingState.fromBytes(event.data) ?: return)
         }
+    }
+
+    override fun onCapabilityChanged(info: CapabilityInfo) {
+        if (info.name != WatchPaths.CAPABILITY_WATCH) return
+        val connected = info.nodes.isNotEmpty()
+        val app = applicationContext
+        AppScope.scope.launch { WatchPairing.connectedSync(app).onLink(connected) }
     }
 }

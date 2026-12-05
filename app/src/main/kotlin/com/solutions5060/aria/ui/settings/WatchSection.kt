@@ -30,7 +30,17 @@ fun WatchSettingsRow() {
         status = status,
         onToggle = { on ->
             // The app scope, so leaving Settings does not abandon a pairing in progress.
-            AppScope.scope.launch { if (on) controller.pair() else controller.unpair() }
+            AppScope.scope.launch {
+                if (on) {
+                    controller.pair()
+                    // Paired just now: the watch is connected, so tell the PBX.
+                    if (controller.status.value is WatchPairingStatus.Paired) {
+                        WatchPairing.connectedSync(context).onLink(true)
+                    }
+                } else {
+                    controller.unpair()
+                }
+            }
         },
     )
 }

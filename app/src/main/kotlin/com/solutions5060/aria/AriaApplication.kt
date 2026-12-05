@@ -82,6 +82,8 @@ class AriaApplication : Application() {
         Log.i(TAG, "Network monitor started")
         // Reports which network this phone is on, and when it leaves one during another device's call.
         com.solutions5060.aria.proximity.ProximityMonitor.start(this)
+        // Tells the PBX whether the paired watch is connected (nothing without a paired watch).
+        com.solutions5060.aria.watch.WatchPairing.syncConnection(this)
 
         // Back in the foreground: build the engine if there is none (started
         // offline, or a push-only process), or confirm the registration.

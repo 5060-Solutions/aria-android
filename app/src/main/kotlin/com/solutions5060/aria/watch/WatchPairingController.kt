@@ -51,6 +51,8 @@ class WatchPairingController(
     private val account: (generation: Long) -> WatchAccountPayload?,
     private val unregisterOnPbx: (deviceId: String) -> Unit,
     private val clock: () -> Long,
+    /** Best effort: tells the PBX the watch is no longer connected (before its device is removed). */
+    private val announceUnpaired: suspend (deviceId: String) -> Unit = {},
     private val pairTimeoutMillis: Long = 60_000L,
     /** Runs the cleanup for a pair result nobody is waiting for, off the caller's thread. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
@@ -174,10 +176,18 @@ class WatchPairingController(
      * before failed. [unregister] lets sign-out use values captured before the
      * account is cleared.
      */
-    suspend fun unpair(unregister: (deviceId: String) -> Unit = unregisterOnPbx) {
+    suspend fun unpair(
+        unregister: (deviceId: String) -> Unit = unregisterOnPbx,
+        announce: suspend (deviceId: String) -> Unit = announceUnpaired,
+    ) {
         pending?.result?.cancel()
         pending = null
         store.deviceId?.let { id ->
+            try {
+                announce(id)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+            }
             try {
                 unregister(id)
             } catch (_: Exception) {
@@ -197,7 +207,17 @@ class WatchPairingController(
     /** The watch signed itself out: turn the switch off, unless a newer pairing exists. */
     fun onWatchSignedOut(state: WatchPairingState) {
         if (!store.paired || !WatchPairingRules.mustWipe(state, store.generation)) return
+        val id = store.deviceId
         clearPairing()
+        if (id != null) {
+            scope.launch {
+                try {
+                    announceUnpaired(id)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                }
+            }
+        }
     }
 
     private fun clearPairing() {
