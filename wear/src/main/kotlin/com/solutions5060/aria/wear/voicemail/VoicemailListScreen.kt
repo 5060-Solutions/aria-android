@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
@@ -47,9 +48,10 @@ fun VoicemailListContent(state: VoicemailState, onOpen: (id: String) -> Unit, on
         } else {
             // Unread first, each group keeping the PBX's newest-first order.
             val ordered = s.messages.sortedBy { it.read }
-            val listState = rememberScalingLazyListState()
+            // No header: the first item rests in the center, not half under the clock.
+            val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
             ScreenScaffold(scrollState = listState) {
-                ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
+                ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth(), autoCentering = AutoCenteringParams(itemIndex = 0)) {
                     items(ordered, key = { it.id }) { message -> VoicemailRow(message, onOpen) }
                 }
             }
@@ -73,11 +75,11 @@ private fun VoicemailRow(message: VoicemailMessage, onOpen: (String) -> Unit) {
     Button(
         onClick = { onOpen(message.id) },
         modifier = Modifier.fillMaxWidth(),
-        label = { Text(callerLabel(message), fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        label = { Text(callerLabel(message), fontWeight = weight, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         secondaryLabel = {
             Text(
                 "${VoicemailJson.displayTime(message.createdAt)} · ${VoicemailJson.displayDuration(message.durationSecs)}",
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         },

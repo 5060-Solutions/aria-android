@@ -179,16 +179,6 @@ fun VoicemailDetailContent(
                     textAlign = TextAlign.Center,
                 )
             }
-            message.transcription?.let { transcript ->
-                item {
-                    Text(
-                        text = stringResource(R.string.wear_voicemail_transcript),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                item { Text(text = transcript, style = MaterialTheme.typography.bodyMedium) }
-            }
             if (output == AudioOutput.NONE) {
                 item {
                     Text(
@@ -219,6 +209,24 @@ fun VoicemailDetailContent(
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            // After Play, so the main action is in view without scrolling past a long transcript.
+            message.transcription?.let { transcript ->
+                item {
+                    Text(
+                        text = stringResource(R.string.wear_voicemail_transcript),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                item {
+                    Text(
+                        text = transcript,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }

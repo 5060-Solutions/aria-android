@@ -22,6 +22,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
@@ -97,9 +98,10 @@ fun MessagesContent(
         return
     }
 
-    val listState = rememberScalingLazyListState()
+    // No header: the first item rests in the center, not half under the clock.
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     ScreenScaffold(scrollState = listState) {
-        ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
+        ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth(), autoCentering = AutoCenteringParams(itemIndex = 0)) {
             // First, so a failed load says so without scrolling.
             if (state.loadFailed) {
                 item {
@@ -128,7 +130,7 @@ fun MessagesContent(
                     onClick = { onOpenThread(didId, conversation.remoteNumber) },
                     modifier = Modifier.fillMaxWidth(),
                     label = {
-                        Text(PhoneFormat.display(conversation.remoteNumber), fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(PhoneFormat.display(conversation.remoteNumber), fontWeight = weight, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     },
                     secondaryLabel = {
                         Text(
@@ -168,7 +170,7 @@ fun MessagesContent(
                     onClick = { onOpenChat(peer.extensionId) },
                     modifier = Modifier.fillMaxWidth(),
                     label = {
-                        Text(peer.name.ifBlank { peer.number }, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(peer.name.ifBlank { peer.number }, fontWeight = weight, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     },
                     secondaryLabel = { Text(peer.lastBody, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )

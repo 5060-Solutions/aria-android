@@ -143,7 +143,7 @@ fun ThreadContent(
                 when (val row = rows[i]) {
                     is ThreadRow.Message -> MessageBubble(row.message)
                     is ThreadRow.Link -> FilledTonalButton(onClick = { onCall(row.number) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("${stringResource(R.string.wear_call)} ${PhoneFormat.display(row.number)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${stringResource(R.string.wear_call)} ${PhoneFormat.display(row.number)}", maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

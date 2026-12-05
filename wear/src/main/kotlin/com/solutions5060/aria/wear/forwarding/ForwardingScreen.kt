@@ -18,6 +18,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.MaterialTheme
@@ -74,7 +75,8 @@ fun ForwardingContent(
     onToggle: (type: ForwardType, forward: CallForward?, on: Boolean) -> Unit,
     onPickDestination: (ForwardType) -> Unit,
 ) {
-    val listState = rememberScalingLazyListState()
+    // No header: the first item rests in the center, not half under the clock.
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val message = when {
         state.loadFailed -> stringResource(R.string.wear_forward_load_failed)
         state.error != null -> state.error.orEmpty().ifEmpty { stringResource(R.string.wear_forward_save_failed) }
@@ -82,7 +84,7 @@ fun ForwardingContent(
     }
 
     ScreenScaffold(scrollState = listState) {
-        ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
+        ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth(), autoCentering = AutoCenteringParams(itemIndex = 0)) {
             // Above the chips so a refused change shows its reason without scrolling.
             message?.let { text ->
                 item {
@@ -101,7 +103,7 @@ fun ForwardingContent(
                     onCheckedChange = onDnd,
                     enabled = state.dnd != null && !state.busy,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.wear_dnd), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { Text(stringResource(R.string.wear_dnd), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 )
             }
             for (type in ForwardingRules.ORDER) {
@@ -148,7 +150,7 @@ private fun ForwardRow(
         toggleContentDescription = title,
         enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
-        label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        secondaryLabel = { Text(secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        label = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        secondaryLabel = { Text(secondary, maxLines = 2, overflow = TextOverflow.Ellipsis) },
     )
 }
