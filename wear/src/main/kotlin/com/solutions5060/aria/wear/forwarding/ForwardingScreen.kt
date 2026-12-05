@@ -150,7 +150,9 @@ private fun ForwardRow(
         toggleContentDescription = title,
         enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
+        // The title may wrap at a word ("Always / forward") but is never cut; the destination keeps to one
+        // line and ends in an ellipsis (the picker shows it whole).
         label = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        secondaryLabel = { Text(secondary, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        secondaryLabel = { Text(secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     )
 }

@@ -21,8 +21,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,7 +68,7 @@ fun KeypadScreen(
                 )
                 if (typed.isNotEmpty()) {
                     Key(
-                        label = "",
+                        label = null,
                         icon = R.drawable.ic_keypad_delete,
                         description = stringResource(R.string.wear_keypad_delete),
                         modifier = Modifier.fillMaxHeight().weight(0.6f),
@@ -122,13 +122,17 @@ fun KeypadScreen(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Key(
-    label: String,
+    /** The key's text; null for a key drawn as [icon]. */
+    label: String?,
     modifier: Modifier,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
-    description: String? = null,
-    /** Drawn instead of [label]: an icon keeps its size and place where a glyph from a fallback font would not. */
+    /**
+     * Drawn instead of a label, with [description] as its only spoken name: an icon keeps its size and
+     * place where a glyph from a fallback font would not.
+     */
     @DrawableRes icon: Int? = null,
+    description: String? = null,
 ) {
     Box(
         modifier
@@ -136,16 +140,12 @@ private fun Key(
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .combinedClickable(
                 role = Role.Button,
-                onClickLabel = description,
                 onClick = onClick,
                 onLongClick = onLongClick,
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) {
-            Icon(painterResource(icon), contentDescription = description, modifier = Modifier.size(18.dp))
-        } else {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = Color.Unspecified)
-        }
+        icon?.let { Icon(painterResource(it), contentDescription = description, modifier = Modifier.size(18.dp)) }
+        label?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = Color.Unspecified) }
     }
 }

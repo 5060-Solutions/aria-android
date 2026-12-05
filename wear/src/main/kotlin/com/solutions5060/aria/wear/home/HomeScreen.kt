@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.AlertDialog
@@ -151,7 +152,9 @@ private fun HomeTile(label: String, badge: Int, modifier: Modifier, onClick: () 
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
     ) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            FitText(label, style = MaterialTheme.typography.labelSmall)
+            // Below the usual 12 sp floor: at the largest font size "Voicemail" and "Messages" only fit a
+            // half-width tile at 10 sp, and a whole word beats an ellipsis on the main actions.
+            FitText(label, style = MaterialTheme.typography.labelSmall, minSize = 10.sp)
             if (badge > 0) {
                 FitText(badge.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }

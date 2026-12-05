@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,7 +29,9 @@ import com.solutions5060.aria.wear.ui.FitText
 @Composable
 fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> Unit) {
     val context = LocalContext.current
-    Box(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 18.dp), contentAlignment = Alignment.Center) {
+    // At large font sizes a two-line name pushes Answer and Decline into the round edge: keep it to one line there.
+    val nameLines = if (LocalDensity.current.fontScale > LARGE_FONT_SCALE) 1 else 2
+    Box(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = stringResource(R.string.wear_incoming_call),
@@ -39,7 +42,7 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
                 text = IncomingCallNotification.title(context, call),
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                maxLines = nameLines,
                 overflow = TextOverflow.Ellipsis,
             )
             if (call.remoteName != null && call.originate == null) {
@@ -73,3 +76,5 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
 }
 
 private val ButtonPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+
+private const val LARGE_FONT_SCALE = 1.15f
