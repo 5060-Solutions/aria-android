@@ -38,7 +38,12 @@ private val Rows = listOf("123", "456", "789", "*0#")
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun KeypadScreen(onCall: (number: String) -> Unit, onQuickCall: (number: String) -> Unit) {
+fun KeypadScreen(
+    onCall: (number: String) -> Unit,
+    onQuickCall: ((number: String) -> Unit)?,
+    /** The bottom button's label; Call unless another screen reuses the keypad to pick a number. */
+    actionLabel: String = stringResource(R.string.wear_call),
+) {
     var typed by rememberSaveable { mutableStateOf("") }
     Column(
         Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = 10.dp),
@@ -90,14 +95,14 @@ fun KeypadScreen(onCall: (number: String) -> Unit, onQuickCall: (number: String)
                 .combinedClickable(
                     enabled = enabled,
                     role = Role.Button,
-                    onLongClickLabel = stringResource(R.string.wear_call_quick),
+                    onLongClickLabel = if (onQuickCall != null) stringResource(R.string.wear_call_quick) else null,
                     onClick = { onCall(typed) },
-                    onLongClick = { onQuickCall(typed) },
+                    onLongClick = onQuickCall?.let { quick -> { quick(typed) } },
                 ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                stringResource(R.string.wear_call),
+                actionLabel,
                 color = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

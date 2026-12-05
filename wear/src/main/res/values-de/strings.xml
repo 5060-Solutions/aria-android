@@ -96,4 +96,14 @@
     <string name="wear_voicemail_bluetooth_settings">Bluetooth-Einstellungen öffnen</string>
     <string name="wear_voicemail_play_failed">Diese Nachricht konnte nicht abgespielt werden.</string>
     <string name="wear_voicemail_delete_failed">Diese Nachricht konnte nicht gelöscht werden.</string>
+    <string name="wear_dnd">Nicht stören</string>
+    <string name="wear_forward_always">Immer weiterleiten</string>
+    <string name="wear_forward_busy">Bei Besetzt</string>
+    <string name="wear_forward_no_answer">Bei Nichtannahme</string>
+    <string name="wear_forward_after">Nach %1$d s</string>
+    <string name="wear_forward_pick">Weiterleiten an</string>
+    <string name="wear_forward_enter_number">Nummer eingeben</string>
+    <string name="wear_forward_emergency">Anrufe können nicht an Notrufnummern weitergeleitet werden.</string>
+    <string name="wear_forward_not_set">Nicht festgelegt</string>
+    <string name="wear_forward_save_failed">Die Änderung konnte nicht gespeichert werden.</string>
 </resources>

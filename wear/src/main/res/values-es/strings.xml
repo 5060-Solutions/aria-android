@@ -96,4 +96,14 @@
     <string name="wear_voicemail_bluetooth_settings">Abrir ajustes de Bluetooth</string>
     <string name="wear_voicemail_play_failed">No se pudo reproducir este mensaje de voz.</string>
     <string name="wear_voicemail_delete_failed">No se pudo eliminar este mensaje de voz.</string>
+    <string name="wear_dnd">No molestar</string>
+    <string name="wear_forward_always">Desviar siempre</string>
+    <string name="wear_forward_busy">Si está ocupado</string>
+    <string name="wear_forward_no_answer">Si no contesta</string>
+    <string name="wear_forward_after">Tras %1$d s</string>
+    <string name="wear_forward_pick">Desviar a</string>
+    <string name="wear_forward_enter_number">Introduce un número</string>
+    <string name="wear_forward_emergency">Las llamadas no se pueden desviar a números de emergencia.</string>
+    <string name="wear_forward_not_set">Sin definir</string>
+    <string name="wear_forward_save_failed">No se pudo guardar el cambio.</string>
 </resources>

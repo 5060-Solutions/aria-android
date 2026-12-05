@@ -20,6 +20,9 @@ import com.solutions5060.aria.wear.call.RemoteCallViewModel
 import com.solutions5060.aria.wear.call.TalkOnScreen
 import com.solutions5060.aria.wear.call.WatchCallManager
 import com.solutions5060.aria.wear.call.WatchEmergency
+import com.solutions5060.aria.pbx.ForwardType
+import com.solutions5060.aria.wear.forwarding.ForwardDestinationScreen
+import com.solutions5060.aria.wear.forwarding.ForwardingScreen
 import com.solutions5060.aria.wear.home.HomeScreen
 import com.solutions5060.aria.wear.home.HomeViewModel
 import com.solutions5060.aria.wear.keypad.KeypadScreen
@@ -58,6 +61,7 @@ object Routes {
     const val VOICEMAIL = "voicemail"
     const val VOICEMAIL_DETAIL = "voicemail/{id}"
     const val FORWARDING = "forwarding"
+    const val FORWARD_DESTINATION = "forwarding/{type}"
     const val MESSAGES = "messages"
     const val THREAD = "thread/{didId}/{number}"
     const val CHAT = "chat/{peerId}"
@@ -85,6 +89,8 @@ object Routes {
 
     fun emergency(number: String): String = "emergency/${enc(number)}"
 
+    fun forwardDestination(type: ForwardType): String = "forwarding/${enc(type.wire)}"
+
     fun voicemail(id: String): String = "voicemail/${enc(id)}"
 
     fun thread(didId: String, number: String): String = "thread/${enc(didId)}/${enc(number)}"
@@ -92,7 +98,6 @@ object Routes {
 
 // Routes still shown as placeholders; later tasks replace them one by one.
 private val allRoutes = listOf(
-    Routes.FORWARDING,
     Routes.MESSAGES,
     Routes.THREAD,
     Routes.CHAT,
@@ -242,6 +247,16 @@ fun WearNav(startRoute: String, talkElsewhere: String? = null, onTalkElsewhereSh
                     onCallBack = { navController.navigate(Routes.talkOn(it)) },
                     onDeleted = { navController.popBackStack() },
                 )
+            }
+            composable(Routes.FORWARDING) {
+                ForwardingScreen(onPickDestination = { navController.navigate(Routes.forwardDestination(it)) })
+            }
+            composable(
+                route = Routes.FORWARD_DESTINATION,
+                arguments = placeholderArguments(Routes.FORWARD_DESTINATION),
+            ) { entry ->
+                val type = ForwardType.fromWire(entry.arguments?.getString("type").orEmpty())
+                if (type != null) ForwardDestinationScreen(type = type, onDone = { navController.popBackStack() })
             }
             for (route in allRoutes) {
                 composable(

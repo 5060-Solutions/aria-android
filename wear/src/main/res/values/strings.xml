@@ -96,4 +96,14 @@
     <string name="wear_voicemail_bluetooth_settings">Open Bluetooth settings</string>
     <string name="wear_voicemail_play_failed">Couldn\'t play this voicemail.</string>
     <string name="wear_voicemail_delete_failed">Couldn\'t delete this voicemail.</string>
+    <string name="wear_dnd">Do Not Disturb</string>
+    <string name="wear_forward_always">Always forward</string>
+    <string name="wear_forward_busy">When busy</string>
+    <string name="wear_forward_no_answer">When not answered</string>
+    <string name="wear_forward_after">After %1$d s</string>
+    <string name="wear_forward_pick">Forward to</string>
+    <string name="wear_forward_enter_number">Enter a number</string>
+    <string name="wear_forward_emergency">Calls can\u0027t be forwarded to emergency numbers.</string>
+    <string name="wear_forward_not_set">Not set</string>
+    <string name="wear_forward_save_failed">Couldn\u0027t save the change.</string>
 </resources>
