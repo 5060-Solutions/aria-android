@@ -94,4 +94,6 @@
     <string name="wear_voicemail_no_output">Connectez un casque pour écouter.</string>
     <string name="wear_voicemail_transcript">Transcription</string>
     <string name="wear_voicemail_bluetooth_settings">Ouvrir les réglages Bluetooth</string>
+    <string name="wear_voicemail_play_failed">Impossible de lire ce message vocal.</string>
+    <string name="wear_voicemail_delete_failed">Impossible de supprimer ce message vocal.</string>
 </resources>

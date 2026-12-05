@@ -66,11 +66,10 @@ private fun Detail(
     val context = LocalContext.current
     val player = remember { WatchVoicemailPlayer(context) }
     var output by remember { mutableStateOf(AudioOutputs.current(context)) }
-    var playing by remember { mutableStateOf(false) }
+    var playback by remember { mutableStateOf(PlaybackState.IDLE) }
     var audio by remember { mutableStateOf<String?>(null) }
-    var loadingAudio by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var deleteFailed by remember { mutableStateOf(false) }
 
     // Back from Bluetooth settings, a newly connected headset is picked up.
     LifecycleResumeEffect(Unit) {
@@ -138,46 +137,46 @@ private fun Detail(
                 Button(
                     onClick = {
                         output = AudioOutputs.current(context)
-                        when {
-                            output == AudioOutput.NONE || loadingAudio -> Unit
-                            playing -> {
-                                player.pause()
-                                playing = false
-                            }
-                            audio != null -> {
-                                player.play(audio.orEmpty()) {
-                                    playing = false
-                                    audio = null
-                                }
-                                playing = true
-                            }
-                            else -> {
-                                loadingAudio = true
-                                failed = false
-                                model.audioUrl(message.id) { url ->
-                                    loadingAudio = false
-                                    if (url == null) {
-                                        failed = true
-                                    } else {
-                                        audio = url
-                                        playing = true
-                                        player.play(url) {
-                                            playing = false
-                                            audio = null
-                                        }
-                                    }
+                        if (output == AudioOutput.NONE || playback == PlaybackState.LOADING) return@Button
+                        val previous = playback
+                        playback = Playback.next(previous, PlaybackEvent.TAP)
+                        val onStarted = { playback = Playback.next(playback, PlaybackEvent.STARTED) }
+                        val onDone = {
+                            playback = Playback.next(playback, PlaybackEvent.FINISHED)
+                            audio = null
+                        }
+                        val onError = {
+                            playback = Playback.next(playback, PlaybackEvent.ERROR)
+                            audio = null
+                        }
+                        when (previous) {
+                            PlaybackState.PLAYING -> player.pause()
+                            PlaybackState.PAUSED -> player.play(audio.orEmpty(), onStarted, onDone, onError)
+                            else -> model.audioUrl(message.id) { url ->
+                                if (url == null) {
+                                    onError()
+                                } else {
+                                    audio = url
+                                    player.play(url, onStarted, onDone, onError)
                                 }
                             }
                         }
                     },
-                    enabled = output != AudioOutput.NONE,
+                    enabled = output != AudioOutput.NONE && playback != PlaybackState.LOADING,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(stringResource(if (playing) R.string.wear_voicemail_pause else R.string.wear_voicemail_play))
+                    Text(stringResource(if (playback == PlaybackState.PLAYING) R.string.wear_voicemail_pause else R.string.wear_voicemail_play))
                 }
             }
-            if (failed) {
-                item { Text(stringResource(R.string.wear_error_load), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall) }
+            if (playback == PlaybackState.FAILED) {
+                item {
+                    Text(
+                        stringResource(R.string.wear_voicemail_play_failed),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
             item {
                 FilledTonalButton(
@@ -187,8 +186,24 @@ private fun Detail(
                 ) { Text(stringResource(R.string.wear_voicemail_call_back)) }
             }
             item {
-                FilledTonalButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(
+                    onClick = {
+                        deleteFailed = false
+                        confirmDelete = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Text(stringResource(R.string.wear_voicemail_delete))
+                }
+            }
+            if (deleteFailed) {
+                item {
+                    Text(
+                        stringResource(R.string.wear_voicemail_delete_failed),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         }
@@ -202,7 +217,7 @@ private fun Detail(
                 confirmDelete = false
                 player.stop()
                 model.delete(message.id) { ok ->
-                    if (ok) onDeleted() else failed = true
+                    if (ok) onDeleted() else deleteFailed = true
                 }
             }) { Text(stringResource(R.string.wear_voicemail_delete)) }
         },

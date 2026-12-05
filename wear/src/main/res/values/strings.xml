@@ -94,4 +94,6 @@
     <string name="wear_voicemail_no_output">Connect headphones to listen.</string>
     <string name="wear_voicemail_transcript">Transcript</string>
     <string name="wear_voicemail_bluetooth_settings">Open Bluetooth settings</string>
+    <string name="wear_voicemail_play_failed">Couldn\'t play this voicemail.</string>
+    <string name="wear_voicemail_delete_failed">Couldn\'t delete this voicemail.</string>
 </resources>

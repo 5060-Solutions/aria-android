@@ -70,6 +70,18 @@ class WatchVoicemailRepositoryTest {
     }
 
     @Test
+    fun aMessages404IsNotANoBox() {
+        pbx.enqueue(MockResponse().setBody(box))
+        pbx.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"gone"}"""))
+        try {
+            repo().messages()
+            fail("expected HttpException")
+        } catch (e: PbxApiClient.HttpException) {
+            assertEquals(404, e.code)
+        }
+    }
+
+    @Test
     fun unreadCountsUnread() {
         pbx.enqueue(MockResponse().setBody(box))
         pbx.enqueue(MockResponse().setBody("[$oneRead,$oneUnread]"))
