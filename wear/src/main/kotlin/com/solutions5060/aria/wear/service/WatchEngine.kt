@@ -12,7 +12,6 @@ import com.solutions5060.aria.wear.account.NeedsPairingException
 import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchGateway
 import com.solutions5060.aria.wear.account.WatchPbxAuth
-import com.solutions5060.aria.wear.account.WatchRegistration
 import com.solutions5060.aria.wear.account.WearPlatform
 import com.solutions5060.aria.wear.status.WatchStatus
 import uniffi.aria_mobile.AriaMobileEngine
@@ -122,12 +121,19 @@ object WatchEngine {
         val tokens = tokenRenewal(context)
         val seen = tokens.generation
         val response = try {
-            newEngine.registerDevice(registration(credentials, pushToken))
-        } catch (e: MobileException.AuthenticationException) {
-            // The token has expired; this engine is not installed yet, so hand it the new one directly.
-            val fresh = tokens.renewBlocking(seen) ?: throw e
-            newEngine.setGatewayToken(fresh)
-            newEngine.registerDevice(registration(credentials, pushToken))
+            try {
+                newEngine.registerDevice(registration(credentials, pushToken))
+            } catch (e: MobileException.AuthenticationException) {
+                // The token has expired; this engine is not installed yet, so hand it the new one directly.
+                val fresh = tokens.renewBlocking(seen) ?: throw e
+                newEngine.setGatewayToken(fresh)
+                newEngine.registerDevice(registration(credentials, pushToken))
+            }
+        } catch (e: Exception) {
+            // Never installed: release it instead of dropping it.
+            bridge.stop()
+            runCatching { newEngine.close() }
+            throw e
         }
         GatewayDeviceIds.of(context).onRegistered(response.deviceId)
         engine = newEngine
@@ -142,7 +148,11 @@ object WatchEngine {
         val appContext = context.applicationContext
         val store = WatchAccountStore(appContext)
         return GatewayTokenRenewal(
-            WatchRenewalPbx(store),
+            WatchRenewalPbx(
+                store,
+                client = { PbxApiClient(store.account()?.apiUrl ?: throw NeedsPairingException("No account")) },
+                onNeedsPairing = { WatchStatus.markNeedsPairing(appContext) },
+            ),
             install = { token ->
                 store.gatewayToken = token
                 try {
@@ -154,25 +164,6 @@ object WatchEngine {
         ).also { renewal = it }
     }
 
-    /** The PBX calls gateway-token renewal needs, over the watch's own account. */
-    private class WatchRenewalPbx(private val store: WatchAccountStore) : GatewayTokenRenewal.Pbx {
-        private fun client() = PbxApiClient(store.account()?.apiUrl ?: throw NeedsPairingException("No account"))
-
-        private val auth: PbxAuth = WatchPbxAuth(store, ::client) { WatchStatus.markNeedsPairing() }
-
-        override fun sessionJwt(): String? = store.jwt()
-
-        override fun deviceId(): String? = store.pbxDeviceId
-
-        override fun requestGatewayToken(jwt: String, deviceId: String): String =
-            client().renewGatewayToken(jwt, deviceId)
-
-        override fun login(): String = auth.relogin()
-
-        override fun registerDevice(jwt: String): GatewayTokenRenewal.Registration =
-            WatchRegistration.registerWithPbx(store, client(), jwt, store.pushToken.orEmpty())
-    }
-
     private object NoopEventHandler : MobileEventHandler {
         override fun onRegistrationChanged(deviceId: String, status: String, error: String?) = Unit
         override fun onIncomingCall(offer: CallOffer) = Unit
@@ -180,5 +171,34 @@ object WatchEngine {
         override fun onMediaStats(callId: String, stats: MediaStats) = Unit
         override fun onError(context: String, message: String) = Unit
         override fun onAuthRequired() = Unit
+    }
+}
+
+/**
+ * The PBX calls gateway-token renewal needs, over the watch's own account.
+ * Unlike the phone, the watch never registers a new device when the PBX no
+ * longer knows its own (404): that would resurrect a watch the phone removed
+ * while it was off. It is marked as needing to be set up again instead.
+ */
+internal class WatchRenewalPbx(
+    private val store: WatchAccountStore,
+    private val client: () -> PbxApiClient,
+    private val onNeedsPairing: () -> Unit,
+) : GatewayTokenRenewal.Pbx {
+    private val auth: PbxAuth = WatchPbxAuth(store, client, onNeedsPairing)
+
+    override fun sessionJwt(): String? = store.jwt()
+
+    override fun deviceId(): String? = store.pbxDeviceId
+
+    override fun requestGatewayToken(jwt: String, deviceId: String): String =
+        client().renewGatewayToken(jwt, deviceId)
+
+    override fun login(): String = auth.relogin()
+
+    override fun registerDevice(jwt: String): GatewayTokenRenewal.Registration {
+        store.needsPairing = true
+        onNeedsPairing()
+        throw NeedsPairingException("The PBX no longer knows this watch")
     }
 }

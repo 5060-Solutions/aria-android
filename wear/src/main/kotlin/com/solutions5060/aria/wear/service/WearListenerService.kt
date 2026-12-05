@@ -35,7 +35,6 @@ class WearListenerService : WearableListenerService() {
         return WatchPairingHandler(
             store = store,
             register = {
-                WatchStatus.clearNeedsPairing()
                 WatchRegistration.of(this).register()
             },
             wipe = { WatchSignOut.wipe(this) },

@@ -49,7 +49,7 @@ class WatchRegistrationTest {
 
     private fun registration(gw: WatchGateway = gateway): WatchRegistration {
         val auth = WatchPbxAuth(store, ::client) {}
-        return WatchRegistration(::client, auth, store, gw) { pushToken }
+        return WatchRegistration(::client, auth, store, gw, pushToken = { pushToken })
     }
 
     private val loginOk = MockResponse().setBody("""{"token":"jwt","extension_id":"e1","tenant_id":"t1"}""")
@@ -147,5 +147,30 @@ class WatchRegistrationTest {
         pbx.enqueue(registerOk())
         val result = registration(FakeGateway(IOException("down"))).register()
         assertEquals(WatchRegistrationResult.Failed(WatchPairError.NETWORK), result)
+    }
+
+    @Test
+    fun refusedLoginReturnsNeedsPairingAndRemembersIt() {
+        pbx.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
+        assertEquals(WatchRegistrationResult.NeedsPairing, registration().register())
+        assertEquals(0, gateway.calls)
+    }
+
+    @Test
+    fun ownDeviceGoneIsRemembered() {
+        pbx.enqueue(loginOk)
+        pbx.enqueue(MockResponse().setResponseCode(502).setBody("{\"error\":\"x\",\"device_id\":\"d1\"}"))
+        pbx.enqueue(MockResponse().setResponseCode(404).setBody("{}"))
+        registration().register()
+        assertTrue(store.needsPairing)
+    }
+
+    @Test
+    fun gatewayAuthenticationFailureIsSignInFailed() {
+        pbx.enqueue(loginOk)
+        pbx.enqueue(registerOk())
+        val failure = uniffi.aria_mobile.MobileException.AuthenticationException("no")
+        val result = registration(FakeGateway(failure)).register()
+        assertEquals(WatchRegistrationResult.Failed(WatchPairError.SIGN_IN_FAILED), result)
     }
 }

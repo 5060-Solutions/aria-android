@@ -79,6 +79,7 @@ class WatchAccountStore internal constructor(
         plain.putString(KEY_GATEWAY_URL, payload.gatewayUrl)
         plain.putString(KEY_VOICEMAIL_ACCESS, payload.voicemailAccess)
         plain.putLong(KEY_HELD_GENERATION, payload.generation)
+        needsPairing = false
         secure.putString(KEY_SIP_PASSWORD, payload.sipPassword)
     }
 
@@ -95,6 +96,11 @@ class WatchAccountStore internal constructor(
     var pbxDeviceId: String?
         get() = plainString(KEY_DEVICE_ID)
         set(value) = plain.putString(KEY_DEVICE_ID, value)
+
+    /** The PBX refused this account (or no longer knows the device): set up again from the phone. Cleared by [save] and [wipe]. */
+    var needsPairing: Boolean
+        get() = plain.getString(KEY_NEEDS_PAIRING) == "1"
+        set(value) = plain.putString(KEY_NEEDS_PAIRING, if (value) "1" else null)
 
     var gatewayToken: String?
         get() = secureString(KEY_GATEWAY_TOKEN)
@@ -193,6 +199,7 @@ class WatchAccountStore internal constructor(
 
         // Watch-only keys.
         const val KEY_HELD_GENERATION = "watch_held_generation"
+        const val KEY_NEEDS_PAIRING = "watch_needs_pairing"
         const val KEY_LAST_UNPAIRED = "watch_last_unpaired_generation"
     }
 }

@@ -122,4 +122,13 @@ class WatchPairingHandlerTest {
         assertTrue(replies.isEmpty())
         assertEquals(0, wipes)
     }
+
+    @Test
+    fun unpairWithNothingHeldStillRemembersGeneration() {
+        handler.onPairingState(WatchPairingState(20, false).toBytes())
+        assertEquals(20L, store.lastUnpairedGeneration)
+        handler.onPair(testPayload(generation = 20).toBytes())
+        assertEquals(WatchPairError.REJECTED, replies.single().error)
+        assertNull(store.account())
+    }
 }

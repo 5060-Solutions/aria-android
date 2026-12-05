@@ -60,7 +60,7 @@ class WatchFcmService : FirebaseMessagingService() {
         }
         try {
             val client = PbxApiClient(account.apiUrl)
-            WatchPbxAuth(store, { client }) { WatchStatus.markNeedsPairing() }
+            WatchPbxAuth(store, { client }) { WatchStatus.markNeedsPairing(context) }
                 .withAuth { client.updatePushToken(it, deviceId, token) }
         } catch (e: Exception) {
             Log.w(TAG, "PBX push token update failed: ${e.javaClass.simpleName}")

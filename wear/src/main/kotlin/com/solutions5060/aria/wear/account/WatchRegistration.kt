@@ -1,6 +1,7 @@
 package com.solutions5060.aria.wear.account
 
 import android.content.Context
+import android.util.Log
 import com.solutions5060.aria.provisioning.defaultSipPort
 import com.solutions5060.aria.service.GatewayTokenRenewal
 import com.solutions5060.aria.service.PbxApiClient
@@ -8,6 +9,7 @@ import com.solutions5060.aria.watch.WatchPairError
 import com.solutions5060.aria.wear.service.WatchEngine
 import com.solutions5060.aria.wear.service.WatchPush
 import com.solutions5060.aria.wear.status.WatchStatus
+import uniffi.aria_mobile.MobileException
 import uniffi.aria_mobile.SipCredentials
 import java.io.IOException
 
@@ -43,6 +45,7 @@ class WatchRegistration(
     private val store: WatchAccountStore,
     private val gateway: WatchGateway,
     private val pushToken: () -> String,
+    private val log: (String) -> Unit = { Log.w("WatchRegistration", it) },
 ) {
     fun register(): WatchRegistrationResult {
         val token = pushToken()
@@ -60,7 +63,7 @@ class WatchRegistration(
             val gatewayToken = device.gatewayToken?.takeIf { it.isNotEmpty() }
                 ?: pbxClient.renewGatewayToken(jwt, device.deviceId)
             store.gatewayToken = gatewayToken
-            val credentials = store.sipCredentials() ?: return WatchRegistrationResult.NeedsPairing
+            val credentials = store.sipCredentials() ?: return needsPairing()
             val gatewayId = gateway.register(
                 store.gatewayUrl ?: WearPlatform.DEFAULT_GATEWAY_URL,
                 gatewayToken,
@@ -69,20 +72,30 @@ class WatchRegistration(
             )
             WatchRegistrationResult.Registered(device.deviceId, gatewayId)
         } catch (_: NeedsPairingException) {
-            WatchRegistrationResult.NeedsPairing
+            needsPairing()
         } catch (e: PbxApiClient.HttpException) {
             when (e.code) {
                 // The PBX no longer knows the device it issued: pairing starts over.
-                404 -> WatchRegistrationResult.NeedsPairing
+                404 -> needsPairing()
                 401, 403 -> WatchRegistrationResult.Failed(WatchPairError.SIGN_IN_FAILED)
                 else -> WatchRegistrationResult.Failed(WatchPairError.NETWORK)
             }
         } catch (_: IOException) {
             WatchRegistrationResult.Failed(WatchPairError.NETWORK)
-        } catch (_: Exception) {
-            // The gateway refused or could not be reached; the core's errors are not IOExceptions.
+        } catch (_: MobileException.AuthenticationException) {
+            WatchRegistrationResult.Failed(WatchPairError.SIGN_IN_FAILED)
+        } catch (e: Exception) {
+            // The gateway refused or could not be reached. With today's core, the gateway
+            // refusing "wearos" cannot be told apart from a network error.
+            log("Registration failed: ${e.javaClass.simpleName}")
             WatchRegistrationResult.Failed(WatchPairError.NETWORK)
         }
+    }
+
+    /** The result and the persisted status agree: the account is unusable until the phone sets it up again. */
+    private fun needsPairing(): WatchRegistrationResult {
+        store.needsPairing = true
+        return WatchRegistrationResult.NeedsPairing
     }
 
     companion object {
@@ -91,10 +104,10 @@ class WatchRegistration(
             val appContext = context.applicationContext
             val store = WatchAccountStore(appContext)
             val client = { PbxApiClient(store.account()?.apiUrl ?: throw NeedsPairingException("No account")) }
-            val auth = WatchPbxAuth(store, client) { WatchStatus.markNeedsPairing() }
-            return WatchRegistration(client, auth, store, WatchEngine.gateway(appContext)) {
+            val auth = WatchPbxAuth(store, client) { WatchStatus.markNeedsPairing(appContext) }
+            return WatchRegistration(client, auth, store, WatchEngine.gateway(appContext), pushToken = {
                 WatchPush.currentToken(appContext)
-            }
+            })
         }
 
         /**

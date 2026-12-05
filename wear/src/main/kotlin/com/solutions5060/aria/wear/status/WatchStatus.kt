@@ -17,9 +17,6 @@ object WatchStatus {
     private val _current = MutableStateFlow(WatchLineStatus.UNPAIRED)
     val current: StateFlow<WatchLineStatus> = _current.asStateFlow()
 
-    @Volatile
-    private var needsPairing = false
-
     fun of(paired: Boolean, needsPairing: Boolean, gatewayDeviceId: String?, online: Boolean): WatchLineStatus = when {
         !paired -> WatchLineStatus.UNPAIRED
         needsPairing -> WatchLineStatus.NEEDS_PAIRING
@@ -31,22 +28,19 @@ object WatchStatus {
     /** Reads the saved account and the network; call from a screen or a service, never from a tight loop. */
     fun refresh(context: Context) {
         val appContext = context.applicationContext
-        val paired = WatchAccountStore(appContext).account() != null
+        val store = WatchAccountStore(appContext)
+        val paired = store.account() != null
         // The gateway's own id only: GatewayDeviceIds.gateway() falls back to the PBX's.
         val gatewayId = appContext.getSharedPreferences(EnginePrefs.NAME, Context.MODE_PRIVATE)
             .getString(GatewayDeviceIds.KEY_GATEWAY, null)?.ifEmpty { null }
-        _current.value = of(paired, needsPairing, gatewayId, isOnline(appContext))
+        _current.value = of(paired, store.needsPairing, gatewayId, isOnline(appContext))
     }
 
-    /** The PBX refused the saved account: it must be set up again from the phone. */
-    fun markNeedsPairing() {
-        needsPairing = true
-        _current.value = WatchLineStatus.NEEDS_PAIRING
-    }
-
-    /** A new account was just saved. */
-    fun clearNeedsPairing() {
-        needsPairing = false
+    /** The PBX refused the saved account: remembered across restarts until the phone sets the watch up again. */
+    fun markNeedsPairing(context: Context) {
+        val store = WatchAccountStore(context.applicationContext)
+        if (store.account() != null) store.needsPairing = true
+        _current.value = if (store.account() != null) WatchLineStatus.NEEDS_PAIRING else WatchLineStatus.UNPAIRED
     }
 
     private fun isOnline(context: Context): Boolean {
