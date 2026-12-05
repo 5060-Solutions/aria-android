@@ -34,7 +34,6 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import com.solutions5060.aria.messaging.MessagingJson
-import com.solutions5060.aria.service.PbxApiClient
 import com.solutions5060.aria.wear.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -47,13 +46,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.time.OffsetDateTime
 
 /** [error] as in [MessagesUiState]: null when fine, empty for a failure without a reason. */
 data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val sending: Boolean = false,
     val error: String? = null,
+    /** The account has no tenant id: the screen says chat is not set up rather than blaming the connection. */
+    val noTenant: Boolean = false,
     val loadFailed: Boolean = false,
 )
 
@@ -65,12 +65,13 @@ class ChatViewModel(
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
     private val lock = Mutex()
+    private var pendingSends = 0
 
     fun open(peerId: String) {
         viewModelScope.launch {
             lock.withLock {
                 try {
-                    val loaded = withContext(io) { chat.messages(peerId) }.sortedBy { instant(it.createdAt) }
+                    val loaded = withContext(io) { chat.messages(peerId) }.sortedBy { MessagingJson.epochMillis(it.createdAt) ?: 0L }
                     _state.update { it.copy(messages = loaded, loadFailed = false) }
                     // Best effort: a failed read mark leaves the message unread, nothing more.
                     for (message in loaded) {
@@ -96,29 +97,26 @@ class ChatViewModel(
     fun send(peerId: String, body: String) {
         val text = body.trim()
         if (text.isEmpty()) return
+        pendingSends++
         _state.update { it.copy(sending = true) }
         viewModelScope.launch {
             lock.withLock {
-                _state.update { it.copy(error = null) }
+                _state.update { it.copy(error = null, noTenant = false) }
                 try {
                     val sent = withContext(io) { chat.send(peerId, text) }
                     _state.update { it.copy(messages = it.messages + sent) }
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: NoTenantException) {
+                    _state.update { it.copy(error = "", noTenant = true) }
                 } catch (e: Exception) {
-                    val reason = if (e is PbxApiClient.HttpException && e.message != "HTTP ${e.code}") e.message.orEmpty() else ""
-                    _state.update { it.copy(error = reason) }
+                    _state.update { it.copy(error = notSentReason(e)) }
                 } finally {
-                    _state.update { it.copy(sending = false) }
+                    pendingSends--
+                    _state.update { it.copy(sending = pendingSends > 0) }
                 }
             }
         }
-    }
-
-    private fun instant(value: String): Long = try {
-        OffsetDateTime.parse(value).toInstant().toEpochMilli()
-    } catch (_: Exception) {
-        0L
     }
 }
 
@@ -141,15 +139,18 @@ fun ChatScreen(peerId: String) {
     LaunchedEffect(peerId) { model.open(peerId) }
 
     val listState = rememberScalingLazyListState()
-    LaunchedEffect(state.messages.size) {
-        if (state.messages.isNotEmpty()) listState.scrollToItem(state.messages.size)
+    // The Reply item (and the reason a send failed, just above it) follows the header and the messages.
+    val replyIndex = (if (state.loadFailed) 1 else 0) + 1 + state.messages.size
+    LaunchedEffect(state.messages.size, state.error) {
+        if (state.messages.isNotEmpty()) listState.scrollToItem(replyIndex)
     }
     var replying by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
     val prompt = stringResource(R.string.wear_reply)
 
     fun submit(text: String) {
-        val found = QuickReplies.problem(text, optedOut = false)
+        // Chat is not SMS: only an empty reply is refused, with no segment limit.
+        val found = if (text.isBlank()) R.string.wear_reply_empty else null
         problem = found
         if (found == null) {
             replying = false
@@ -163,7 +164,6 @@ fun ChatScreen(peerId: String) {
 
     ScreenScaffold(scrollState = listState) {
         ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            state.error?.let { reason -> item { Failure(notSentText(reason)) } }
             if (state.loadFailed) item { Failure(stringResource(R.string.wear_error_load), onTap = { model.open(peerId) }) }
             item {
                 Text(
@@ -198,6 +198,8 @@ fun ChatScreen(peerId: String) {
             }
             replyItems(
                 sending = state.sending,
+                error = state.error,
+                noTenant = state.noTenant,
                 replying = replying,
                 problem = problem,
                 onStart = { replying = true },

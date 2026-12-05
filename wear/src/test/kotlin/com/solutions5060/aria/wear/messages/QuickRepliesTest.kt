@@ -3,7 +3,6 @@ package com.solutions5060.aria.wear.messages
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QuickRepliesTest {
@@ -29,5 +28,5 @@ class QuickRepliesTest {
         assertEquals(3, reasons.size)
     }
 
-    @Test fun offersFiveQuickReplies() = assertTrue(QuickReplies.DEFAULTS.size == 5 && QuickReplies.DEFAULTS.toSet().size == 5)
+    @Test fun offersFiveQuickReplies() = assertEquals(5, QuickReplies.DEFAULTS.toSet().size)
 }

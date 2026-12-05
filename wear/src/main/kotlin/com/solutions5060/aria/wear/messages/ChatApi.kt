@@ -6,6 +6,9 @@ import com.solutions5060.aria.service.PbxApiClient
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** The account has no tenant id, which the PBX needs to send a chat message. */
+class NoTenantException : IllegalStateException("No tenant")
+
 /** Someone this extension chats with: [extensionId] is the PBX id, [number] the extension number. */
 data class ChatPeer(
     val extensionId: String,
@@ -51,7 +54,7 @@ class ChatApi(
 
     /** Sends [body] to [peerId]. Fails with [IllegalStateException], before any request, when the tenant is unknown. */
     fun send(peerId: String, body: String): ChatMessage {
-        val tenant = tenantId() ?: throw IllegalStateException("No tenant")
+        val tenant = tenantId() ?: throw NoTenantException()
         return parseMessage(JSONObject(auth.withAuth { api.sendChat(it, auth.extensionId(), tenant, peerId, body) }))
     }
 

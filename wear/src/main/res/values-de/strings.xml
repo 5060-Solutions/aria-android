@@ -124,4 +124,5 @@
     <string name="wear_message_sending">Wird gesendet…</string>
     <string name="wear_message_notification">Neue Nachricht</string>
     <string name="wear_message_sent">Gesendet</string>
+    <string name="wear_chat_not_set_up">Chat ist für dieses Konto nicht eingerichtet.</string>
 </resources>

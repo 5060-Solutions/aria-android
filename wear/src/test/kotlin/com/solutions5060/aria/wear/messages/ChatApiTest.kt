@@ -8,9 +8,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
@@ -102,7 +100,7 @@ class ChatApiTest {
     fun markReadPatches() {
         pbx.enqueue(MockResponse().setResponseCode(204))
         chat().markRead("m1")
-        assertTrue(pbx.takeRequest().path == "/api/v1/messages/m1/read")
-        assertFalse(pbx.requestCount > 1)
+        assertEquals("/api/v1/messages/m1/read", pbx.takeRequest().path)
+        assertEquals(1, pbx.requestCount)
     }
 }

@@ -74,8 +74,11 @@ fun ThreadScreen(didId: String, number: String, onCall: (String) -> Unit) {
     val rows = remember(thread) { thread?.let { rowsOf(it.messages) }.orEmpty() }
     val listState = rememberScalingLazyListState()
     // The newest message is at the bottom: start there.
-    LaunchedEffect(rows.size) {
-        if (rows.isNotEmpty()) listState.scrollToItem(rows.size)
+    // The Reply item (and the reason a send failed, just above it) is the first one after the
+    // header and the messages; the header is item 0 and a failed load adds one before it.
+    val replyIndex = (if (state.threadLoadFailed) 1 else 0) + 1 + rows.size
+    LaunchedEffect(rows.size, state.error) {
+        if (rows.isNotEmpty()) listState.scrollToItem(replyIndex)
     }
     var replying by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
@@ -97,11 +100,7 @@ fun ThreadScreen(didId: String, number: String, onCall: (String) -> Unit) {
 
     ScreenScaffold(scrollState = listState) {
         ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            // First, so a refusal states its reason without scrolling.
-            state.error?.let { reason ->
-                item { Failure(notSentText(reason)) }
-            }
-            if (state.loadFailed) {
+            if (state.threadLoadFailed) {
                 item { Failure(stringResource(R.string.wear_error_load), onTap = { model.openThread(didId, number) }) }
             }
             item {
@@ -125,6 +124,7 @@ fun ThreadScreen(didId: String, number: String, onCall: (String) -> Unit) {
             if (!MessageNumbers.isShortCode(number)) {
                 replyItems(
                     sending = state.sending,
+                    error = state.error,
                     replying = replying,
                     problem = problem,
                     onStart = { replying = true },
@@ -181,12 +181,18 @@ private fun MessageBubble(message: ThreadMessage) {
 /** Reply, then the quick replies above dictation and the keyboard. Shared by SMS threads and chat. */
 internal fun ScalingLazyListScope.replyItems(
     sending: Boolean,
+    error: String?,
     replying: Boolean,
     problem: Int?,
     onStart: () -> Unit,
     onQuickReply: (String) -> Unit,
     onDictate: () -> Unit,
+    noTenant: Boolean = false,
 ) {
+    // Beside Reply, where the list rests, so a refusal is read without scrolling.
+    error?.let {
+        item { Failure(if (noTenant) stringResource(R.string.wear_chat_not_set_up) else notSentText(it)) }
+    }
     when {
         sending -> item {
             Text(stringResource(R.string.wear_message_sending), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)

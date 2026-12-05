@@ -5,7 +5,6 @@ import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -58,6 +57,6 @@ class PbxApiClientChatTest {
     fun conversationListIsTheProposedRoute() {
         pbx.enqueue(MockResponse().setBody("[]"))
         client().chatConversations("jwt", "e1")
-        assertTrue(pbx.takeRequest().path == "/api/v1/extensions/e1/chat/conversations")
+        assertEquals("/api/v1/extensions/e1/chat/conversations", pbx.takeRequest().path)
     }
 }

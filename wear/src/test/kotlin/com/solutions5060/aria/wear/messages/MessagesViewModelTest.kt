@@ -231,7 +231,8 @@ class MessagesViewModelTest {
         val vm = model()
         vm.openThread("d1", number)
         dispatcher.scheduler.advanceUntilIdle()
-        assertTrue(vm.state.value.loadFailed)
+        assertTrue(vm.state.value.threadLoadFailed)
+        assertFalse("the list's flag is its own", vm.state.value.loadFailed)
         assertNull(vm.state.value.thread)
     }
 }

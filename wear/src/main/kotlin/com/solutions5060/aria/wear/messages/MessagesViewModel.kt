@@ -7,6 +7,7 @@ import com.solutions5060.aria.messaging.Conversation
 import com.solutions5060.aria.messaging.DraftKeys
 import com.solutions5060.aria.messaging.Inbox
 import com.solutions5060.aria.messaging.MessageThread
+import com.solutions5060.aria.messaging.MessagingJson
 import com.solutions5060.aria.messaging.MessagingRepository
 import com.solutions5060.aria.messaging.UnreadTracker
 import com.solutions5060.aria.service.EnginePrefs
@@ -22,14 +23,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.time.OffsetDateTime
 
 /**
  * [error] is null when fine; an empty string means a failure the PBX gave no reason for (the
  * screen words it in the user's language), otherwise it is the PBX's own message. [thread] holds
  * at most [MessagesViewModel.THREAD_MESSAGES] messages, newest first as the PBX sends them.
  * [chats] is null while the PBX has no conversation list, which hides Chat.
- * [unread] holds [unreadKey]s. [loadFailed] says the last load did not complete.
+ * [unread] holds [unreadKey]s. [loadFailed] says the last list load did not complete,
+ * [threadLoadFailed] the last thread load.
  */
 data class MessagesUiState(
     val inboxes: List<Inbox> = emptyList(),
@@ -40,18 +41,13 @@ data class MessagesUiState(
     val error: String? = null,
     val unread: Set<String> = emptySet(),
     val loadFailed: Boolean = false,
+    val threadLoadFailed: Boolean = false,
     val loaded: Boolean = false,
 ) {
     /** Every conversation of every inbox, newest first. */
     fun allConversations(): List<Pair<String, Conversation>> =
         conversations.flatMap { (didId, list) -> list.map { didId to it } }
-            .sortedByDescending { (_, c) -> instant(c.lastAt) }
-
-    private fun instant(value: String): Long = try {
-        OffsetDateTime.parse(value).toInstant().toEpochMilli()
-    } catch (_: Exception) {
-        Long.MIN_VALUE
-    }
+            .sortedByDescending { (_, c) -> MessagingJson.epochMillis(c.lastAt) ?: Long.MIN_VALUE }
 }
 
 fun unreadKey(didId: String, number: String) = "$didId|$number"
@@ -130,7 +126,7 @@ class MessagesViewModel(
         val key = unreadKey(didId, number)
         _state.update { current ->
             // Another thread's messages must not show while this one loads.
-            if (openKey == key) current else current.copy(thread = null)
+            if (openKey == key) current else current.copy(thread = null, threadLoadFailed = false)
         }
         openKey = key
         launchWork(sends = false, clearsError = true) {
@@ -138,11 +134,11 @@ class MessagesViewModel(
                 val thread = withContext(io) { repository.thread(didId, number) }
                 val shown = thread.copy(messages = thread.messages.take(THREAD_MESSAGES))
                 shown.messages.firstOrNull()?.let { unread.markRead(didId, number, it.createdAt) }
-                _state.update { it.copy(thread = shown, unread = it.unread - key, loadFailed = false) }
+                _state.update { it.copy(thread = shown, unread = it.unread - key, threadLoadFailed = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                _state.update { it.copy(loadFailed = true) }
+                _state.update { it.copy(threadLoadFailed = true) }
             }
         }
     }
@@ -187,7 +183,7 @@ class MessagesViewModel(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    _state.update { it.copy(error = reasonOf(e)) }
+                    _state.update { it.copy(error = notSentReason(e)) }
                 } finally {
                     if (sends) {
                         pendingSends--
@@ -197,10 +193,6 @@ class MessagesViewModel(
             }
         }
     }
-
-    /** The PBX's own words when it gave some; otherwise empty, and the screen words it in the user's language. */
-    private fun reasonOf(e: Exception): String =
-        if (e is PbxApiClient.HttpException && e.message != "HTTP ${e.code}") e.message.orEmpty() else ""
 
     companion object {
         const val THREAD_MESSAGES = 20

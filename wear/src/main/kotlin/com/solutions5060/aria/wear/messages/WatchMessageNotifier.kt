@@ -100,12 +100,8 @@ object WatchMessageNotifier {
                 drafts.renew(didId, number)
                 post(context, didId, number, context.getString(R.string.wear_message_sent), withReply = false, timeoutMs = SENT_SHOWN_MS)
             } catch (e: Exception) {
-                val reason = if (e is PbxApiClient.HttpException) {
-                    if (DraftKeys.isDefinite(e.code)) drafts.renew(didId, number)
-                    e.message?.takeIf { it != "HTTP ${e.code}" }
-                } else {
-                    null
-                }
+                if (e is PbxApiClient.HttpException && DraftKeys.isDefinite(e.code)) drafts.renew(didId, number)
+                val reason = notSentReason(e).ifEmpty { null }
                 Log.w(TAG, "Reply not sent: ${e.javaClass.simpleName}")
                 val shown = reason?.let { context.getString(R.string.wear_message_failed, it) }
                     ?: context.getString(R.string.wear_message_failed_generic)

@@ -144,6 +144,13 @@ object MessagingJson {
         null
     }
 
+    /** An RFC 3339 time as epoch milliseconds, or null when it does not parse. */
+    fun epochMillis(value: String): Long? = try {
+        OffsetDateTime.parse(value).toInstant().toEpochMilli()
+    } catch (_: Exception) {
+        null
+    }
+
     /** "Today 4:05 PM", "Mon", "Oct 29"; the raw value when it does not parse. */
     fun displayTime(createdAt: String, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String =
         try {
