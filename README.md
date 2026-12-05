@@ -98,7 +98,7 @@ Native Android softphone built with Jetpack Compose, Android Telecom ConnectionS
 AI=1 ./build-rust.sh   # with on-device transcription on arm64
 ```
 
-This cross-compiles `aria-mobile-core` (at `../aria-mobile-core`, or wherever `RUST_DIR` points: `RUST_DIR=~/src/aria-mobile-core ./build-rust.sh release`) for all Android ABIs into `app/src/main/jniLibs/`, and regenerates the UniFFI Kotlin bindings with the settings in `uniffi-android.toml`. The native libraries are not committed, so run this before the first build; the generated bindings are committed and must match the libraries they were built with.
+This cross-compiles `aria-mobile-core` (at `../aria-mobile-core`, or wherever `RUST_DIR` points: `RUST_DIR=~/src/aria-mobile-core ./build-rust.sh release`) for all Android ABIs into `engine/src/main/jniLibs/`, and regenerates the UniFFI Kotlin bindings with the settings in `uniffi-android.toml`. The native libraries are not committed, so run this before the first build; the generated bindings are committed and must match the libraries they were built with.
 
 ### 2. Build the APK
 
@@ -183,10 +183,18 @@ needs one *Roll out* click in Play Console.
 ## Architecture
 
 ```
+engine/src/main/kotlin/com/solutions5060/aria/
+  bridge/uniffi/                  -- UniFFI-generated Kotlin bindings (from build-rust.sh)
+  service/                        -- AudioBridge, AudioSessionGate, GatewayTokenRenewal, GatewayDeviceId, DnsServers
+  originate/                      -- OriginateRefer, OriginatePushOffer
+```
+
+(native libraries land in `engine/src/main/jniLibs/`)
+
+```
 app/src/main/kotlin/com/solutions5060/aria/
   AriaApplication.kt              -- App init, notification channels, phone account
   MainActivity.kt                 -- Compose entry point, notification Answer action
-  bridge/uniffi/                  -- UniFFI-generated Kotlin bindings (from build-rust.sh)
   call/
     CallManager.kt                -- Owns the call: engine events <-> Telecom connection <-> UI state
     CallStateMapping.kt           -- Pure engine-state -> Telecom/UI mapping

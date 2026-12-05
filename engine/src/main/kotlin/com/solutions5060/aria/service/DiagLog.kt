@@ -25,17 +25,21 @@ object DiagLog {
     internal var clock: () -> LocalTime = { LocalTime.now() }
 
     /**
-     * Debug builds append every line to a file as well (see [AriaApplication]):
+     * Debug builds append every line to a file as well (see the app's `AriaApplication`):
      * some devices drop an app's own logcat output, and the file can be read
      * with `adb shell run-as <package> cat files/diag.log`.
      */
+    /** Mirror every line to logcat; the app turns this on for debug builds. */
+    @Volatile
+    var logcat: Boolean = false
+
     @Volatile
     var fileSink: ((String) -> Unit)? = null
 
     fun log(area: String, message: String) {
         val line = "${clock().format(time)} $area: $message"
         try {
-            if (com.solutions5060.aria.BuildConfig.DEBUG) android.util.Log.i("AriaDiag", line)
+            if (logcat) android.util.Log.i("AriaDiag", line)
             fileSink?.invoke(line)
         } catch (_: Exception) {
             // Unit tests (no Android) and a full disk: the in-memory log is the record.

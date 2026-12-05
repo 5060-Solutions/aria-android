@@ -52,6 +52,7 @@ class AriaApplication : Application() {
         )
 
         if (BuildConfig.DEBUG) {
+            DiagLog.logcat = true
             val file = java.io.File(filesDir, "diag.log")
             DiagLog.fileSink = { line ->
                 // Rotate while running: at 512 KB the file becomes diag.log.1.

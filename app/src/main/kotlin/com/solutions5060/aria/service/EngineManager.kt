@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit
 object EngineManager {
 
     private const val TAG = "EngineManager"
-    const val PREFS_NAME = "aria_prefs"
+    const val PREFS_NAME = EnginePrefs.NAME
     private const val DEFAULT_GATEWAY_URL = "https://push.ariaroute.com"
     private const val BUNDLE_ID = "com.solutions5060.aria"
     private const val PLATFORM = "android"

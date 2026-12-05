@@ -29,7 +29,7 @@ class GatewayDeviceIds(private val store: Store) {
         const val KEY_PBX = "device_id"
 
         fun of(context: Context): GatewayDeviceIds {
-            val prefs = context.applicationContext.getSharedPreferences(EngineManager.PREFS_NAME, Context.MODE_PRIVATE)
+            val prefs = context.applicationContext.getSharedPreferences(EnginePrefs.NAME, Context.MODE_PRIVATE)
             return GatewayDeviceIds(object : Store {
                 override fun get(key: String) = prefs.getString(key, null)?.ifEmpty { null }
                 override fun put(key: String, value: String?) = prefs.edit {

@@ -16,7 +16,7 @@ target/
 
 # Generated native libraries — built from ../aria-mobile-core via build-rust.sh.
 # Not tracked: they are large build artifacts that drift from the Rust source.
-app/src/main/jniLibs/
+engine/src/main/jniLibs/
 
 # Kotlin compiler daemon cache
 .kotlin/
