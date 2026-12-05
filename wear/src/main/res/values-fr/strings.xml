@@ -13,4 +13,18 @@
     <string name="wear_status_needs_pairing">Configurez-la de nouveau depuis votre téléphone</string>
     <string name="wear_sign_out">Se déconnecter</string>
     <string name="wear_sign_out_confirm">Se déconnecter d\'Aria sur cette montre ?</string>
+    <string name="wear_home_recents">Récents</string>
+    <string name="wear_home_keypad">Clavier</string>
+    <string name="wear_home_voicemail">Messagerie</string>
+    <string name="wear_home_messages">Messages</string>
+    <string name="wear_home_forwarding">Renvoi</string>
+    <string name="wear_recents_empty">Aucun appel récent</string>
+    <string name="wear_recents_missed">Manqué</string>
+    <string name="wear_recents_incoming">Entrant</string>
+    <string name="wear_recents_outgoing">Sortant</string>
+    <string name="wear_call">Appeler</string>
+    <string name="wear_message">Message</string>
+    <string name="wear_keypad_delete">Effacer</string>
+    <string name="wear_cancel">Annuler</string>
+    <string name="wear_error_load">Chargement impossible. Touchez pour réessayer.</string>
 </resources>

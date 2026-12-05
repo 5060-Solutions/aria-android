@@ -13,4 +13,18 @@
     <string name="wear_status_needs_pairing">Richten Sie die Uhr erneut über Ihr Handy ein</string>
     <string name="wear_sign_out">Abmelden</string>
     <string name="wear_sign_out_confirm">Auf dieser Uhr von Aria abmelden?</string>
+    <string name="wear_home_recents">Anrufliste</string>
+    <string name="wear_home_keypad">Tastatur</string>
+    <string name="wear_home_voicemail">Mailbox</string>
+    <string name="wear_home_messages">Nachrichten</string>
+    <string name="wear_home_forwarding">Weiterleitung</string>
+    <string name="wear_recents_empty">Keine letzten Anrufe</string>
+    <string name="wear_recents_missed">Verpasst</string>
+    <string name="wear_recents_incoming">Eingehend</string>
+    <string name="wear_recents_outgoing">Ausgehend</string>
+    <string name="wear_call">Anrufen</string>
+    <string name="wear_message">Nachricht</string>
+    <string name="wear_keypad_delete">Löschen</string>
+    <string name="wear_cancel">Abbrechen</string>
+    <string name="wear_error_load">Laden fehlgeschlagen. Tippen Sie, um es erneut zu versuchen.</string>
 </resources>

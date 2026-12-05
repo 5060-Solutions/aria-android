@@ -5,6 +5,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.solutions5060.aria.wear.home.HomeScreen
+import com.solutions5060.aria.wear.home.HomeViewModel
+import com.solutions5060.aria.wear.keypad.KeypadScreen
+import com.solutions5060.aria.wear.number.NumberScreen
+import com.solutions5060.aria.wear.recents.RecentsScreen
+import com.solutions5060.aria.wear.service.WatchSignOut
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -52,11 +65,8 @@ object Routes {
     fun thread(didId: String, number: String): String = "thread/${enc(didId)}/${enc(number)}"
 }
 
+// Routes still shown as placeholders; later tasks replace them one by one.
 private val allRoutes = listOf(
-    Routes.HOME,
-    Routes.RECENTS,
-    Routes.KEYPAD,
-    Routes.NUMBER,
     Routes.TALK_ON,
     Routes.REMOTE_CALL,
     Routes.IN_CALL,
@@ -71,9 +81,51 @@ private val allRoutes = listOf(
 @Composable
 fun WearNav(startRoute: String) {
     val navController = rememberSwipeDismissableNavController()
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
     AppScaffold {
         SwipeDismissableNavHost(navController = navController, startDestination = startRoute) {
             composable(Routes.PAIR_FROM_PHONE) { PairFromPhoneScreen() }
+            composable(Routes.HOME) {
+                val model: HomeViewModel = viewModel()
+                val state by model.state.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) { model.refresh() }
+                HomeScreen(
+                    state = state,
+                    onOpen = { route ->
+                        if (route == Routes.PAIR_FROM_PHONE) {
+                            navController.navigate(route) { popUpTo(Routes.HOME) { inclusive = true } }
+                        } else {
+                            navController.navigate(route)
+                        }
+                    },
+                    onSignOut = { scope.launch { WatchSignOut.signOut(context) } },
+                )
+            }
+            composable(Routes.RECENTS) {
+                RecentsScreen(onOpenNumber = { number, name -> navController.navigate(Routes.number(number, name)) })
+            }
+            composable(Routes.KEYPAD) {
+                KeypadScreen(
+                    onCall = { navController.navigate(Routes.talkOn(it)) },
+                    onQuickCall = { navController.navigate(Routes.talkOn(it)) },
+                )
+            }
+            composable(
+                route = Routes.NUMBER,
+                arguments = placeholderArguments(Routes.NUMBER),
+            ) { entry ->
+                val number = entry.arguments?.getString("number").orEmpty()
+                val name = entry.arguments?.getString("name")?.ifEmpty { null }
+                // Task 7 replaces both with the Talk-on picker and the quick call; Task 11 supplies Message.
+                NumberScreen(
+                    number = number,
+                    name = name,
+                    onCall = { navController.navigate(Routes.talkOn(number)) },
+                    onQuickCall = { navController.navigate(Routes.talkOn(number)) },
+                    onMessage = null,
+                )
+            }
             for (route in allRoutes) {
                 composable(
                     route = route,

@@ -13,4 +13,18 @@
     <string name="wear_status_needs_pairing">Set up again from your phone</string>
     <string name="wear_sign_out">Sign out</string>
     <string name="wear_sign_out_confirm">Sign out of Aria on this watch?</string>
+    <string name="wear_home_recents">Recents</string>
+    <string name="wear_home_keypad">Keypad</string>
+    <string name="wear_home_voicemail">Voicemail</string>
+    <string name="wear_home_messages">Messages</string>
+    <string name="wear_home_forwarding">Forwarding</string>
+    <string name="wear_recents_empty">No recent calls</string>
+    <string name="wear_recents_missed">Missed</string>
+    <string name="wear_recents_incoming">Incoming</string>
+    <string name="wear_recents_outgoing">Outgoing</string>
+    <string name="wear_call">Call</string>
+    <string name="wear_message">Message</string>
+    <string name="wear_keypad_delete">Delete</string>
+    <string name="wear_cancel">Cancel</string>
+    <string name="wear_error_load">Couldn\u0027t load. Tap to try again.</string>
 </resources>

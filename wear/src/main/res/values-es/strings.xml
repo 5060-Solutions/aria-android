@@ -13,4 +13,18 @@
     <string name="wear_status_needs_pairing">Configúralo de nuevo desde tu teléfono</string>
     <string name="wear_sign_out">Cerrar sesión</string>
     <string name="wear_sign_out_confirm">¿Cerrar sesión de Aria en este reloj?</string>
+    <string name="wear_home_recents">Recientes</string>
+    <string name="wear_home_keypad">Teclado</string>
+    <string name="wear_home_voicemail">Buzón de voz</string>
+    <string name="wear_home_messages">Mensajes</string>
+    <string name="wear_home_forwarding">Desvío</string>
+    <string name="wear_recents_empty">No hay llamadas recientes</string>
+    <string name="wear_recents_missed">Perdida</string>
+    <string name="wear_recents_incoming">Entrante</string>
+    <string name="wear_recents_outgoing">Saliente</string>
+    <string name="wear_call">Llamar</string>
+    <string name="wear_message">Mensaje</string>
+    <string name="wear_keypad_delete">Borrar</string>
+    <string name="wear_cancel">Cancelar</string>
+    <string name="wear_error_load">No se pudo cargar. Toca para reintentar.</string>
 </resources>
