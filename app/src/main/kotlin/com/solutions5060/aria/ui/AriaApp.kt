@@ -131,6 +131,9 @@ fun AriaApp() {
     }
 
     fun clearAccount() {
+        // First, while the JWT is still here: the watch goes with the account,
+        // whether it is signed out or replaced through a setup link.
+        com.solutions5060.aria.watch.WatchPairing.signOut(context)
         prefs.edit().clear().apply()
         SecurePrefs.clear(context)
         CallHistoryStore.clear(context)
@@ -211,7 +214,6 @@ fun AriaApp() {
                         phase = AppPhase.SETUP
                         return@MainApp
                     }
-                    com.solutions5060.aria.watch.WatchPairing.signOut(context)
                     clearAccount()
                     com.solutions5060.aria.move.CallMoveCoordinator.reset()
                     com.solutions5060.aria.hold.HoldForMeCoordinator.reset()
