@@ -1,6 +1,7 @@
 package com.solutions5060.aria.wear.home
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.solutions5060.aria.pbx.SelfServiceRepository
@@ -48,6 +49,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     // Messages are counted when the Messages screen loads.
                     unreadMessages = { glanceStore.load().unreadMessages },
                     onChanged = { GlanceUpdates.request(app) },
+                    onPartFailed = { part, e -> Log.w(TAG, "Glance $part failed: ${e.javaClass.simpleName}") },
                 ).refresh()
             }
             glance.value = next
@@ -68,6 +70,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
+        const val TAG = "HomeViewModel"
         val ONLINE = setOf(WatchLineStatus.READY, WatchLineStatus.NOT_REGISTERED)
     }
 }

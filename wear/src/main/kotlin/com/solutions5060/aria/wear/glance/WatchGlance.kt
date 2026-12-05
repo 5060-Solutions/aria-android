@@ -43,3 +43,25 @@ class PrefsGlanceStore(context: Context) : GlanceStore {
         const val KEY_SEEN = "glance_recents_seen_at"
     }
 }
+
+private val glanceLock = Any()
+
+/**
+ * Changes the stored glance as one step (the screens and the tile both write it) and, when it
+ * changed, asks the tile and complication to redraw.
+ */
+fun GlanceStore.update(context: Context, change: (WatchGlance) -> WatchGlance) {
+    if (updateStored(change)) GlanceUpdates.request(context)
+}
+
+/** The locked read-modify-write alone; true when the stored glance changed. */
+fun GlanceStore.updateStored(change: (WatchGlance) -> WatchGlance): Boolean = synchronized(glanceLock) {
+    val current = load()
+    val next = change(current)
+    if (next == current) {
+        false
+    } else {
+        save(next)
+        true
+    }
+}

@@ -37,7 +37,7 @@ import com.solutions5060.aria.messaging.DraftKeys
 import com.solutions5060.aria.messaging.MessagingJson
 import com.solutions5060.aria.messaging.MessagingRepository
 import com.solutions5060.aria.messaging.UnreadTracker
-import com.solutions5060.aria.wear.glance.GlanceUpdates
+import com.solutions5060.aria.wear.glance.update
 import com.solutions5060.aria.wear.glance.PrefsGlanceStore
 import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.wear.R
@@ -69,13 +69,7 @@ internal fun messagesModel(): MessagesViewModel {
                 Dispatchers.IO,
                 UnreadTracker(store),
                 DraftKeys(store),
-                onUnreadCount = { count ->
-                    val glance = PrefsGlanceStore(app)
-                    if (glance.load().unreadMessages != count) {
-                        glance.save(glance.load().copy(unreadMessages = count))
-                        GlanceUpdates.request(app)
-                    }
-                },
+                onUnreadCount = { count -> PrefsGlanceStore(app).update(app) { it.copy(unreadMessages = count) } },
             ) as T
         }
     }

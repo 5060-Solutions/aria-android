@@ -128,7 +128,11 @@
     <string name="wear_tile_voicemail">Messagerie</string>
     <string name="wear_tile_missed">Manqués</string>
     <string name="wear_tile_messages">Messages</string>
-    <string name="wear_complication_description">%1$d messages vocaux, %2$d appels manqués</string>
     <string name="wear_tile_label">Aria</string>
     <string name="wear_complication_label">Aria</string>
+    <plurals name="wear_complication_description">
+        <item quantity="one">Messages vocaux : %1$d, appel manqué : %2$d</item>
+        <item quantity="many">Messages vocaux : %1$d, appels manqués : %2$d</item>
+        <item quantity="other">Messages vocaux : %1$d, appels manqués : %2$d</item>
+    </plurals>
 </resources>

@@ -128,7 +128,10 @@
     <string name="wear_tile_voicemail">Mailbox</string>
     <string name="wear_tile_missed">Verpasst</string>
     <string name="wear_tile_messages">Nachrichten</string>
-    <string name="wear_complication_description">%1$d Sprachnachrichten, %2$d verpasste Anrufe</string>
     <string name="wear_tile_label">Aria</string>
     <string name="wear_complication_label">Aria</string>
+    <plurals name="wear_complication_description">
+        <item quantity="one">Neue Sprachnachrichten: %1$d, verpasster Anruf: %2$d</item>
+        <item quantity="other">Neue Sprachnachrichten: %1$d, verpasste Anrufe: %2$d</item>
+    </plurals>
 </resources>

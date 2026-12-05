@@ -18,7 +18,7 @@ class GlanceRefresherTest {
         missed: (String?) -> Int = { 0 },
         messages: () -> Int = { 0 },
         changed: MutableList<WatchGlance>,
-    ) = GlanceRefresher(store, voicemail, missed, messages) { changed += it }
+    ) = GlanceRefresher(store, voicemail, missed, messages, onChanged = { changed += it })
 
     @Test
     fun combinesTheThreeCounts() {
@@ -36,6 +36,14 @@ class GlanceRefresherTest {
         val store = FakeStore(WatchGlance(5, 0, 0))
         val shown = refresher(store, { error("offline") }, { 1 }, { 0 }, changed).refresh()
         assertEquals(WatchGlance(5, 1, 0), shown)
+    }
+
+    @Test
+    fun failedPartIsReported() {
+        val failed = mutableListOf<String>()
+        val r = GlanceRefresher(FakeStore(), { error("offline") }, { 0 }, { 0 }, onChanged = {}, onPartFailed = { part, _ -> failed += part })
+        r.refresh()
+        assertEquals(listOf("voicemail"), failed)
     }
 
     @Test
@@ -64,4 +72,24 @@ class RefreshGateTest {
     @Test fun dueAtTheInterval() = assertEquals(true, RefreshGate.due(1_000L, 901_000L, 900_000L))
 
     @Test fun dueWhenTheClockWentBack() = assertEquals(true, RefreshGate.due(5_000_000L, 1_000L, 900_000L))
+}
+
+class GlanceStoreUpdateTest {
+    private class Store(var glance: WatchGlance = WatchGlance(1, 2, 3)) : GlanceStore {
+        override fun load() = glance
+        override fun save(glance: WatchGlance) {
+            this.glance = glance
+        }
+        override var recentsSeenAt: String? = null
+    }
+
+    @Test fun changesOneFieldAndKeepsTheRest() {
+        val store = Store()
+        assertEquals(true, store.updateStored { it.copy(missedCalls = 0) })
+        assertEquals(WatchGlance(1, 0, 3), store.glance)
+    }
+
+    @Test fun reportsNoChangeWhenTheValueIsTheSame() {
+        assertEquals(false, Store().updateStored { it.copy(unreadVoicemail = 1) })
+    }
 }

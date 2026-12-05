@@ -8,7 +8,7 @@ import com.solutions5060.aria.pbx.SelfServiceRepository
 import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchApi
 import com.solutions5060.aria.wear.glance.GlanceStore
-import com.solutions5060.aria.wear.glance.GlanceUpdates
+import com.solutions5060.aria.wear.glance.update
 import com.solutions5060.aria.wear.glance.PrefsGlanceStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,8 +55,7 @@ class RecentsViewModel(app: Application) : AndroidViewModel(app) {
     private fun markSeen(calls: List<RecentCall>) {
         val newest = calls.map { it.startedAt }.maxWithOrNull(compareBy { instant(it) }) ?: return
         glanceStore.recentsSeenAt = newest
-        glanceStore.save(glanceStore.load().copy(missedCalls = 0))
-        GlanceUpdates.request(getApplication())
+        glanceStore.update(getApplication()) { it.copy(missedCalls = 0) }
     }
 
     private fun instant(iso: String) = try {

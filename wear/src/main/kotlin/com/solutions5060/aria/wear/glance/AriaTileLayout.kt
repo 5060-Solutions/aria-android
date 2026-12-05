@@ -21,18 +21,23 @@ import com.solutions5060.aria.wear.ui.StartRoute
 
 /** The tile: three counts that open their screens, and the keypad. */
 object AriaTileLayout {
-    private fun open(context: Context, route: String): Clickable = Clickable.Builder()
-        .setId(route)
+    /** Opens the app; with a [route] the app opens that screen on top of Home. */
+    private fun open(context: Context, route: String?): Clickable = Clickable.Builder()
+        .setId(route ?: "app")
         .setOnClick(
             ActionBuilders.LaunchAction.Builder()
                 .setAndroidActivity(
                     ActionBuilders.AndroidActivity.Builder()
                         .setPackageName(context.packageName)
                         .setClassName(WearMainActivity::class.java.name)
-                        .addKeyToExtraMapping(
-                            StartRoute.EXTRA,
-                            ActionBuilders.AndroidStringExtra.Builder().setValue(route).build(),
-                        )
+                        .apply {
+                            if (route != null) {
+                                addKeyToExtraMapping(
+                                    StartRoute.EXTRA,
+                                    ActionBuilders.AndroidStringExtra.Builder().setValue(route).build(),
+                                )
+                            }
+                        }
                         .build(),
                 )
                 .build(),
@@ -56,6 +61,8 @@ object AriaTileLayout {
                         maxLines = 3,
                     )
                 },
+                // Tapping the tile opens the app, which shows how to pair.
+                onClick = open(context, null),
             )
         } else {
             primaryLayout(

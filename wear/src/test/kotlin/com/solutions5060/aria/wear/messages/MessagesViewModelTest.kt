@@ -31,6 +31,7 @@ class MessagesViewModelTest {
     private val pbx = MockWebServer()
     private val dispatcher = StandardTestDispatcher()
     private val number = "+13035550100"
+    private var lastAt = "2026-12-05T10:00:00Z"
 
     /** What each POST to the send route answers, in order; the last one repeats. */
     private val sendAnswers = ArrayDeque<MockResponse>()
@@ -39,7 +40,7 @@ class MessagesViewModelTest {
     private var inboxesAnswer: () -> MockResponse = { MockResponse().setBody("""[{"did_id":"d1","number":"+13035550111","enabled":true}]""") }
 
     private fun conversationsJson(vararg numbers: String) = numbers.joinToString(prefix = "[", postfix = "]") {
-        """{"remote_number":"$it","message_count":2,"last_body":"Hello","last_direction":"inbound","last_status":"received","last_at":"2026-12-05T10:00:00Z","last_has_media":false,"opted_out":false}"""
+        """{"remote_number":"$it","message_count":2,"last_body":"Hello","last_direction":"inbound","last_status":"received","last_at":"$lastAt","last_has_media":false,"opted_out":false}"""
     }
 
     private fun messageJson(id: String, outbound: Boolean, body: String) =
@@ -80,10 +81,10 @@ class MessagesViewModelTest {
 
     private fun api() = PbxApiClient(pbx.url("").toString().trimEnd('/'))
 
-    private fun model(): MessagesViewModel {
+    private fun model(onUnreadCount: (Int) -> Unit = {}): MessagesViewModel {
         val store = testStore().also { it.saveLogin(PbxApiClient.LoginResult("jwt1", "e1", "t1")) }
         val auth = WatchPbxAuth(store, { api() }) {}
-        return MessagesViewModel(MessagingRepository(api(), auth), ChatApi(api(), auth) { "t1" }, dispatcher)
+        return MessagesViewModel(MessagingRepository(api(), auth), ChatApi(api(), auth) { "t1" }, dispatcher, onUnreadCount = onUnreadCount)
     }
 
     @Test
@@ -234,5 +235,31 @@ class MessagesViewModelTest {
         assertTrue(vm.state.value.threadLoadFailed)
         assertFalse("the list's flag is its own", vm.state.value.loadFailed)
         assertNull(vm.state.value.thread)
+    }
+
+    @Test
+    fun reportsUnreadThreadsAndChatAfterACompleteLoad() = runTest(dispatcher) {
+        chatAnswer = {
+            MockResponse().setBody("""[{"extension_id":"e2","name":"Sam","number":"102","unread":1,"last_body":"Hi","last_at":"2026-12-05T10:00:00Z"}]""")
+        }
+        val counts = mutableListOf<Int>()
+        val vm = model { counts += it }
+        vm.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("the first load seeds SMS as read; only the chat message is unread", listOf(1), counts)
+        lastAt = "2026-12-05T11:00:00Z"
+        vm.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("two SMS threads with newer messages plus one chat message", 3, counts.last())
+    }
+
+    @Test
+    fun aFailedLoadDoesNotReportAnUndercount() = runTest(dispatcher) {
+        inboxesAnswer = { MockResponse().setResponseCode(500).setBody("""{"error":"down"}""") }
+        val counts = mutableListOf<Int>()
+        val vm = model { counts += it }
+        vm.refresh()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(counts.isEmpty())
     }
 }
