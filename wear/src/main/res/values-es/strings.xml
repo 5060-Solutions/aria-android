@@ -107,4 +107,21 @@
     <string name="wear_forward_not_set">Sin definir</string>
     <string name="wear_forward_save_failed">No se pudo guardar el cambio.</string>
     <string name="wear_forward_load_failed">No se pudo cargar. Toca para reintentar.</string>
+    <string name="wear_messages_empty">Sin mensajes</string>
+    <string name="wear_messages_chat">Chat</string>
+    <string name="wear_reply">Responder</string>
+    <string name="wear_reply_dictate">Dictar o escribir</string>
+    <string name="wear_quick_reply_on_my_way">Voy en camino</string>
+    <string name="wear_quick_reply_call_you_back">Te devuelvo la llamada</string>
+    <string name="wear_quick_reply_yes">Sí</string>
+    <string name="wear_quick_reply_no">No</string>
+    <string name="wear_quick_reply_thanks">Gracias</string>
+    <string name="wear_reply_too_long">Es demasiado largo para un mensaje desde el reloj.</string>
+    <string name="wear_reply_empty">Di o escribe una respuesta.</string>
+    <string name="wear_reply_opted_out">Esta persona ha rechazado recibir mensajes de texto.</string>
+    <string name="wear_message_failed">No enviado: %1$s</string>
+    <string name="wear_message_failed_generic">No enviado. Comprueba la conexión e inténtalo de nuevo.</string>
+    <string name="wear_message_sending">Enviando…</string>
+    <string name="wear_message_notification">Mensaje nuevo</string>
+    <string name="wear_message_sent">Enviado</string>
 </resources>

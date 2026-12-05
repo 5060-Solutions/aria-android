@@ -83,6 +83,11 @@
             android:name=".call.CallActionReceiver"
             android:exported="false" />
 
+        <!-- The Reply action of a message notification. -->
+        <receiver
+            android:name=".messages.MessageReplyReceiver"
+            android:exported="false" />
+
         <service
             android:name=".service.WatchFcmService"
             android:exported="false">

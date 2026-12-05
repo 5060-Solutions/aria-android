@@ -107,4 +107,21 @@
     <string name="wear_forward_not_set">Nicht festgelegt</string>
     <string name="wear_forward_save_failed">Die Änderung konnte nicht gespeichert werden.</string>
     <string name="wear_forward_load_failed">Laden fehlgeschlagen. Tippen Sie, um es erneut zu versuchen.</string>
+    <string name="wear_messages_empty">Keine Nachrichten</string>
+    <string name="wear_messages_chat">Chat</string>
+    <string name="wear_reply">Antworten</string>
+    <string name="wear_reply_dictate">Diktieren oder tippen</string>
+    <string name="wear_quick_reply_on_my_way">Bin unterwegs</string>
+    <string name="wear_quick_reply_call_you_back">Ich rufe zurück</string>
+    <string name="wear_quick_reply_yes">Ja</string>
+    <string name="wear_quick_reply_no">Nein</string>
+    <string name="wear_quick_reply_thanks">Danke</string>
+    <string name="wear_reply_too_long">Das ist zu lang für eine SMS von der Uhr.</string>
+    <string name="wear_reply_empty">Sprechen oder tippen Sie eine Antwort.</string>
+    <string name="wear_reply_opted_out">Diese Person möchte keine SMS erhalten.</string>
+    <string name="wear_message_failed">Nicht gesendet: %1$s</string>
+    <string name="wear_message_failed_generic">Nicht gesendet. Prüfen Sie die Verbindung und versuchen Sie es erneut.</string>
+    <string name="wear_message_sending">Wird gesendet…</string>
+    <string name="wear_message_notification">Neue Nachricht</string>
+    <string name="wear_message_sent">Gesendet</string>
 </resources>

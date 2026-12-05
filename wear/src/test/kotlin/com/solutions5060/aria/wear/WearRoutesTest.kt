@@ -26,4 +26,10 @@ class WearRoutesTest {
         assertEquals("talk_on/102?quick=false&noWatch=true", Routes.talkOn("102", noWatch = true))
         assertEquals("talk_on/102?quick=true&noWatch=false", Routes.talkOn("102", quick = true))
     }
+
+    @Test
+    fun threadAndChatRoutesEncodeTheirArguments() {
+        assertEquals("thread/d1/%2B13035550100", Routes.thread("d1", "+13035550100"))
+        assertEquals("chat/e%202", Routes.chat("e 2"))
+    }
 }

@@ -107,4 +107,21 @@
     <string name="wear_forward_not_set">Non défini</string>
     <string name="wear_forward_save_failed">Impossible d’enregistrer la modification.</string>
     <string name="wear_forward_load_failed">Chargement impossible. Touchez pour réessayer.</string>
+    <string name="wear_messages_empty">Aucun message</string>
+    <string name="wear_messages_chat">Chat</string>
+    <string name="wear_reply">Répondre</string>
+    <string name="wear_reply_dictate">Dicter ou saisir</string>
+    <string name="wear_quick_reply_on_my_way">J\'arrive</string>
+    <string name="wear_quick_reply_call_you_back">Je vous rappelle</string>
+    <string name="wear_quick_reply_yes">Oui</string>
+    <string name="wear_quick_reply_no">Non</string>
+    <string name="wear_quick_reply_thanks">Merci</string>
+    <string name="wear_reply_too_long">C\'est trop long pour un SMS depuis la montre.</string>
+    <string name="wear_reply_empty">Dites ou saisissez une réponse.</string>
+    <string name="wear_reply_opted_out">Cette personne a refusé les SMS.</string>
+    <string name="wear_message_failed">Non envoyé : %1$s</string>
+    <string name="wear_message_failed_generic">Non envoyé. Vérifiez la connexion et réessayez.</string>
+    <string name="wear_message_sending">Envoi…</string>
+    <string name="wear_message_notification">Nouveau message</string>
+    <string name="wear_message_sent">Envoyé</string>
 </resources>

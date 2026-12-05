@@ -18,6 +18,7 @@ import com.solutions5060.aria.wear.account.WatchRegistration
 import com.solutions5060.aria.wear.account.WatchRegistrationResult
 import com.solutions5060.aria.wear.call.CallPush
 import com.solutions5060.aria.wear.call.WatchCallManager
+import com.solutions5060.aria.wear.messages.WatchMessageNotifier
 import com.solutions5060.aria.wear.status.WatchStatus
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
@@ -42,11 +43,12 @@ internal object WatchPush {
     }
 }
 
-/** Receives Firebase tokens and pushes: a call push rings the watch. */
+/** Receives Firebase tokens and pushes: a call push rings the watch, a text push posts a notification. */
 class WatchFcmService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         // Neither the data nor the token is logged: the token is a secret.
+        if (WatchMessageNotifier.handlePush(applicationContext, message.data)) return
         val push = CallPush.from(message.data) ?: return
         Log.i(TAG, "Incoming call push")
         // Rings first, then builds the engine; this is Firebase's background thread, so blocking is fine.

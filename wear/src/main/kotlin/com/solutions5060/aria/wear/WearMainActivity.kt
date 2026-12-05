@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.solutions5060.aria.wear.call.WatchEmergency
+import com.solutions5060.aria.wear.messages.WatchMessageNotifier
 import com.solutions5060.aria.wear.status.WatchLineStatus
 import com.solutions5060.aria.wear.status.WatchStatus
 import com.solutions5060.aria.wear.ui.Routes
@@ -23,6 +24,9 @@ class WearMainActivity : ComponentActivity() {
 
     /** A number to pick another device for, after a call failed on the watch. */
     private var talkElsewhere by mutableStateOf<String?>(null)
+
+    /** A conversation a message notification opened: the inbox id and the number. */
+    private var openThread by mutableStateOf<Pair<String, String>?>(null)
 
     // Incoming calls ring as notifications: without this permission the watch could never ring.
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -36,6 +40,7 @@ class WearMainActivity : ComponentActivity() {
         }
         if (savedInstanceState == null) {
             talkElsewhere = talkElsewhereNumber(intent)
+            openThread = threadOf(intent)
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -46,6 +51,8 @@ class WearMainActivity : ComponentActivity() {
                     startRoute = start,
                     talkElsewhere = talkElsewhere,
                     onTalkElsewhereShown = { talkElsewhere = null },
+                    openThread = openThread,
+                    onThreadShown = { openThread = null },
                 )
             }
         }
@@ -54,7 +61,17 @@ class WearMainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         talkElsewhereNumber(intent)?.let { talkElsewhere = it }
+        threadOf(intent)?.let { openThread = it }
     }
+
+    /**
+     * Also from an exported activity: only an inbox id and a dialable number are accepted, and
+     * the screen it opens shows what the PBX returns for this seat.
+     */
+    private fun threadOf(intent: Intent?): Pair<String, String>? = WatchMessageNotifier.thread(
+        intent?.getStringExtra(WatchMessageNotifier.EXTRA_THREAD_DID),
+        intent?.getStringExtra(WatchMessageNotifier.EXTRA_THREAD_NUMBER),
+    )
 
     /**
      * This activity is exported (the launcher), so the extra only ever opens the

@@ -32,4 +32,9 @@ class WearManifestTest {
         assertTrue(activity.contains("android:turnScreenOn=\"true\""))
         assertTrue(activity.contains("android:exported=\"false\""))
     }
+
+    @Test
+    fun replyReceiverIsPrivate() = assertTrue(
+        Regex("MessageReplyReceiver\"\\s+android:exported=\"false\"").containsMatchIn(manifest),
+    )
 }

@@ -455,6 +455,30 @@ class PbxApiClient(private val baseUrl: String) {
         }
     }
 
+    // ── Internal chat (extension to extension) ──────────────────────────
+
+    /** GET /api/v1/extensions/{ext}/messages?peer_id=&limit= — one conversation; the PBX requires `peer_id`. */
+    fun chatMessages(jwt: String, extensionId: String, peerId: String, limit: Int = 50): String =
+        send(jwt, "GET", "/api/v1/extensions/${encode(extensionId)}/messages?peer_id=${encode(peerId)}&limit=${limit.coerceIn(1, 500)}")
+
+    /** POST /api/v1/extensions/{ext}/messages — the PBX needs `tenant_id` in the body (not in its OpenAPI yet). */
+    fun sendChat(jwt: String, extensionId: String, tenantId: String, toExtensionId: String, body: String): String {
+        val json = JSONObject().put("tenant_id", tenantId).put("to_extension_id", toExtensionId).put("body", body)
+        return send(jwt, "POST", "/api/v1/extensions/${encode(extensionId)}/messages", json.toString().toRequestBody(JSON_MEDIA))
+    }
+
+    /** PATCH /api/v1/messages/{id}/read */
+    fun markChatRead(jwt: String, messageId: String) {
+        send(jwt, "PATCH", "/api/v1/messages/${encode(messageId)}/read", ByteArray(0).toRequestBody(null))
+    }
+
+    /**
+     * GET /api/v1/extensions/{ext}/chat/conversations — the people this extension chats with. A PBX
+     * change that is proposed, not shipped: today it answers 404 or 405 and the watch hides Chat.
+     */
+    fun chatConversations(jwt: String, extensionId: String): String =
+        send(jwt, "GET", "/api/v1/extensions/${encode(extensionId)}/chat/conversations")
+
     /** The event socket's URL (`wss://…/api/v1/ws`); the session goes in the Authorization header. */
     fun eventSocketRequest(jwt: String): Request {
         val http = baseUrl.trimEnd('/')

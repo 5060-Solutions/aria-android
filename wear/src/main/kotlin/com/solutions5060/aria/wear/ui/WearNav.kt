@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavOptionsBuilder
 import com.solutions5060.aria.move.MoveDevice
+import com.solutions5060.aria.messaging.MessageNumbers
 import com.solutions5060.aria.pbx.ForwardType
 import com.solutions5060.aria.wear.call.CallRoute
 import com.solutions5060.aria.wear.call.EmergencyDialScreen
@@ -26,6 +27,10 @@ import com.solutions5060.aria.wear.forwarding.ForwardingScreen
 import com.solutions5060.aria.wear.home.HomeScreen
 import com.solutions5060.aria.wear.home.HomeViewModel
 import com.solutions5060.aria.wear.keypad.KeypadScreen
+import com.solutions5060.aria.wear.messages.ChatScreen
+import com.solutions5060.aria.wear.messages.MessagesScreen
+import com.solutions5060.aria.wear.messages.ThreadScreen
+import com.solutions5060.aria.wear.messages.messagesModel
 import com.solutions5060.aria.wear.number.NumberScreen
 import com.solutions5060.aria.wear.recents.RecentsScreen
 import com.solutions5060.aria.wear.service.WatchSignOut
@@ -94,17 +99,19 @@ object Routes {
     fun voicemail(id: String): String = "voicemail/${enc(id)}"
 
     fun thread(didId: String, number: String): String = "thread/${enc(didId)}/${enc(number)}"
+
+    fun chat(peerId: String): String = "chat/${enc(peerId)}"
 }
 
-// Routes still shown as placeholders; later tasks replace them one by one.
-private val allRoutes = listOf(
-    Routes.MESSAGES,
-    Routes.THREAD,
-    Routes.CHAT,
-)
-
 @Composable
-fun WearNav(startRoute: String, talkElsewhere: String? = null, onTalkElsewhereShown: () -> Unit = {}) {
+fun WearNav(
+    startRoute: String,
+    talkElsewhere: String? = null,
+    onTalkElsewhereShown: () -> Unit = {},
+    /** A conversation a message notification asked for: the inbox id and the number. */
+    openThread: Pair<String, String>? = null,
+    onThreadShown: () -> Unit = {},
+) {
     val navController = rememberSwipeDismissableNavController()
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -118,6 +125,12 @@ fun WearNav(startRoute: String, talkElsewhere: String? = null, onTalkElsewhereSh
         val number = talkElsewhere ?: return@LaunchedEffect
         if (startRoute == Routes.HOME) navController.navigate(Routes.talkOn(number, noWatch = true))
         onTalkElsewhereShown()
+    }
+    // A message notification was tapped: open its thread on top of the list.
+    LaunchedEffect(openThread) {
+        val (didId, number) = openThread ?: return@LaunchedEffect
+        if (startRoute == Routes.HOME) navController.navigate(Routes.thread(didId, number))
+        onThreadShown()
     }
     AppScaffold {
         SwipeDismissableNavHost(navController = navController, startDestination = startRoute) {
@@ -225,13 +238,22 @@ fun WearNav(startRoute: String, talkElsewhere: String? = null, onTalkElsewhereSh
             ) { entry ->
                 val number = entry.arguments?.getString("number").orEmpty()
                 val name = entry.arguments?.getString("name")?.ifEmpty { null }
-                // Task 11 supplies Message.
+                // Message needs a number the PBX can text and an inbox this seat may use.
+                val messages = messagesModel()
+                val messageState by messages.state.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) { messages.loadInboxes() }
+                val textTo = MessageNumbers.toE164(number)
+                val inbox = messageState.inboxes.firstOrNull { it.enabled }
                 NumberScreen(
                     number = number,
                     name = name,
                     onCall = { navController.navigate(Routes.talkOn(number)) },
                     onQuickCall = { navController.navigate(Routes.talkOn(number, quick = true)) },
-                    onMessage = null,
+                    onMessage = if (inbox != null && textTo != null) {
+                        { navController.navigate(Routes.thread(inbox.didId, textTo)) }
+                    } else {
+                        null
+                    },
                 )
             }
             composable(Routes.VOICEMAIL) {
@@ -262,12 +284,27 @@ fun WearNav(startRoute: String, talkElsewhere: String? = null, onTalkElsewhereSh
                     LaunchedEffect(Unit) { navController.popBackStack() }
                 }
             }
-            for (route in allRoutes) {
-                composable(
-                    route = route,
-                    arguments = placeholderArguments(route),
-                ) { Placeholder(route) }
+            composable(Routes.MESSAGES) {
+                MessagesScreen(
+                    onOpenThread = { didId, number -> navController.navigate(Routes.thread(didId, number)) },
+                    onOpenChat = { navController.navigate(Routes.chat(it)) },
+                )
             }
+            composable(
+                route = Routes.THREAD,
+                arguments = placeholderArguments(Routes.THREAD),
+            ) { entry ->
+                ThreadScreen(
+                    didId = entry.arguments?.getString("didId").orEmpty(),
+                    number = entry.arguments?.getString("number").orEmpty(),
+                    // Tap semantics: Talk on runs the emergency check first.
+                    onCall = { navController.navigate(Routes.talkOn(it)) },
+                )
+            }
+            composable(
+                route = Routes.CHAT,
+                arguments = placeholderArguments(Routes.CHAT),
+            ) { entry -> ChatScreen(peerId = entry.arguments?.getString("peerId").orEmpty()) }
         }
     }
 }
@@ -280,13 +317,6 @@ private fun placeholderArguments(route: String) =
             if ((route == Routes.NUMBER && arg == "name") || (route == Routes.REMOTE_CALL && arg == "label")) defaultValue = ""
         }
     }.toList()
-
-@Composable
-private fun Placeholder(route: String) {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(route, textAlign = TextAlign.Center)
-    }
-}
 
 @Composable
 private fun PairFromPhoneScreen() {

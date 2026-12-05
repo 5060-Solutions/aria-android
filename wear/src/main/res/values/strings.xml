@@ -107,4 +107,21 @@
     <string name="wear_forward_not_set">Not set</string>
     <string name="wear_forward_save_failed">Couldn\u0027t save the change.</string>
     <string name="wear_forward_load_failed">Couldn\u0027t load. Tap to try again.</string>
+    <string name="wear_messages_empty">No messages</string>
+    <string name="wear_messages_chat">Chat</string>
+    <string name="wear_reply">Reply</string>
+    <string name="wear_reply_dictate">Dictate or type</string>
+    <string name="wear_quick_reply_on_my_way">On my way</string>
+    <string name="wear_quick_reply_call_you_back">I\u0027ll call you back</string>
+    <string name="wear_quick_reply_yes">Yes</string>
+    <string name="wear_quick_reply_no">No</string>
+    <string name="wear_quick_reply_thanks">Thanks</string>
+    <string name="wear_reply_too_long">That\u0027s too long for a text from the watch.</string>
+    <string name="wear_reply_empty">Say or type a reply.</string>
+    <string name="wear_reply_opted_out">This person has opted out of texts.</string>
+    <string name="wear_message_failed">Not sent: %1$s</string>
+    <string name="wear_message_failed_generic">Not sent. Check your connection and try again.</string>
+    <string name="wear_message_sending">Sending…</string>
+    <string name="wear_message_notification">New message</string>
+    <string name="wear_message_sent">Sent</string>
 </resources>
