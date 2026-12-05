@@ -2,9 +2,13 @@ package com.solutions5060.aria.watch
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A connected watch that has Aria installed. */
@@ -48,6 +52,8 @@ class WatchPairingController(
     private val unregisterOnPbx: (deviceId: String) -> Unit,
     private val clock: () -> Long,
     private val pairTimeoutMillis: Long = 60_000L,
+    /** Runs the cleanup for a pair result nobody is waiting for, off the caller's thread. */
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
     private class Pending(val generation: Long, val result: CompletableDeferred<WatchPairResult>)
 
@@ -116,16 +122,49 @@ class WatchPairingController(
         }
     }
 
-    private fun finishFailed(waiting: Pending, error: WatchPairError) {
+    /**
+     * The watch may hold the account anyway (a late answer, a message that did
+     * arrive), so tell it to forget this generation; it also rejects a late pair.
+     */
+    private suspend fun finishFailed(waiting: Pending, error: WatchPairError) {
         if (pending === waiting) pending = null
         store.paired = false
         _status.value = WatchPairingStatus.Failed(error)
+        publishUnpaired(waiting.generation)
     }
 
-    /** The watch's answer to [pair]; an answer for any other generation is ignored. */
+    private suspend fun publishUnpaired(generation: Long) {
+        try {
+            link.putState(WatchPairingState(generation, false))
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            // No Data Layer: nothing more to do from here.
+        }
+    }
+
+    /**
+     * The watch's answer to [pair]. An answer nobody is waiting for (late, from
+     * an older generation, or after the process restarted) that carries a device
+     * the phone does not consider paired is cleaned up: the device is removed on
+     * the PBX and the watch is told to forget that generation.
+     */
     fun onPairResult(result: WatchPairResult) {
-        val waiting = pending ?: return
-        if (waiting.generation == result.generation) waiting.result.complete(result)
+        val waiting = pending
+        if (waiting != null && waiting.generation == result.generation) {
+            waiting.result.complete(result)
+            return
+        }
+        val deviceId = result.deviceId ?: return
+        if (store.paired && store.deviceId == deviceId) return
+        scope.launch {
+            try {
+                unregisterOnPbx(deviceId)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                // Best effort; the watch wipes itself when it sees the state below.
+            }
+            if (!store.paired) publishUnpaired(maxOf(result.generation, store.generation))
+        }
     }
 
     /**

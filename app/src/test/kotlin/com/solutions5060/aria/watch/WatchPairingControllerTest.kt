@@ -4,6 +4,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,12 +61,20 @@ class WatchPairingControllerTest {
     private val unregistered = mutableListOf<String>()
     private var account: WatchAccountPayload? = payload()
 
-    private fun controller() = WatchPairingController(
+    private lateinit var scope: kotlinx.coroutines.CoroutineScope
+
+    private fun TestScope.controller(): WatchPairingController {
+        scope = this
+        return build()
+    }
+
+    private fun build() = WatchPairingController(
         link = link,
         store = store,
         account = { generation -> account?.copy(generation = generation) },
         unregisterOnPbx = { unregistered += it },
         clock = { 1_000L },
+        scope = scope,
     )
 
     @Test fun noWatchNodeShowsNoWatch() = runTest {
@@ -144,16 +153,54 @@ class WatchPairingControllerTest {
         assertFalse(store.paired)
     }
 
-    @Test fun lateResultAfterTimeoutIsIgnored() = runTest {
+    @Test fun timeoutPublishesTheUnpairedState() = runTest {
         val c = controller()
         val job = launch { c.pair() }
         runCurrent()
         val generation = store.generation
         advanceTimeBy(60_001)
         job.join()
+        assertEquals(WatchPairingState(generation, false), link.states.last())
+    }
+
+    @Test fun lateResultWithADeviceIsUnregistered() = runTest {
+        val c = controller()
+        val job = launch { c.pair() }
+        runCurrent()
+        val generation = store.generation
+        advanceTimeBy(60_001)
+        job.join()
+        link.states.clear()
         c.onPairResult(WatchPairResult(generation, "dev-w", null))
+        runCurrent()
         assertNull(store.deviceId)
+        assertFalse(store.paired)
+        assertEquals(listOf("dev-w"), unregistered)
+        assertEquals(WatchPairingState(generation, false), link.states.last())
         assertEquals(WatchPairingStatus.Failed(WatchPairError.NETWORK), c.status.value)
+    }
+
+    @Test fun lateErrorResultDoesNothingHarmful() = runTest {
+        val c = controller()
+        val job = launch { c.pair() }
+        runCurrent()
+        val generation = store.generation
+        advanceTimeBy(60_001)
+        job.join()
+        link.states.clear()
+        c.onPairResult(WatchPairResult(generation, null, WatchPairError.PUSH_UNAVAILABLE))
+        runCurrent()
+        assertTrue(unregistered.isEmpty())
+        assertTrue(link.states.isEmpty())
+    }
+
+    @Test fun resultForThePairedDeviceIsNotUnregistered() = runTest {
+        store.deviceId = "dev-w"
+        store.paired = true
+        val c = controller()
+        c.onPairResult(WatchPairResult(store.generation, "dev-w", null))
+        runCurrent()
+        assertTrue(unregistered.isEmpty())
     }
 
     @Test fun notSignedInFailsWithoutSending() = runTest {

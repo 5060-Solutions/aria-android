@@ -36,6 +36,17 @@ class WatchAccountPayloadTest {
         assertNull(WatchAccountPayload.fromBytes(json { put("extension", " ") }))
     }
 
+    @Test fun jsonNullTextFieldsBecomeEmptyNotTheWordNull() {
+        val parsed = WatchAccountPayload.fromBytes(
+            json {
+                put("tenant_domain", JSONObject.NULL)
+                put("display_name", JSONObject.NULL)
+            },
+        )!!
+        assertEquals("", parsed.tenantDomain)
+        assertEquals("", parsed.displayName)
+    }
+
     @Test fun garbageIsNull() = assertNull(WatchAccountPayload.fromBytes("not json".toByteArray()))
 
     @Test fun pairResultRoundTripsWithError() {
