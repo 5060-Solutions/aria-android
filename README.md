@@ -180,6 +180,31 @@ settings above, falling back to `~/.config/aria/play-upload/keystore.properties`
 The scripts use only bash, curl, jq and openssl. Until the app's first review
 Play accepts only draft releases; the script then saves a draft and the release
 needs one *Roll out* click in Play Console.
+
+### Wear OS
+
+The `:wear` module is a standalone Wear OS 4+ app (same package and signing key as the phone app). It talks to the PBX directly and has no AI features. The PBX must accept the platform `wearos` before sign-in on the watch works.
+
+```sh
+./gradlew :wear:assembleDebug     # wear/build/outputs/apk/debug/wear-debug.apk
+./gradlew :wear:bundleRelease     # wear/build/outputs/bundle/release/wear-release.aab (unsigned without the upload key)
+```
+
+To try it on an emulator, create a Wear OS AVD (API 33 or newer), start it, then:
+
+```sh
+adb install wear/build/outputs/apk/debug/wear-debug.apk
+```
+
+To release, run the same script with `--wear`. It uses the `wear:` tracks (`wear:internal` by default, `wear:alpha` for a beta tag, `wear:production` as a draft) and the same version-code flow as the phone, so the two never share a code. `AI` must be unset. `--dry-run` prints the track, Gradle task and bundle path without a key, Gradle or Play; `scripts/test-play-release.sh` checks it.
+
+```sh
+scripts/play-release.sh --wear --dry-run
+scripts/play-release.sh --wear --track internal
+```
+
+The Wear OS form factor must be opted in once in Play Console (*Release > Setup > Advanced settings > Form factors*) before the first Wear release. On the first real upload, a person should confirm that `edits.tracks.list` includes the `wear:` tracks; if it does not, stop and report it instead of uploading.
+
 ## Architecture
 
 ```

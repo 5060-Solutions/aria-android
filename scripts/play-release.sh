@@ -5,7 +5,12 @@
 #   3. upload it to the track (internal by default).
 #
 # Usage:
-#   scripts/play-release.sh [--track internal] [--core ../aria-mobile-core] [--skip-core] [--notes "text"]
+#   scripts/play-release.sh [--wear] [--dry-run] [--track internal] [--core ../aria-mobile-core] [--skip-core] [--notes "text"]
+#
+# --wear builds the Wear OS bundle (:wear:bundleRelease) and uploads it to the
+# matching Wear track (wear:internal, wear:alpha, wear:production). The watch
+# has no AI features, so AI must be unset. --dry-run prints track, task and aab
+# and exits before it needs a key or calls Play or Gradle.
 #
 # The track follows the tag on HEAD unless --track is given:
 #   no release tag        -> internal    (team builds; testers get every cut of main)
@@ -24,17 +29,54 @@ TRACK=""
 CORE_DIR="../aria-mobile-core"
 SKIP_CORE=0
 NOTES=""
+WEAR=0
+DRY_RUN=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --track) TRACK="$2"; shift 2 ;;
     --core) CORE_DIR="$2"; shift 2 ;;
     --skip-core) SKIP_CORE=1; shift ;;
+    --wear) WEAR=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
     --notes) NOTES="$2"; shift 2 ;;
-    -h|--help) sed -n 2,13p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,19p "$0"; exit 0 ;;
     *) echo "play-release: unknown option $1" >&2; exit 2 ;;
   esac
 done
+
+if [ "$WEAR" -eq 1 ] && [ -n "${AI:-}" ]; then
+  echo "play-release: the watch is built without AI features; unset AI" >&2
+  exit 1
+fi
+
+VERSION_NAME=$(grep -E '^ariaVersionName=' gradle.properties | cut -d= -f2)
+STATUS="completed"
+TAG=$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$' | sort -V | tail -1 || true)
+if [ -n "$TAG" ]; then
+  VERSION_NAME="${TAG#v}"
+  if [ -z "$TRACK" ]; then
+    case "$TAG" in
+      *-beta.*) TRACK="alpha" ;;
+      *) TRACK="production"; STATUS="draft" ;;
+    esac
+  fi
+fi
+[ -n "$TRACK" ] || TRACK="internal"
+if [ "$WEAR" -eq 1 ]; then
+  TASK=":wear:bundleRelease"
+  AAB="wear/build/outputs/bundle/release/wear-release.aab"
+  TRACK="wear:$TRACK"
+else
+  TASK=":app:bundleRelease"
+  AAB="app/build/outputs/bundle/release/app-release.aab"
+fi
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "track=$TRACK"
+  echo "task=$TASK"
+  echo "aab=$AAB"
+  exit 0
+fi
 
 # Signing: fall back to the per-user upload key outside the repo.
 USER_PROPS="$HOME/.config/aria/play-upload/keystore.properties"
@@ -52,19 +94,6 @@ if [ -z "${ARIA_KEYSTORE_FILE:-}" ] && [ ! -f keystore.properties ]; then
   exit 1
 fi
 
-VERSION_NAME=$(grep -E '^ariaVersionName=' gradle.properties | cut -d= -f2)
-STATUS="completed"
-TAG=$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$' | sort -V | tail -1 || true)
-if [ -n "$TAG" ]; then
-  VERSION_NAME="${TAG#v}"
-  if [ -z "$TRACK" ]; then
-    case "$TAG" in
-      *-beta.*) TRACK="alpha" ;;
-      *) TRACK="production"; STATUS="draft" ;;
-    esac
-  fi
-fi
-[ -n "$TRACK" ] || TRACK="internal"
 VERSION_CODE=$(scripts/play-upload.sh --next-version-code)
 SHA=$(git rev-parse --short HEAD)
 echo "play-release: building $VERSION_NAME ($VERSION_CODE) from $SHA for the $TRACK track (${TAG:-no release tag})"
@@ -73,8 +102,7 @@ if [ "$SKIP_CORE" -eq 0 ]; then
   RUST_DIR="$CORE_DIR" ./build-rust.sh release
 fi
 
-./gradlew --quiet clean :app:bundleRelease -PariaVersionCode="$VERSION_CODE" -PariaVersionName="$VERSION_NAME"
-AAB="app/build/outputs/bundle/release/app-release.aab"
+./gradlew --quiet clean "$TASK" -PariaVersionCode="$VERSION_CODE" -PariaVersionName="$VERSION_NAME"
 [ -f "$AAB" ] || { echo "play-release: no bundle at $AAB" >&2; exit 1; }
 jarsigner -verify "$AAB" 2>&1 | grep -q "jar verified" || { echo "play-release: $AAB is not signed" >&2; exit 1; }
 
