@@ -96,7 +96,7 @@ object WatchMessageNotifier {
             val drafts = DraftKeys(PrefsMessageStore(context))
             try {
                 val repository = MessagingRepository(WatchApi.client(context), WatchApi.auth(context))
-                repository.send(didId, number, text.trim(), emptyList(), drafts.current(didId, number))
+                repository.send(didId, number, text.trim(), emptyList(), drafts.current(didId, number, text.trim()))
                 drafts.renew(didId, number)
                 post(context, didId, number, context.getString(R.string.wear_message_sent), withReply = false, timeoutMs = SENT_SHOWN_MS)
             } catch (e: Exception) {

@@ -1,5 +1,6 @@
 package com.solutions5060.aria.wear.messages
 
+import com.solutions5060.aria.messaging.DraftKeys
 import com.solutions5060.aria.service.PbxApiClient
 import com.solutions5060.aria.wear.account.WatchPbxAuth
 import com.solutions5060.aria.wear.account.testStore
@@ -68,9 +69,9 @@ class ChatViewModelTest {
 
     private fun api() = PbxApiClient(pbx.url("").toString().trimEnd('/'))
 
-    private fun model(tenant: String? = "t1"): ChatViewModel {
+    private fun model(tenant: String? = "t1", drafts: DraftKeys = DraftKeys(MemoryStore())): ChatViewModel {
         val store = testStore().also { it.saveLogin(PbxApiClient.LoginResult("jwt1", "e1", "t1")) }
-        return ChatViewModel(ChatApi(api(), WatchPbxAuth(store, { api() }) {}) { tenant }, dispatcher)
+        return ChatViewModel(ChatApi(api(), WatchPbxAuth(store, { api() }) {}) { tenant }, dispatcher, drafts)
     }
 
     @Test
@@ -168,6 +169,26 @@ class ChatViewModelTest {
         val vm = model()
         sendOnce(vm)
         sendOnce(vm)
+        assertEquals("OkHttp must not retry inside one send", 2, sentIds.size)
+        assertEquals(sentIds[0], sentIds[1])
+    }
+
+    @Test
+    fun differentTextAfterAnUnclearSendGetsANewIdEvenAfterARestart() = runTest(dispatcher) {
+        sendAnswer = { MockResponse().setResponseCode(503) }
+        val store = MemoryStore()
+        sendOnce(model(drafts = DraftKeys(store)), "One")
+        sendOnce(model(drafts = DraftKeys(store)), "Two")
+        assertEquals(2, sentIds.size)
+        assertTrue(sentIds[0] != sentIds[1])
+    }
+
+    @Test
+    fun theSameTextAfterARestartReusesTheId() = runTest(dispatcher) {
+        sendAnswer = { MockResponse().setResponseCode(503) }
+        val store = MemoryStore()
+        sendOnce(model(drafts = DraftKeys(store)), "One")
+        sendOnce(model(drafts = DraftKeys(store)), "One")
         assertEquals(sentIds[0], sentIds[1])
     }
 

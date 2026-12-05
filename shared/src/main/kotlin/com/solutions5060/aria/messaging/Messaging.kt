@@ -317,14 +317,40 @@ object PhoneLinks {
 class DraftKeys(private val store: UnreadTracker.Store, private val newKey: () -> String = { java.util.UUID.randomUUID().toString() }) {
     private fun key(didId: String, number: String) = "idem|$didId|$number"
 
+    private fun textKey(didId: String, number: String) = "idemtext|$didId|$number"
+
     fun current(didId: String, number: String): String =
         store.get(key(didId, number)) ?: newKey().also { store.put(key(didId, number), it) }
 
     fun renew(didId: String, number: String) {
         store.put(key(didId, number), newKey())
+        store.put(textKey(didId, number), "")
     }
 
+    /**
+     * The key for sending [text]. The key is kept for a retry of the same text only: it is stored with
+     * a digest of the text it was used for, so different text after an unclear answer (even after the
+     * process died) gets a new key instead of the PBX answering with the earlier message.
+     */
+    fun current(didId: String, number: String, text: String): String {
+        val digest = digest(text)
+        val usedFor = store.get(textKey(didId, number))
+        if (!usedFor.isNullOrEmpty() && usedFor != digest) renew(didId, number)
+        store.put(textKey(didId, number), digest)
+        return current(didId, number)
+    }
+
+    /** [current] for an internal chat conversation with the extension [peerId], which has no inbox. */
+    fun currentChat(peerId: String, text: String): String = current(CHAT_SCOPE, peerId, text)
+
+    fun renewChat(peerId: String) = renew(CHAT_SCOPE, peerId)
+
+    private fun digest(text: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
     companion object {
+        private const val CHAT_SCOPE = "chat"
+
         /**
          * Whether an answer ends the draft: the PBX took the message (2xx) or
          * rejected it (4xx). A 5xx, or no answer at all ([code] null), may have

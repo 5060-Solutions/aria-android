@@ -71,9 +71,6 @@ class ChatViewModel(
     private val lock = Mutex()
     private var pendingSends = 0
 
-    /** The text each peer's unanswered send carried: other text is a new message and gets a new id (after a restart the stored id is kept). */
-    private val unclear = HashMap<String, String>()
-
     fun open(peerId: String) {
         viewModelScope.launch {
             lock.withLock {
@@ -109,13 +106,11 @@ class ChatViewModel(
         viewModelScope.launch {
             lock.withLock {
                 _state.update { it.copy(error = null, noTenant = false) }
-                if (unclear[peerId]?.let { it != text } == true) drafts.renew(CHAT_DRAFT, peerId)
-                val clientMessageId = drafts.current(CHAT_DRAFT, peerId)
+                val clientMessageId = drafts.currentChat(peerId, text)
                 try {
                     // A 200 (the PBX already had it) and a 201 both come back as the message.
                     val sent = withContext(io) { chat.send(peerId, text, clientMessageId) }
-                    unclear.remove(peerId)
-                    drafts.renew(CHAT_DRAFT, peerId)
+                    drafts.renewChat(peerId)
                     _state.update { it.copy(messages = it.messages + sent) }
                 } catch (e: CancellationException) {
                     throw e
@@ -123,12 +118,7 @@ class ChatViewModel(
                     _state.update { it.copy(error = "", noTenant = true) }
                 } catch (e: Exception) {
                     // Only an answer ends the draft; no answer or a 5xx may have been stored, so a retry reuses the id.
-                    if (e is PbxApiClient.HttpException && DraftKeys.isDefinite(e.code)) {
-                        unclear.remove(peerId)
-                        drafts.renew(CHAT_DRAFT, peerId)
-                    } else {
-                        unclear[peerId] = text
-                    }
+                    if (e is PbxApiClient.HttpException && DraftKeys.isDefinite(e.code)) drafts.renewChat(peerId)
                     _state.update { it.copy(error = notSentReason(e)) }
                 } finally {
                     pendingSends--
@@ -138,9 +128,6 @@ class ChatViewModel(
         }
     }
 }
-
-/** The inbox part of the [DraftKeys] key, which for chat has no DID. */
-private const val CHAT_DRAFT = "chat"
 
 @Composable
 fun ChatScreen(peerId: String) {

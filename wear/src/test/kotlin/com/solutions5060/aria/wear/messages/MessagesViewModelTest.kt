@@ -1,5 +1,6 @@
 package com.solutions5060.aria.wear.messages
 
+import com.solutions5060.aria.messaging.DraftKeys
 import com.solutions5060.aria.messaging.MessagingRepository
 import com.solutions5060.aria.service.PbxApiClient
 import com.solutions5060.aria.wear.account.WatchPbxAuth
@@ -81,10 +82,10 @@ class MessagesViewModelTest {
 
     private fun api() = PbxApiClient(pbx.url("").toString().trimEnd('/'))
 
-    private fun model(onUnreadCount: (Int) -> Unit = {}): MessagesViewModel {
+    private fun model(drafts: DraftKeys = DraftKeys(MemoryStore()), onUnreadCount: (Int) -> Unit = {}): MessagesViewModel {
         val store = testStore().also { it.saveLogin(PbxApiClient.LoginResult("jwt1", "e1", "t1")) }
         val auth = WatchPbxAuth(store, { api() }) {}
-        return MessagesViewModel(MessagingRepository(api(), auth), ChatApi(api(), auth) { "t1" }, dispatcher, onUnreadCount = onUnreadCount)
+        return MessagesViewModel(MessagingRepository(api(), auth), ChatApi(api(), auth) { "t1" }, dispatcher, drafts = drafts, onUnreadCount = onUnreadCount)
     }
 
     @Test
@@ -231,6 +232,23 @@ class MessagesViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals(3, sendKeys.size)
         assertNotEquals(sendKeys[1], sendKeys[2])
+    }
+
+    @Test
+    fun differentTextAfterAnUnclearSendGetsANewKeyEvenAfterARestart() = runTest(dispatcher) {
+        sendAnswers.clear()
+        sendAnswers.add(MockResponse().setResponseCode(503))
+        sendAnswers.add(MockResponse().setResponseCode(201).setBody(messageJson("m3", true, "Other")))
+        val store = MemoryStore()
+        val first = model(drafts = DraftKeys(store))
+        first.reply("d1", number, "One")
+        dispatcher.scheduler.advanceUntilIdle()
+        // A new view model over the same store: the process died between the two sends.
+        val second = model(drafts = DraftKeys(store))
+        second.reply("d1", number, "Other")
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(2, sendKeys.size)
+        assertNotEquals(sendKeys[0], sendKeys[1])
     }
 
     @Test

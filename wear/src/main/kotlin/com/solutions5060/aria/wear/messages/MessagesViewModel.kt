@@ -166,7 +166,7 @@ class MessagesViewModel(
         val text = body.trim()
         if (text.isEmpty()) return
         launchWork(sends = true, clearsError = true) {
-            val key = drafts.current(didId, number)
+            val key = drafts.current(didId, number, text)
             try {
                 val sent = withContext(io) { repository.send(didId, number, text, emptyList(), key) }
                 drafts.renew(didId, number)
