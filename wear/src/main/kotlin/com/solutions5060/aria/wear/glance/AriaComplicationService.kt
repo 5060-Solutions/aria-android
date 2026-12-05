@@ -18,7 +18,8 @@ import androidx.wear.watchface.complications.datasource.SuspendingComplicationDa
 import com.solutions5060.aria.wear.R
 import com.solutions5060.aria.wear.WearMainActivity
 import com.solutions5060.aria.wear.status.WatchStatus
-import com.solutions5060.aria.wear.status.WatchLineStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Voicemail plus missed calls, from the stored glance only; the system asks on its own schedule. */
 class AriaComplicationService : SuspendingComplicationDataSourceService() {
@@ -26,9 +27,11 @@ class AriaComplicationService : SuspendingComplicationDataSourceService() {
     override fun getPreviewData(type: ComplicationType): ComplicationData? = build(type, WatchGlance(2, 1, 0))
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
-        WatchStatus.refresh(this)
-        val unpaired = WatchStatus.current.value.let { it == WatchLineStatus.UNPAIRED || it == WatchLineStatus.NEEDS_PAIRING }
-        val glance = if (unpaired) WatchGlance(0, 0, 0) else PrefsGlanceStore(this).load()
+        // The account and the glance are read from disk, off the main thread.
+        val glance = withContext(Dispatchers.IO) {
+            WatchStatus.refresh(this@AriaComplicationService)
+            if (WatchStatus.needsSetup(WatchStatus.current.value)) WatchGlance(0, 0, 0) else PrefsGlanceStore(this@AriaComplicationService).load()
+        }
         return build(request.complicationType, glance)
     }
 
