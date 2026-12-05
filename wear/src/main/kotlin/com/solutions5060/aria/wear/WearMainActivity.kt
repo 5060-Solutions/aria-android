@@ -12,14 +12,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.solutions5060.aria.wear.call.WatchEmergency
 import com.solutions5060.aria.wear.messages.WatchMessageNotifier
-import com.solutions5060.aria.wear.status.WatchLineStatus
 import com.solutions5060.aria.wear.status.WatchStatus
-import com.solutions5060.aria.wear.ui.Routes
 import com.solutions5060.aria.wear.ui.StartRoute
 import com.solutions5060.aria.wear.ui.WearNav
 import com.solutions5060.aria.wear.ui.theme.WearTheme
+import kotlinx.coroutines.launch
 
 class WearMainActivity : ComponentActivity() {
 
@@ -29,6 +29,9 @@ class WearMainActivity : ComponentActivity() {
     /** A conversation a message notification opened: the inbox id and the number. */
     private var openThread by mutableStateOf<Pair<String, String>?>(null)
 
+    /** The first screen, once the saved account has been read. */
+    private var startRoute by mutableStateOf<String?>(null)
+
     /** A screen a tile or complication tap asked for; only the four known routes are accepted. */
     private var openRoute by mutableStateOf<String?>(null)
 
@@ -37,10 +40,10 @@ class WearMainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WatchStatus.refresh(this)
-        val start = when (WatchStatus.current.value) {
-            WatchLineStatus.UNPAIRED, WatchLineStatus.NEEDS_PAIRING -> Routes.PAIR_FROM_PHONE
-            else -> Routes.HOME
+        // The account is read off the main thread; the first screen shows once it is known.
+        lifecycleScope.launch {
+            WatchStatus.refreshOffMain(this@WearMainActivity)
+            startRoute = StartRoute.forStatus(WatchStatus.current.value)
         }
         if (savedInstanceState == null) {
             talkElsewhere = talkElsewhereNumber(intent)
@@ -52,6 +55,7 @@ class WearMainActivity : ComponentActivity() {
         }
         setContent {
             WearTheme {
+                val start = startRoute ?: return@WearTheme
                 WearNav(
                     startRoute = start,
                     talkElsewhere = talkElsewhere,

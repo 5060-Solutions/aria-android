@@ -6,9 +6,11 @@ import android.net.NetworkCapabilities
 import com.solutions5060.aria.service.EnginePrefs
 import com.solutions5060.aria.service.GatewayDeviceIds
 import com.solutions5060.aria.wear.account.WatchAccountStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 enum class WatchLineStatus { READY, NO_NETWORK, NOT_REGISTERED, NEEDS_PAIRING, UNPAIRED }
 
@@ -25,7 +27,14 @@ object WatchStatus {
         else -> WatchLineStatus.READY
     }
 
-    /** Reads the saved account and the network; call from a screen or a service, never from a tight loop. */
+    /** Whether the watch has to be set up from the phone first: no account, or the PBX refused it. */
+    fun needsSetup(status: WatchLineStatus): Boolean =
+        status == WatchLineStatus.UNPAIRED || status == WatchLineStatus.NEEDS_PAIRING
+
+    /** [refresh] on the IO dispatcher: the account lives in encrypted prefs, which must not be read on the main thread. */
+    suspend fun refreshOffMain(context: Context) = withContext(Dispatchers.IO) { refresh(context) }
+
+    /** Reads the saved account and the network; call from a screen or a service, never from a tight loop. Blocks on disk. */
     fun refresh(context: Context) {
         val appContext = context.applicationContext
         val store = WatchAccountStore(appContext)

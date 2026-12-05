@@ -126,24 +126,33 @@ fun WearNav(
     // A call failed on the watch: pick another device for the same number.
     LaunchedEffect(talkElsewhere) {
         val number = talkElsewhere ?: return@LaunchedEffect
-        if (startRoute == Routes.HOME) navController.navigate(Routes.talkOn(number, noWatch = true))
+        if (!WatchStatus.needsSetup(WatchStatus.current.value)) navController.navigate(Routes.talkOn(number, noWatch = true))
         onTalkElsewhereShown()
     }
     // A message notification was tapped: open its thread on top of the list.
     LaunchedEffect(openThread) {
         val (didId, number) = openThread ?: return@LaunchedEffect
-        if (startRoute == Routes.HOME) navController.navigate(Routes.thread(didId, number))
+        if (!WatchStatus.needsSetup(WatchStatus.current.value)) navController.navigate(Routes.thread(didId, number))
         onThreadShown()
     }
     // A tile button was tapped: open its screen on top of Home, so back returns to Home.
     LaunchedEffect(openRoute) {
         val route = openRoute ?: return@LaunchedEffect
-        if (startRoute == Routes.HOME) navController.navigate(route)
+        if (!WatchStatus.needsSetup(WatchStatus.current.value)) navController.navigate(route)
         onRouteShown()
     }
     AppScaffold {
         SwipeDismissableNavHost(navController = navController, startDestination = startRoute) {
-            composable(Routes.PAIR_FROM_PHONE) { PairFromPhoneScreen() }
+            composable(Routes.PAIR_FROM_PHONE) {
+                // Pairing finishes while this screen is up: open Home in its place.
+                val status by WatchStatus.current.collectAsStateWithLifecycle()
+                LaunchedEffect(status) {
+                    if (StartRoute.forStatus(status) == Routes.HOME) {
+                        navController.navigate(Routes.HOME) { popUpTo(Routes.PAIR_FROM_PHONE) { inclusive = true } }
+                    }
+                }
+                PairFromPhoneScreen()
+            }
             composable(Routes.HOME) {
                 val model: HomeViewModel = viewModel()
                 val state by model.state.collectAsStateWithLifecycle()
