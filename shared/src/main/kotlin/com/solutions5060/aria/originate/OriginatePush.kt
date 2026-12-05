@@ -28,10 +28,6 @@ data class OriginatePush(val id: String, val to: String) {
             if (!to.withIndex().all { (i, c) -> c.isDigit() && c.code < 128 || c == '*' || c == '#' || (c == '+' && i == 0) }) return null
             return OriginatePush(id, to)
         }
-
-        /** The marker the gateway's offer carried (`x_aria_originate`), read by the same character rules. */
-        fun fromOffer(marker: uniffi.aria_mobile.OriginateMarker?): OriginatePush? =
-            marker?.let { from(mapOf(KEY_ID to it.id, KEY_TO to it.to)) }
     }
 }
 

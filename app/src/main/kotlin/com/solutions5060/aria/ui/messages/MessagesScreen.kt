@@ -53,6 +53,7 @@ import com.solutions5060.aria.ui.adaptive.ListDetail
 import com.solutions5060.aria.ui.adaptive.isTwoPaneWindow
 import com.solutions5060.aria.fixtures.Fixtures
 import com.solutions5060.aria.messaging.Conversation
+import com.solutions5060.aria.messaging.from
 import com.solutions5060.aria.messaging.MessageNumbers
 import com.solutions5060.aria.messaging.MessagesMonitor
 import com.solutions5060.aria.messaging.MessagingJson

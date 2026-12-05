@@ -16,6 +16,7 @@ import com.solutions5060.aria.R
 import com.solutions5060.aria.Txt
 import com.solutions5060.aria.ai.CallTranscription
 import com.solutions5060.aria.originate.OriginateCall
+import com.solutions5060.aria.originate.fromOffer
 import com.solutions5060.aria.security.SecurePrefs
 import com.solutions5060.aria.service.AriaConnection
 import com.solutions5060.aria.service.EngineManager

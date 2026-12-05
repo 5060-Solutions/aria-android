@@ -108,6 +108,9 @@ kotlin {
 }
 
 dependencies {
+    // PBX client, auth and models shared with the watch app
+    implementation(project(":shared"))
+
     // Compose BOM (versions pinned in gradle/libs.versions.toml)
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)

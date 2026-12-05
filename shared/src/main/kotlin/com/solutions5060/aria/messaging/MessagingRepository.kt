@@ -1,9 +1,6 @@
 package com.solutions5060.aria.messaging
 
-import android.content.Context
-import androidx.core.content.edit
 import com.solutions5060.aria.pbx.PbxAuth
-import com.solutions5060.aria.pbx.StoredPbxAuth
 import com.solutions5060.aria.pbx.withAuth
 import com.solutions5060.aria.service.PbxApiClient
 
@@ -23,12 +20,7 @@ class MessagingRepository(
     private val onInboxes: (List<Inbox>) -> Unit = {},
 ) {
 
-    companion object {
-        fun from(context: Context): MessagingRepository {
-            val auth = StoredPbxAuth(context)
-            return MessagingRepository(PbxApiClient(auth.apiUrl()), auth) { KnownInboxes.save(context.applicationContext, it.map(Inbox::didId)) }
-        }
-    }
+    companion object
 
     fun inboxes(): List<Inbox> =
         call { jwt, tenant -> MessagingJson.inboxes(api.messagingInboxes(jwt, tenant)) }.also(onInboxes)
@@ -58,11 +50,4 @@ class MessagingRepository(
         }
         block(jwt, tenant)
     }
-}
-
-/** [UnreadTracker.Store] over the app's preferences. */
-class PrefsUnreadStore(context: Context) : UnreadTracker.Store {
-    private val prefs = context.applicationContext.getSharedPreferences("aria_messages", Context.MODE_PRIVATE)
-    override fun get(key: String): String? = prefs.getString(key, null)
-    override fun put(key: String, value: String) = prefs.edit { putString(key, value) }
 }

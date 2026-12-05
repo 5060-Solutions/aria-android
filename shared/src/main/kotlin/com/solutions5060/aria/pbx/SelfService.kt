@@ -1,6 +1,5 @@
 package com.solutions5060.aria.pbx
 
-import android.content.Context
 import com.solutions5060.aria.call.CallerVerification
 import com.solutions5060.aria.service.PbxApiClient
 import org.json.JSONArray
@@ -143,12 +142,7 @@ object SelfServiceJson {
  */
 class SelfServiceRepository(private val api: PbxApiClient, private val auth: PbxAuth) {
 
-    companion object {
-        fun from(context: Context): SelfServiceRepository {
-            val auth = StoredPbxAuth(context)
-            return SelfServiceRepository(PbxApiClient(auth.apiUrl()), auth)
-        }
-    }
+    companion object
 
     fun features(): ExtensionFeatures = call { SelfServiceJson.features(api.features(it, auth.extensionId())) }
 
