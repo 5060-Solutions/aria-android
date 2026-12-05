@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Exactly the locales with a res/values-* folder (AppLanguageTest checks it). -->
+<!-- Exactly the locales with a res/values-* folder (WearStringsTest.localesConfigListsTheShippedLanguages checks it). -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
     <locale android:name="en" />
     <locale android:name="es" />

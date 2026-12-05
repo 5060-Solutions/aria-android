@@ -37,7 +37,12 @@ object Routes {
     const val CHAT = "chat/{peerId}"
     const val PAIR_FROM_PHONE = "pair_from_phone"
 
-    private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+    /**
+     * Percent-encodes one route argument. Navigation decodes with `Uri.decode`, which leaves
+     * `+` alone, so a space must become `%20` (URLEncoder alone would give `+`). Kept pure so
+     * the JVM tests can pin it without Android stubs.
+     */
+    internal fun enc(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     fun number(number: String, name: String?): String =
         "number/${enc(number)}?name=${enc(name.orEmpty())}"
