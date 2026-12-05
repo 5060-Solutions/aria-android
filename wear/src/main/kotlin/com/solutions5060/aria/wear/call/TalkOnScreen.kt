@@ -1,0 +1,169 @@
+package com.solutions5060.aria.wear.call
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.Text
+import com.solutions5060.aria.move.MoveDevice
+import com.solutions5060.aria.originate.OriginateState
+import com.solutions5060.aria.ui.components.PhoneFormat
+import com.solutions5060.aria.wear.R
+import com.solutions5060.aria.wear.status.WatchStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Where to talk: the watch, or one of the user's other devices. Tap on Call lands
+ * here; a long-press lands here with [quick] set and goes straight on when the
+ * remembered choice still works. Only a pick in this list is remembered.
+ */
+@Composable
+fun TalkOnScreen(destination: String, onRoute: (CallRoute) -> Unit, quick: Boolean = false) {
+    val context = LocalContext.current.applicationContext
+    val model: RemoteCallViewModel = viewModel()
+    val state by model.state.collectAsStateWithLifecycle()
+    val watch by WatchStatus.current.collectAsStateWithLifecycle()
+    val store = remember { PrefsLastChoiceStore(context) }
+    var statusRead by remember { mutableStateOf(false) }
+    var settled by rememberSaveable { mutableStateOf(false) }
+    var note by remember { mutableStateOf<TalkOnReason?>(null) }
+    var noteLabel by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { WatchStatus.refresh(context) }
+        statusRead = true
+        model.load()
+    }
+
+    val devices: List<MoveDevice> = (state as? OriginateState.Choosing)?.devices.orEmpty()
+    val listed = state is OriginateState.Choosing || state is OriginateState.Failed
+    val options = TalkOnOptions.build(destination, watch, devices, ownRegistrationId = null)
+
+    LaunchedEffect(statusRead, listed, quick) {
+        if (!quick || settled || !statusRead) return@LaunchedEffect
+        val last = withContext(Dispatchers.IO) { store.load() }
+        // The watch needs no list of devices, so a remembered Watch goes straight on.
+        if (last != TalkOn.Watch && !listed) return@LaunchedEffect
+        settled = true
+        val route = CallRouter.quick(destination, last, options, devices, WatchEmergency::isEmergency)
+        if (route is CallRoute.Choose) {
+            note = route.note
+            noteLabel = (last as? TalkOn.Device)?.label.orEmpty()
+        } else {
+            onRoute(route)
+        }
+    }
+
+    val waiting = !listed || (quick && !settled)
+    val shown = options.filter { it.target == TalkOn.Watch || !waiting }
+    val listState = rememberScalingLazyListState()
+    ScreenScaffold(scrollState = listState) {
+        ScalingLazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            item {
+                Text(
+                    text = stringResource(R.string.wear_talk_on),
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            item {
+                Text(
+                    text = PhoneFormat.display(destination),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            note?.let { reason ->
+                item {
+                    Text(
+                        text = reasonText(reason, noteLabel),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            // The watch can always be offered at once; devices appear when the PBX has answered.
+            items(shown) { option ->
+                OptionButton(option) {
+                    val route = CallRouter.chosen(destination, option.target, devices, WatchEmergency::isEmergency)
+                    when (route) {
+                        is CallRoute.Choose -> {
+                            note = route.note
+                            noteLabel = (option.target as? TalkOn.Device)?.label.orEmpty()
+                        }
+                        is CallRoute.OnWatch, is CallRoute.OnDevice -> {
+                            store.save(option.target)
+                            onRoute(route)
+                        }
+                        is CallRoute.Emergency -> onRoute(route)
+                    }
+                }
+            }
+            (state as? OriginateState.Failed)?.let { failed ->
+                item {
+                    Text(
+                        text = originateErrorText(failed.error, failed.detail),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionButton(option: TalkOnOption, onClick: () -> Unit) {
+    val label = when (val target = option.target) {
+        TalkOn.Watch -> stringResource(R.string.wear_talk_on_watch)
+        is TalkOn.Device -> target.label
+    }
+    Button(
+        onClick = onClick,
+        enabled = option.enabled,
+        modifier = Modifier.fillMaxWidth(),
+        secondaryLabel = option.reason?.let { reason ->
+            { Text(reasonText(reason, label), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        },
+    ) {
+        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun reasonText(reason: TalkOnReason, deviceLabel: String): String = when (reason) {
+    TalkOnReason.NO_NETWORK -> stringResource(R.string.wear_reason_no_network)
+    TalkOnReason.NOT_REGISTERED -> stringResource(R.string.wear_reason_not_registered)
+    TalkOnReason.NEEDS_PAIRING -> stringResource(R.string.wear_reason_needs_pairing)
+    TalkOnReason.NOT_A_NUMBER -> stringResource(R.string.wear_reason_not_a_number)
+    TalkOnReason.DEVICE_UNAVAILABLE -> stringResource(R.string.wear_reason_device_unavailable, deviceLabel)
+    TalkOnReason.NO_DEVICES -> stringResource(R.string.wear_reason_no_devices)
+}

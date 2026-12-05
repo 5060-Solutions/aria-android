@@ -32,6 +32,10 @@ data class MoveDevice(
     val online: Boolean,
     /** `can_place_calls`: this device can be asked to start a call. Absent means no (an older PBX). */
     val canPlaceCalls: Boolean = false,
+    /** `current`: the PBX says this is the device that asked (matched by its `sip_instance`). Absent means no. */
+    val current: Boolean = false,
+    /** `nearby`: the PBX judges this device to be near the one that asked. Absent means no. */
+    val nearby: Boolean = false,
 )
 
 /** A move this device asked for and is waiting to receive. */
@@ -208,6 +212,8 @@ object MoveJson {
             transport = o.optString("transport", "").ifEmpty { null },
             online = o.optBoolean("online", false),
             canPlaceCalls = o.optBoolean("can_place_calls", false),
+            current = o.optBoolean("current", false),
+            nearby = o.optBoolean("nearby", false),
         )
     }
 

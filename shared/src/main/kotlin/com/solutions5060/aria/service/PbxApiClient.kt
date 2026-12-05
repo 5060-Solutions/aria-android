@@ -300,9 +300,12 @@ class PbxApiClient(private val baseUrl: String) {
     /** GET /api/v1/me/calls/active — the user's answered calls, on any device. */
     fun activeCalls(jwt: String): String = send(jwt, "GET", "/api/v1/me/calls/active")
 
-    /** GET /api/v1/me/devices?sip_instance= — the user's registered devices, with nearness to [sipInstance]. */
-    fun devices(jwt: String, sipInstance: String): String =
-        send(jwt, "GET", "/api/v1/me/devices?sip_instance=${encode(sipInstance)}")
+    /**
+     * GET /api/v1/me/devices?sip_instance= — the user's registered devices, with nearness to [sipInstance].
+     * With a null [sipInstance] the query is left out and the PBX cannot say which device is the caller's own.
+     */
+    fun devices(jwt: String, sipInstance: String?): String =
+        send(jwt, "GET", "/api/v1/me/devices" + (sipInstance?.let { "?sip_instance=${encode(it)}" } ?: ""))
 
     /** POST /api/v1/me/calls `{"destination","device_id"}` — 201 `{"call_id"}`: rings only that device, then dials. */
     fun placeDeviceCall(jwt: String, destination: String, deviceId: String): String {

@@ -11,12 +11,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavOptionsBuilder
+import com.solutions5060.aria.move.MoveDevice
+import com.solutions5060.aria.wear.call.CallRoute
+import com.solutions5060.aria.wear.call.EmergencyDialScreen
+import com.solutions5060.aria.wear.call.RemoteCallScreen
+import com.solutions5060.aria.wear.call.RemoteCallViewModel
+import com.solutions5060.aria.wear.call.TalkOnScreen
+import com.solutions5060.aria.wear.call.WatchEmergency
 import com.solutions5060.aria.wear.home.HomeScreen
 import com.solutions5060.aria.wear.home.HomeViewModel
 import com.solutions5060.aria.wear.keypad.KeypadScreen
 import com.solutions5060.aria.wear.number.NumberScreen
 import com.solutions5060.aria.wear.recents.RecentsScreen
 import com.solutions5060.aria.wear.service.WatchSignOut
+import com.solutions5060.aria.wear.status.WatchLineStatus
+import com.solutions5060.aria.wear.status.WatchStatus
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,8 +49,9 @@ object Routes {
     const val RECENTS = "recents"
     const val KEYPAD = "keypad"
     const val NUMBER = "number/{number}?name={name}"
-    const val TALK_ON = "talk_on/{number}"
-    const val REMOTE_CALL = "remote_call"
+    const val TALK_ON = "talk_on/{number}?quick={quick}"
+    const val REMOTE_CALL = "remote_call/{number}/{deviceId}?label={label}"
+    const val EMERGENCY = "emergency/{number}"
     const val IN_CALL = "in_call"
     const val VOICEMAIL = "voicemail"
     const val VOICEMAIL_DETAIL = "voicemail/{id}"
@@ -60,15 +71,19 @@ object Routes {
     fun number(number: String, name: String?): String =
         "number/${enc(number)}?name=${enc(name.orEmpty())}"
 
-    fun talkOn(number: String): String = "talk_on/${enc(number)}"
+    /** [quick]: a long-press on Call, which uses the remembered choice instead of asking. */
+    fun talkOn(number: String, quick: Boolean = false): String = "talk_on/${enc(number)}?quick=$quick"
+
+    fun remoteCall(number: String, deviceId: String, label: String): String =
+        "remote_call/${enc(number)}/${enc(deviceId)}?label=${enc(label)}"
+
+    fun emergency(number: String): String = "emergency/${enc(number)}"
 
     fun thread(didId: String, number: String): String = "thread/${enc(didId)}/${enc(number)}"
 }
 
 // Routes still shown as placeholders; later tasks replace them one by one.
 private val allRoutes = listOf(
-    Routes.TALK_ON,
-    Routes.REMOTE_CALL,
     Routes.IN_CALL,
     Routes.VOICEMAIL,
     Routes.VOICEMAIL_DETAIL,
@@ -83,6 +98,10 @@ fun WearNav(startRoute: String) {
     val navController = rememberSwipeDismissableNavController()
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
+    // The one place a call on the watch starts. Task 8 replaces the body with WatchCallManager.dial(destination).
+    val onWatchCall: (String, NavOptionsBuilder.() -> Unit) -> Unit = { _, options ->
+        navController.navigate(Routes.IN_CALL, options)
+    }
     AppScaffold {
         SwipeDismissableNavHost(navController = navController, startDestination = startRoute) {
             composable(Routes.PAIR_FROM_PHONE) { PairFromPhoneScreen() }
@@ -108,7 +127,68 @@ fun WearNav(startRoute: String) {
             composable(Routes.KEYPAD) {
                 KeypadScreen(
                     onCall = { navController.navigate(Routes.talkOn(it)) },
-                    onQuickCall = { navController.navigate(Routes.talkOn(it)) },
+                    onQuickCall = { navController.navigate(Routes.talkOn(it, quick = true)) },
+                )
+            }
+            composable(
+                route = Routes.TALK_ON,
+                arguments = listOf(
+                    navArgument("number") { type = NavType.StringType },
+                    navArgument("quick") {
+                        type = NavType.BoolType
+                        defaultValue = false
+                    },
+                ),
+            ) { entry ->
+                val number = entry.arguments?.getString("number").orEmpty()
+                val quick = entry.arguments?.getBoolean("quick") ?: false
+                TalkOnScreen(
+                    destination = number,
+                    quick = quick,
+                    onRoute = { route ->
+                        val leavePicker: NavOptionsBuilder.() -> Unit = { popUpTo(Routes.TALK_ON) { inclusive = true } }
+                        when (route) {
+                            is CallRoute.OnWatch -> onWatchCall(route.destination, leavePicker)
+                            is CallRoute.OnDevice ->
+                                navController.navigate(Routes.remoteCall(route.destination, route.device.registrationId, route.device.label), leavePicker)
+                            is CallRoute.Emergency -> navController.navigate(Routes.emergency(route.destination), leavePicker)
+                            is CallRoute.Choose -> Unit
+                        }
+                    },
+                )
+            }
+            composable(
+                route = Routes.REMOTE_CALL,
+                arguments = placeholderArguments(Routes.REMOTE_CALL),
+            ) { entry ->
+                val number = entry.arguments?.getString("number").orEmpty()
+                val deviceId = entry.arguments?.getString("deviceId").orEmpty()
+                val label = entry.arguments?.getString("label").orEmpty()
+                val model: RemoteCallViewModel = viewModel()
+                val state by model.state.collectAsStateWithLifecycle()
+                val watch by WatchStatus.current.collectAsStateWithLifecycle()
+                LaunchedEffect(number, deviceId) {
+                    model.start(number, MoveDevice(deviceId, label, null, null, online = true, canPlaceCalls = true))
+                }
+                // "Talk on the watch?" only when the watch can take the call and it is not an emergency number.
+                val tryWatch = (watch == WatchLineStatus.READY && !WatchEmergency.isEmergency(number))
+                RemoteCallScreen(
+                    state = state,
+                    onTryWatch = if (tryWatch) {
+                        { onWatchCall(number) { popUpTo(Routes.REMOTE_CALL) { inclusive = true } } }
+                    } else {
+                        null
+                    },
+                    onDone = { navController.popBackStack() },
+                )
+            }
+            composable(
+                route = Routes.EMERGENCY,
+                arguments = placeholderArguments(Routes.EMERGENCY),
+            ) { entry ->
+                EmergencyDialScreen(
+                    destination = entry.arguments?.getString("number").orEmpty(),
+                    onDialerOpened = { navController.popBackStack() },
                 )
             }
             composable(
@@ -117,12 +197,12 @@ fun WearNav(startRoute: String) {
             ) { entry ->
                 val number = entry.arguments?.getString("number").orEmpty()
                 val name = entry.arguments?.getString("name")?.ifEmpty { null }
-                // Task 7 replaces both with the Talk-on picker and the quick call; Task 11 supplies Message.
+                // Task 11 supplies Message.
                 NumberScreen(
                     number = number,
                     name = name,
                     onCall = { navController.navigate(Routes.talkOn(number)) },
-                    onQuickCall = { navController.navigate(Routes.talkOn(number)) },
+                    onQuickCall = { navController.navigate(Routes.talkOn(number, quick = true)) },
                     onMessage = null,
                 )
             }
@@ -136,12 +216,12 @@ fun WearNav(startRoute: String) {
     }
 }
 
-/** Every `{name}` in a route is a string argument; `name` and `number` of NUMBER may be empty. */
+/** Every `{name}` in a route is a string argument; the optional `name` (NUMBER) and `label` (REMOTE_CALL) may be empty. */
 private fun placeholderArguments(route: String) =
     Regex("\\{(\\w+)\\}").findAll(route).map { it.groupValues[1] }.map { arg ->
         navArgument(arg) {
             type = NavType.StringType
-            if (route == Routes.NUMBER && arg == "name") defaultValue = ""
+            if ((route == Routes.NUMBER && arg == "name") || (route == Routes.REMOTE_CALL && arg == "label")) defaultValue = ""
         }
     }.toList()
 
