@@ -15,6 +15,7 @@ private class FakeStore(
     override var deviceId: String? = "w1",
     override var paired: Boolean = true,
     override var watchName: String? = "Watch",
+    override var nodeId: String? = "n1",
 ) : WatchPairingStore
 
 @OptIn(ExperimentalCoroutinesApi::class)

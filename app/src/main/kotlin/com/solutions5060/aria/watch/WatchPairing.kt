@@ -35,12 +35,17 @@ class PrefsWatchPairingStore(context: Context) : WatchPairingStore {
         get() = prefs.getString(KEY_WATCH_NAME, null)
         set(value) = prefs.edit { if (value == null) remove(KEY_WATCH_NAME) else putString(KEY_WATCH_NAME, value) }
 
+    override var nodeId: String?
+        get() = prefs.getString(KEY_NODE_ID, null)
+        set(value) = prefs.edit { if (value == null) remove(KEY_NODE_ID) else putString(KEY_NODE_ID, value) }
+
     private companion object {
         const val FILE = "aria_watch_pairing"
         const val KEY_GENERATION = "generation"
         const val KEY_DEVICE_ID = "device_id"
         const val KEY_PAIRED = "paired"
         const val KEY_WATCH_NAME = "watch_name"
+        const val KEY_NODE_ID = "node_id"
     }
 }
 
@@ -86,7 +91,7 @@ object WatchPairing {
                 log = { DiagLog.log("watch", it) },
                 reachable = {
                     try {
-                        GmsWatchLink(appContext).watchNode() != null
+                        pairedWatchReachableNow(appContext)
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -103,7 +108,7 @@ object WatchPairing {
         if (!PrefsWatchPairingStore(appContext).paired) return
         AppScope.scope.launch {
             val connected = try {
-                GmsWatchLink(appContext).watchNode() != null
+                pairedWatchReachableNow(appContext)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -112,6 +117,13 @@ object WatchPairing {
             connectedSync(appContext).onLink(connected)
         }
     }
+
+    /** Whether the paired watch (not just any watch with Aria) is reachable now. */
+    private suspend fun pairedWatchReachableNow(appContext: Context): Boolean =
+        pairedWatchReachable(
+            PrefsWatchPairingStore(appContext).nodeId,
+            GmsWatchLink(appContext).reachableNodes().map { it.id },
+        )
 
     /**
      * Sign-out: captures the JWT and API URL now (the account is cleared right

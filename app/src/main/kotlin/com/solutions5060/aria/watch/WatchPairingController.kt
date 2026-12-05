@@ -19,6 +19,9 @@ interface WatchLink {
     /** The nearest connected node with [WatchPaths.CAPABILITY_WATCH], or null. */
     suspend fun watchNode(): WatchNode?
 
+    /** Every reachable node with [WatchPaths.CAPABILITY_WATCH]. */
+    suspend fun reachableNodes(): List<WatchNode>
+
     suspend fun send(nodeId: String, path: String, bytes: ByteArray)
 
     /** Publishes the pairing state as a data item at [WatchPaths.PAIRING_STATE], urgent. */
@@ -31,7 +34,17 @@ interface WatchPairingStore {
     var deviceId: String?
     var paired: Boolean
     var watchName: String?
+
+    /** The Data Layer node id of the paired watch; null for pairings made before it was kept. */
+    var nodeId: String?
 }
+
+/**
+ * Whether the paired watch is among [reachableIds]. Without a stored node id
+ * (a pairing made before it was kept) any reachable Aria watch counts.
+ */
+fun pairedWatchReachable(pairedNodeId: String?, reachableIds: Collection<String>): Boolean =
+    if (pairedNodeId == null) reachableIds.isNotEmpty() else pairedNodeId in reachableIds
 
 sealed interface WatchPairingStatus {
     data object NoWatch : WatchPairingStatus
@@ -112,6 +125,7 @@ class WatchPairingController(
             else -> {
                 store.deviceId = result.deviceId
                 store.watchName = node.displayName
+                store.nodeId = node.id
                 store.paired = true
                 _status.value = WatchPairingStatus.Paired(node.displayName)
                 try {
@@ -174,12 +188,13 @@ class WatchPairingController(
      * wait for the watch), then publishes the unpaired state, which reaches the
      * watch whenever it is next connected. Each step runs even if the one
      * before failed. [unregister] lets sign-out use values captured before the
-     * account is cleared.
+     * account is cleared. Nothing happens when no watch is paired or pairing.
      */
     suspend fun unpair(
         unregister: (deviceId: String) -> Unit = unregisterOnPbx,
         announce: suspend (deviceId: String) -> Unit = announceUnpaired,
     ) {
+        if (pending == null && store.deviceId == null && !store.paired) return
         pending?.result?.cancel()
         pending = null
         store.deviceId?.let { id ->
@@ -222,6 +237,7 @@ class WatchPairingController(
 
     private fun clearPairing() {
         store.deviceId = null
+        store.nodeId = null
         store.paired = false
         _status.value = WatchPairingStatus.Off
     }

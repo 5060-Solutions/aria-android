@@ -21,6 +21,8 @@ private class FakeWatchLink(var node: WatchNode? = WatchNode("n1", "Pixel Watch"
 
     override suspend fun watchNode(): WatchNode? = node
 
+    override suspend fun reachableNodes(): List<WatchNode> = listOfNotNull(node)
+
     override suspend fun send(nodeId: String, path: String, bytes: ByteArray) {
         if (sendFails) throw java.io.IOException("out of reach")
         sent += Sent(nodeId, path, bytes)
@@ -52,6 +54,7 @@ private class MemoryStore : WatchPairingStore {
     override var deviceId: String? = null
     override var paired = false
     override var watchName: String? = null
+    override var nodeId: String? = null
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -114,6 +117,7 @@ class WatchPairingControllerTest {
         c.onPairResult(WatchPairResult(store.generation, "dev-w", null))
         job.join()
         assertEquals("dev-w", store.deviceId)
+        assertEquals("n1", store.nodeId)
         assertTrue(store.paired)
         assertEquals(WatchPairingStatus.Paired("Pixel Watch"), c.status.value)
         assertEquals(WatchPairingState(store.generation, true), link.states.last())
@@ -222,6 +226,41 @@ class WatchPairingControllerTest {
         assertNull(store.deviceId)
         assertFalse(store.paired)
         assertEquals(WatchPairingStatus.Off, c.status.value)
+    }
+
+    @Test fun unpairForgetsTheWatchNode() = runTest {
+        store.deviceId = "dev-w"
+        store.paired = true
+        store.nodeId = "n1"
+        controller().unpair()
+        assertNull(store.nodeId)
+    }
+
+    @Test fun unpairDoesNothingWhenNoWatchWasPaired() = runTest {
+        store.generation = 50
+        val c = controller()
+        c.unpair()
+        assertTrue(unregistered.isEmpty())
+        assertTrue(link.states.isEmpty())
+        assertEquals(50L, store.generation)
+    }
+
+    @Test fun unpairDuringPairingStillTellsTheWatchToForget() = runTest {
+        val c = controller()
+        val job = launch { c.pair() }
+        runCurrent()
+        c.unpair()
+        assertFalse(link.states.last().paired)
+        job.cancel()
+    }
+
+    @Test fun pairedWatchReachableChecksThePairedNode() {
+        assertTrue(pairedWatchReachable("n1", listOf("n2", "n1")))
+        assertFalse(pairedWatchReachable("n1", listOf("n2")))
+        assertFalse(pairedWatchReachable("n1", emptyList()))
+        // Paired before the node id was kept: any reachable watch counts.
+        assertTrue(pairedWatchReachable(null, listOf("n2")))
+        assertFalse(pairedWatchReachable(null, emptyList()))
     }
 
     @Test fun unpairWithWatchOutOfReachStillUnregisters() = runTest {

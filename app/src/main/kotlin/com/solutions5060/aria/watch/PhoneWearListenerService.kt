@@ -20,8 +20,8 @@ class PhoneWearListenerService : WearableListenerService() {
 
     override fun onCapabilityChanged(info: CapabilityInfo) {
         if (info.name != WatchPaths.CAPABILITY_WATCH) return
-        val connected = info.nodes.isNotEmpty()
         val app = applicationContext
+        val connected = pairedWatchReachable(PrefsWatchPairingStore(app).nodeId, info.nodes.map { it.id })
         AppScope.scope.launch { WatchPairing.connectedSync(app).onLinkEvent(connected) }
     }
 }
