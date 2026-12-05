@@ -28,6 +28,7 @@ class ChatViewModelTest {
     private val pbx = MockWebServer()
     private val dispatcher = StandardTestDispatcher()
     private val paths = CopyOnWriteArrayList<String>()
+    private val sentIds = CopyOnWriteArrayList<String>()
     private var sendAnswer: () -> MockResponse = {
         MockResponse().setResponseCode(201).setBody(message("m9", "e1", "Sent it", read = true, at = "2026-12-05T10:09:00Z"))
     }
@@ -48,7 +49,10 @@ class ChatViewModelTest {
                             message("m1", "e1", "Earlier", true, "2026-12-05T10:01:00Z") + "]",
                     )
                     request.method == "PATCH" -> MockResponse().setResponseCode(204)
-                    request.method == "POST" -> sendAnswer()
+                    request.method == "POST" -> {
+                        sentIds.add(org.json.JSONObject(request.body.clone().readUtf8()).optString("client_message_id"))
+                        sendAnswer()
+                    }
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -140,5 +144,71 @@ class ChatViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
         assertFalse(vm.state.value.sending)
         assertEquals(2, vm.state.value.messages.size)
+    }
+
+    private fun sendOnce(vm: ChatViewModel, text: String = "Hi") {
+        vm.send("e2", text)
+        dispatcher.scheduler.advanceUntilIdle()
+    }
+
+    @Test
+    fun aRetryAfterAServerErrorReusesTheClientMessageId() = runTest(dispatcher) {
+        sendAnswer = { MockResponse().setResponseCode(503) }
+        val vm = model()
+        sendOnce(vm)
+        sendOnce(vm)
+        assertEquals(2, sentIds.size)
+        assertTrue(sentIds[0].isNotEmpty())
+        assertEquals(sentIds[0], sentIds[1])
+    }
+
+    @Test
+    fun aRetryAfterNoAnswerReusesTheClientMessageId() = runTest(dispatcher) {
+        sendAnswer = { MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST) }
+        val vm = model()
+        sendOnce(vm)
+        sendOnce(vm)
+        assertEquals(sentIds[0], sentIds[1])
+    }
+
+    @Test
+    fun aNewMessageAfterASuccessGetsANewId() = runTest(dispatcher) {
+        val vm = model()
+        sendOnce(vm, "One")
+        sendOnce(vm, "Two")
+        assertEquals(2, sentIds.size)
+        assertTrue(sentIds[0] != sentIds[1])
+    }
+
+    @Test
+    fun aRefusalEndsTheIdSoTheNextSendGetsANewOne() = runTest(dispatcher) {
+        sendAnswer = { MockResponse().setResponseCode(422).setBody("""{"error":"Extension is disabled"}""") }
+        val vm = model()
+        sendOnce(vm)
+        sendOnce(vm)
+        assertTrue(sentIds[0] != sentIds[1])
+    }
+
+    @Test
+    fun otherTextAfterAnUnclearSendIsANewMessage() = runTest(dispatcher) {
+        sendAnswer = { MockResponse().setResponseCode(503) }
+        val vm = model()
+        sendOnce(vm, "One")
+        sendOnce(vm, "Two")
+        assertTrue(sentIds[0] != sentIds[1])
+    }
+
+    @Test
+    fun aRepeatAnsweredWith200IsSent() = runTest(dispatcher) {
+        sendAnswer = { MockResponse().setResponseCode(503) }
+        val vm = model()
+        sendOnce(vm)
+        sendAnswer = {
+            MockResponse().setResponseCode(200).setBody(message("m9", "e1", "Hi", read = true, at = "2026-12-05T10:09:00Z"))
+        }
+        sendOnce(vm)
+        assertNull(vm.state.value.error)
+        assertEquals("m9", vm.state.value.messages.last().id)
+        assertEquals(sentIds[0], sentIds[1])
     }
 }

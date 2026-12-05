@@ -45,6 +45,15 @@ class PbxApiClientChatTest {
     }
 
     @Test
+    fun sendCarriesTheClientMessageIdWhenGiven() {
+        pbx.enqueue(MockResponse().setResponseCode(201).setBody("""{"id":"m1"}"""))
+        client().sendChat("jwt", "e1", "t1", "e2", "Hi", clientMessageId = "c-1")
+        val body = JSONObject(pbx.takeRequest().body.readUtf8())
+        assertEquals("c-1", body.getString("client_message_id"))
+        assertEquals(4, body.length())
+    }
+
+    @Test
     fun marksRead() {
         pbx.enqueue(MockResponse().setResponseCode(204))
         client().markChatRead("jwt", "m1")

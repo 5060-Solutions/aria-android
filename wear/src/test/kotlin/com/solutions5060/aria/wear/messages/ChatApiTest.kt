@@ -91,6 +91,14 @@ class ChatApiTest {
     }
 
     @Test
+    fun sendPostsTheClientMessageIdAndTakesA200AsSent() {
+        pbx.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"m7","from_extension_id":"e1","body":"Hi"}"""))
+        val sent = chat().send("e2", "Hi", "c-1")
+        assertEquals("m7", sent.id)
+        assertEquals("c-1", JSONObject(pbx.takeRequest().body.readUtf8()).getString("client_message_id"))
+    }
+
+    @Test
     fun sendWithoutTenantFails() {
         try {
             chat(tenant = null).send("e2", "Hi")

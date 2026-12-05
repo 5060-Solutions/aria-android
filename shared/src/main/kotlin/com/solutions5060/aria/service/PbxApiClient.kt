@@ -461,9 +461,21 @@ class PbxApiClient(private val baseUrl: String) {
     fun chatMessages(jwt: String, extensionId: String, peerId: String, limit: Int = 50): String =
         send(jwt, "GET", "/api/v1/extensions/${encode(extensionId)}/messages?peer_id=${encode(peerId)}&limit=${limit.coerceIn(1, 500)}")
 
-    /** POST /api/v1/extensions/{ext}/messages — the PBX needs `tenant_id` in the body (not in its OpenAPI yet). */
-    fun sendChat(jwt: String, extensionId: String, tenantId: String, toExtensionId: String, body: String): String {
+    /**
+     * POST /api/v1/extensions/{ext}/messages — the PBX needs `tenant_id` in the body (not in its OpenAPI yet).
+     * A [clientMessageId] (at most 64 characters) makes a repeat of the same send safe: the PBX answers 200
+     * with the original message instead of 201 and a second one.
+     */
+    fun sendChat(
+        jwt: String,
+        extensionId: String,
+        tenantId: String,
+        toExtensionId: String,
+        body: String,
+        clientMessageId: String? = null,
+    ): String {
         val json = JSONObject().put("tenant_id", tenantId).put("to_extension_id", toExtensionId).put("body", body)
+        if (clientMessageId != null) json.put("client_message_id", clientMessageId)
         return send(jwt, "POST", "/api/v1/extensions/${encode(extensionId)}/messages", json.toString().toRequestBody(JSON_MEDIA))
     }
 

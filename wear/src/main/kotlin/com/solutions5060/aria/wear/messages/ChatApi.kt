@@ -54,10 +54,16 @@ class ChatApi(
     fun messages(peerId: String): List<ChatMessage> =
         parseMessages(auth.withAuth { api.chatMessages(it, auth.extensionId(), peerId) })
 
-    /** Sends [body] to [peerId]. Fails with [IllegalStateException], before any request, when the tenant is unknown. */
-    fun send(peerId: String, body: String): ChatMessage {
+    /**
+     * Sends [body] to [peerId]; the same [clientMessageId] makes the PBX answer a repeat with the
+     * original message (200) instead of storing it twice. Fails with [NoTenantException], before any
+     * request, when the tenant is unknown.
+     */
+    fun send(peerId: String, body: String, clientMessageId: String? = null): ChatMessage {
         val tenant = tenantId() ?: throw NoTenantException()
-        return parseMessage(JSONObject(auth.withAuth { api.sendChat(it, auth.extensionId(), tenant, peerId, body) }))
+        return parseMessage(
+            JSONObject(auth.withAuth { api.sendChat(it, auth.extensionId(), tenant, peerId, body, clientMessageId) }),
+        )
     }
 
     fun markRead(messageId: String) {

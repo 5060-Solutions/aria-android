@@ -33,7 +33,9 @@ import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
+import com.solutions5060.aria.messaging.DraftKeys
 import com.solutions5060.aria.messaging.MessagingJson
+import com.solutions5060.aria.service.PbxApiClient
 import com.solutions5060.aria.wear.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -61,11 +63,16 @@ data class ChatUiState(
 class ChatViewModel(
     private val chat: ChatApi,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** The client message id of the message being sent to each peer, kept like the SMS Idempotency-Key. */
+    private val drafts: DraftKeys = DraftKeys(MemoryStore()),
 ) : ViewModel() {
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
     private val lock = Mutex()
     private var pendingSends = 0
+
+    /** The text each peer's unanswered send carried: other text is a new message and gets a new id (after a restart the stored id is kept). */
+    private val unclear = HashMap<String, String>()
 
     fun open(peerId: String) {
         viewModelScope.launch {
@@ -102,14 +109,26 @@ class ChatViewModel(
         viewModelScope.launch {
             lock.withLock {
                 _state.update { it.copy(error = null, noTenant = false) }
+                if (unclear[peerId]?.let { it != text } == true) drafts.renew(CHAT_DRAFT, peerId)
+                val clientMessageId = drafts.current(CHAT_DRAFT, peerId)
                 try {
-                    val sent = withContext(io) { chat.send(peerId, text) }
+                    // A 200 (the PBX already had it) and a 201 both come back as the message.
+                    val sent = withContext(io) { chat.send(peerId, text, clientMessageId) }
+                    unclear.remove(peerId)
+                    drafts.renew(CHAT_DRAFT, peerId)
                     _state.update { it.copy(messages = it.messages + sent) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: NoTenantException) {
                     _state.update { it.copy(error = "", noTenant = true) }
                 } catch (e: Exception) {
+                    // Only an answer ends the draft; no answer or a 5xx may have been stored, so a retry reuses the id.
+                    if (e is PbxApiClient.HttpException && DraftKeys.isDefinite(e.code)) {
+                        unclear.remove(peerId)
+                        drafts.renew(CHAT_DRAFT, peerId)
+                    } else {
+                        unclear[peerId] = text
+                    }
                     _state.update { it.copy(error = notSentReason(e)) }
                 } finally {
                     pendingSends--
@@ -120,6 +139,9 @@ class ChatViewModel(
     }
 }
 
+/** The inbox part of the [DraftKeys] key, which for chat has no DID. */
+private const val CHAT_DRAFT = "chat"
+
 @Composable
 fun ChatScreen(peerId: String) {
     val context = LocalContext.current
@@ -127,7 +149,7 @@ fun ChatScreen(peerId: String) {
     val factory = remember {
         object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = ChatViewModel(chatApi(app)) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = ChatViewModel(chatApi(app), drafts = DraftKeys(PrefsMessageStore(app))) as T
         }
     }
     val model: ChatViewModel = viewModel(factory = factory)
