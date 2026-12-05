@@ -1,0 +1,184 @@
+package com.solutions5060.aria.wear.service
+
+import android.content.Context
+import android.util.Log
+import com.solutions5060.aria.pbx.PbxAuth
+import com.solutions5060.aria.service.AudioBridge
+import com.solutions5060.aria.service.DnsServers
+import com.solutions5060.aria.service.GatewayDeviceIds
+import com.solutions5060.aria.service.GatewayTokenRenewal
+import com.solutions5060.aria.service.PbxApiClient
+import com.solutions5060.aria.wear.account.NeedsPairingException
+import com.solutions5060.aria.wear.account.WatchAccountStore
+import com.solutions5060.aria.wear.account.WatchGateway
+import com.solutions5060.aria.wear.account.WatchPbxAuth
+import com.solutions5060.aria.wear.account.WatchRegistration
+import com.solutions5060.aria.wear.account.WearPlatform
+import com.solutions5060.aria.wear.status.WatchStatus
+import uniffi.aria_mobile.AriaMobileEngine
+import uniffi.aria_mobile.AudioCodec
+import uniffi.aria_mobile.CallInfo
+import uniffi.aria_mobile.CallOffer
+import uniffi.aria_mobile.DeviceRegistration
+import uniffi.aria_mobile.GatewayConfig
+import uniffi.aria_mobile.MediaStats
+import uniffi.aria_mobile.MobileEventHandler
+import uniffi.aria_mobile.MobileException
+import uniffi.aria_mobile.SipCredentials
+
+/**
+ * The watch's SIP engine, built lazily from the saved account (never at app
+ * launch) and only for the gateway's call-control and registration calls: no
+ * event socket, no `ai*` methods. It mirrors the phone's
+ * `EngineManager.startEngine` with the same `:engine` building blocks.
+ * Blocks on the network: never call it on the main thread.
+ */
+object WatchEngine {
+    private const val TAG = "WatchEngine"
+
+    /** The fixed codec order on the watch. */
+    private val CODECS = listOf(AudioCodec.OPUS, AudioCodec.PCMU, AudioCodec.PCMA)
+
+    @Volatile
+    private var engine: AriaMobileEngine? = null
+
+    @Volatile
+    private var audioBridge: AudioBridge? = null
+
+    @Volatile
+    private var renewal: GatewayTokenRenewal? = null
+
+    /** The call and registration events; Task 8 replaces the no-op with the call manager's handler. */
+    @Volatile
+    var eventHandler: MobileEventHandler = NoopEventHandler
+
+    /** The running engine, or one built from the stored gateway token; null when unpaired or never registered. */
+    @Synchronized
+    fun ensureEngine(context: Context): AriaMobileEngine? {
+        engine?.let { return it }
+        val appContext = context.applicationContext
+        val store = WatchAccountStore(appContext)
+        val credentials = store.sipCredentials() ?: return null
+        val token = store.gatewayToken ?: return null
+        val pushToken = store.pushToken ?: return null
+        return try {
+            start(appContext, store.gatewayUrl ?: WearPlatform.DEFAULT_GATEWAY_URL, token, credentials, pushToken).first
+        } catch (e: Exception) {
+            Log.w(TAG, "Engine not started: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    /** Registers through a fresh engine, which then stays as the running one. */
+    fun gateway(context: Context): WatchGateway = object : WatchGateway {
+        override fun register(
+            gatewayUrl: String,
+            gatewayToken: String,
+            credentials: SipCredentials,
+            pushToken: String,
+        ): String = synchronized(WatchEngine) {
+            reset()
+            start(context.applicationContext, gatewayUrl, gatewayToken, credentials, pushToken).second
+        }
+    }
+
+    /** Runs an engine call, renewing the gateway token and retrying once on a rejection. Blocks. */
+    fun <T> withAuthRetry(context: Context, call: () -> T): T = tokenRenewal(context).retryOnAuthFailure(call)
+
+    /** Drops the running engine. */
+    @Synchronized
+    fun reset() {
+        audioBridge?.stop()
+        engine = null
+        audioBridge = null
+        renewal = null
+    }
+
+    /** The running engine without building one (sign-out, token updates). */
+    fun current(): AriaMobileEngine? = engine
+
+    internal fun registration(credentials: SipCredentials, pushToken: String) = DeviceRegistration(
+        platform = WearPlatform.PLATFORM,
+        pushToken = pushToken,
+        bundleId = WearPlatform.BUNDLE_ID,
+        sip = credentials,
+        // The watch places a call itself when the user starts one from another device.
+        originate = true,
+    )
+
+    private fun start(
+        context: Context,
+        gatewayUrl: String,
+        gatewayToken: String,
+        credentials: SipCredentials,
+        pushToken: String,
+    ): Pair<AriaMobileEngine, String> {
+        val newEngine = AriaMobileEngine(GatewayConfig(baseUrl = gatewayUrl, apiKey = gatewayToken))
+        DnsServers.apply(context, newEngine)
+        val bridge = AudioBridge(context)
+        newEngine.setAudioBridge(bridge)
+        newEngine.setEventHandler(eventHandler)
+        newEngine.setCodecPreferences(CODECS)
+        val tokens = tokenRenewal(context)
+        val seen = tokens.generation
+        val response = try {
+            newEngine.registerDevice(registration(credentials, pushToken))
+        } catch (e: MobileException.AuthenticationException) {
+            // The token has expired; this engine is not installed yet, so hand it the new one directly.
+            val fresh = tokens.renewBlocking(seen) ?: throw e
+            newEngine.setGatewayToken(fresh)
+            newEngine.registerDevice(registration(credentials, pushToken))
+        }
+        GatewayDeviceIds.of(context).onRegistered(response.deviceId)
+        engine = newEngine
+        audioBridge = bridge
+        WatchStatus.refresh(context)
+        return newEngine to response.deviceId
+    }
+
+    @Synchronized
+    private fun tokenRenewal(context: Context): GatewayTokenRenewal {
+        renewal?.let { return it }
+        val appContext = context.applicationContext
+        val store = WatchAccountStore(appContext)
+        return GatewayTokenRenewal(
+            WatchRenewalPbx(store),
+            install = { token ->
+                store.gatewayToken = token
+                try {
+                    engine?.setGatewayToken(token)
+                } catch (e: Exception) {
+                    Log.w(TAG, "setGatewayToken failed: ${e.javaClass.simpleName}")
+                }
+            },
+        ).also { renewal = it }
+    }
+
+    /** The PBX calls gateway-token renewal needs, over the watch's own account. */
+    private class WatchRenewalPbx(private val store: WatchAccountStore) : GatewayTokenRenewal.Pbx {
+        private fun client() = PbxApiClient(store.account()?.apiUrl ?: throw NeedsPairingException("No account"))
+
+        private val auth: PbxAuth = WatchPbxAuth(store, ::client) { WatchStatus.markNeedsPairing() }
+
+        override fun sessionJwt(): String? = store.jwt()
+
+        override fun deviceId(): String? = store.pbxDeviceId
+
+        override fun requestGatewayToken(jwt: String, deviceId: String): String =
+            client().renewGatewayToken(jwt, deviceId)
+
+        override fun login(): String = auth.relogin()
+
+        override fun registerDevice(jwt: String): GatewayTokenRenewal.Registration =
+            WatchRegistration.registerWithPbx(store, client(), jwt, store.pushToken.orEmpty())
+    }
+
+    private object NoopEventHandler : MobileEventHandler {
+        override fun onRegistrationChanged(deviceId: String, status: String, error: String?) = Unit
+        override fun onIncomingCall(offer: CallOffer) = Unit
+        override fun onCallStateChanged(info: CallInfo) = Unit
+        override fun onMediaStats(callId: String, stats: MediaStats) = Unit
+        override fun onError(context: String, message: String) = Unit
+        override fun onAuthRequired() = Unit
+    }
+}

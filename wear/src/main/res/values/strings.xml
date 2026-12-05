@@ -7,4 +7,10 @@
     <string name="wear_channel_ongoing">Ongoing call</string>
     <string name="wear_channel_messages">Messages</string>
     <string name="wear_channel_voicemail">Voicemail</string>
+    <string name="wear_status_ready">Ready</string>
+    <string name="wear_status_no_network">No connection</string>
+    <string name="wear_status_not_registered">Can\'t take calls on the watch</string>
+    <string name="wear_status_needs_pairing">Set up again from your phone</string>
+    <string name="wear_sign_out">Sign out</string>
+    <string name="wear_sign_out_confirm">Sign out of Aria on this watch?</string>
 </resources>

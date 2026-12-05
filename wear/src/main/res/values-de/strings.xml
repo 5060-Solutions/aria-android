@@ -7,4 +7,10 @@
     <string name="wear_channel_ongoing">Laufendes Gespräch</string>
     <string name="wear_channel_messages">Nachrichten</string>
     <string name="wear_channel_voicemail">Mailbox</string>
+    <string name="wear_status_ready">Bereit</string>
+    <string name="wear_status_no_network">Keine Verbindung</string>
+    <string name="wear_status_not_registered">Anrufe auf der Uhr nicht möglich</string>
+    <string name="wear_status_needs_pairing">Richten Sie die Uhr erneut über Ihr Handy ein</string>
+    <string name="wear_sign_out">Abmelden</string>
+    <string name="wear_sign_out_confirm">Auf dieser Uhr von Aria abmelden?</string>
 </resources>
