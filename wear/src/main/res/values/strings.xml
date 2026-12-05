@@ -46,11 +46,12 @@
     <string name="wear_err_no_extension">Your account has no extension to call from.</string>
     <string name="wear_err_not_your_device">That device isn\'t one of yours anymore.</string>
     <string name="wear_err_device_offline">That device is offline or can\'t place calls right now.</string>
-    <string name="wear_err_rules">Your calling rules don\'t allow this call. For emergency services, call from a phone.</string>
+    <string name="wear_err_rules">Your calling rules don\'t allow this call.</string>
     <string name="wear_err_emergency">Emergency numbers can\'t be dialed from another device. Call them from a phone.</string>
     <string name="wear_err_limits">Too many calls right now. Try again in a moment.</string>
     <string name="wear_err_failed">The call didn\'t go through.</string>
     <string name="wear_err_expired">The device wasn\'t answered in time.</string>
     <string name="wear_err_status">Couldn\'t follow this call\'s progress. It may still be ringing on that device.</string>
     <string name="wear_err_network">Couldn\'t reach the PBX. Check your connection and try again.</string>
+    <string name="wear_choose_another">Choose another device</string>
 </resources>

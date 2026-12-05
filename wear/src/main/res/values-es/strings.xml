@@ -46,11 +46,12 @@
     <string name="wear_err_no_extension">Tu cuenta no tiene una extensión desde la que llamar.</string>
     <string name="wear_err_not_your_device">Ese dispositivo ya no es tuyo.</string>
     <string name="wear_err_device_offline">Ese dispositivo está sin conexión o no puede hacer llamadas ahora.</string>
-    <string name="wear_err_rules">Tus reglas de llamada no permiten esta llamada. Para llamar a emergencias, hazlo desde un teléfono.</string>
+    <string name="wear_err_rules">Tus reglas de llamada no permiten esta llamada.</string>
     <string name="wear_err_emergency">Los números de emergencia no se pueden marcar desde otro dispositivo. Llama desde un teléfono.</string>
     <string name="wear_err_limits">Demasiadas llamadas ahora. Inténtalo de nuevo en un momento.</string>
     <string name="wear_err_failed">La llamada no se realizó.</string>
     <string name="wear_err_expired">Nadie contestó en el dispositivo a tiempo.</string>
     <string name="wear_err_status">No se puede seguir el progreso de esta llamada. Puede que siga sonando en ese dispositivo.</string>
     <string name="wear_err_network">No se pudo conectar con la centralita. Revisa tu conexión e inténtalo de nuevo.</string>
+    <string name="wear_choose_another">Elegir otro dispositivo</string>
 </resources>

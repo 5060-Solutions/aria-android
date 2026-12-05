@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.CircularProgressIndicator
+import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import com.solutions5060.aria.originate.OriginateError
@@ -33,7 +34,13 @@ private const val CONNECTED_SHOWN_MS = 3_000L
 
 /** A call being placed from another device. [onTryWatch] is null when the watch cannot take the call. */
 @Composable
-fun RemoteCallScreen(state: OriginateState, onTryWatch: (() -> Unit)?, onDone: () -> Unit) {
+fun RemoteCallScreen(
+    state: OriginateState,
+    onTryWatch: (() -> Unit)?,
+    onDone: () -> Unit,
+    /** Back to the picker for the same number; null for an emergency number. */
+    onChooseAnother: (() -> Unit)? = null,
+) {
     LaunchedEffect(state is OriginateState.Connected) {
         if (state is OriginateState.Connected) {
             delay(CONNECTED_SHOWN_MS)
@@ -57,6 +64,11 @@ fun RemoteCallScreen(state: OriginateState, onTryWatch: (() -> Unit)?, onDone: (
                     if (onTryWatch != null) {
                         Button(onClick = onTryWatch, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.wear_try_on_watch), textAlign = TextAlign.Center)
+                        }
+                    }
+                    if (onChooseAnother != null) {
+                        FilledTonalButton(onClick = onChooseAnother, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.wear_choose_another), textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -86,6 +98,8 @@ fun EmergencyDialScreen(destination: String, onDialerOpened: () -> Unit) {
             context.startActivity(intent)
             onDialerOpened()
         } catch (_: ActivityNotFoundException) {
+            failed = true
+        } catch (_: SecurityException) {
             failed = true
         }
     }

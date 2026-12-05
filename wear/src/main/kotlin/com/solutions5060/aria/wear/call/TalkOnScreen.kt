@@ -43,27 +43,48 @@ fun TalkOnScreen(destination: String, onRoute: (CallRoute) -> Unit, quick: Boole
     val state by model.state.collectAsStateWithLifecycle()
     val watch by WatchStatus.current.collectAsStateWithLifecycle()
     val store = remember { PrefsLastChoiceStore(context) }
-    var statusRead by remember { mutableStateOf(false) }
     var settled by rememberSaveable { mutableStateOf(false) }
+    var awaitingList by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<TalkOnReason?>(null) }
     var noteLabel by remember { mutableStateOf("") }
 
+    // The emergency check runs first and needs neither the watch status nor the PBX.
     LaunchedEffect(Unit) {
+        val last = withContext(Dispatchers.IO) { store.load() }
+        var step = TalkOnEntry.start(destination, quick, last, null, WatchEmergency::isEmergency)
+        if (step == TalkOnStart.Go(CallRoute.Emergency(destination))) {
+            onRoute((step as TalkOnStart.Go).route)
+            return@LaunchedEffect
+        }
         withContext(Dispatchers.IO) { WatchStatus.refresh(context) }
-        statusRead = true
-        model.load()
+        if (step == TalkOnStart.NeedStatus) {
+            step = TalkOnEntry.start(destination, quick, last, WatchStatus.current.value, WatchEmergency::isEmergency)
+        }
+        when (step) {
+            is TalkOnStart.Go -> onRoute(step.route)
+            is TalkOnStart.Ask -> {
+                settled = true
+                note = step.note
+                noteLabel = (last as? TalkOn.Device)?.label.orEmpty()
+                model.load()
+            }
+            else -> {
+                awaitingList = quick && !settled
+                model.load()
+            }
+        }
     }
 
     val devices: List<MoveDevice> = (state as? OriginateState.Choosing)?.devices.orEmpty()
     val listed = state is OriginateState.Choosing || state is OriginateState.Failed
     val options = TalkOnOptions.build(destination, watch, devices, ownRegistrationId = null)
 
-    LaunchedEffect(statusRead, listed, quick) {
-        if (!quick || settled || !statusRead) return@LaunchedEffect
-        val last = withContext(Dispatchers.IO) { store.load() }
-        // The watch needs no list of devices, so a remembered Watch goes straight on.
-        if (last != TalkOn.Watch && !listed) return@LaunchedEffect
+    // Long-press with a remembered device (or nothing): once the list is in, the router decides.
+    LaunchedEffect(awaitingList, listed) {
+        if (!awaitingList || !listed || settled) return@LaunchedEffect
         settled = true
+        awaitingList = false
+        val last = withContext(Dispatchers.IO) { store.load() }
         val route = CallRouter.quick(destination, last, options, devices, WatchEmergency::isEmergency)
         if (route is CallRoute.Choose) {
             note = route.note
@@ -73,7 +94,7 @@ fun TalkOnScreen(destination: String, onRoute: (CallRoute) -> Unit, quick: Boole
         }
     }
 
-    val waiting = !listed || (quick && !settled)
+    val waiting = !listed || awaitingList
     val shown = options.filter { it.target == TalkOn.Watch || !waiting }
     val listState = rememberScalingLazyListState()
     ScreenScaffold(scrollState = listState) {

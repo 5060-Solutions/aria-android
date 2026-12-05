@@ -180,6 +180,11 @@ fun WearNav(startRoute: String) {
                         null
                     },
                     onDone = { navController.popBackStack() },
+                    onChooseAnother = if (WatchEmergency.isEmergency(number)) {
+                        null
+                    } else {
+                        { navController.navigate(Routes.talkOn(number)) { popUpTo(Routes.REMOTE_CALL) { inclusive = true } } }
+                    },
                 )
             }
             composable(
