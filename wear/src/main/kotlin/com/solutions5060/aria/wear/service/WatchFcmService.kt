@@ -49,7 +49,11 @@ class WatchFcmService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         // Neither the data nor the token is logged: the token is a secret.
         if (WatchMessageNotifier.handlePush(applicationContext, message.data)) return
-        val push = CallPush.from(message.data) ?: return
+        val hasAccount = WatchAccountStore(applicationContext).account() != null
+        val push = CallPush.forWatch(message.data, hasAccount) ?: run {
+            if (!hasAccount) Log.i(TAG, "Push ignored: the watch is not set up")
+            return
+        }
         Log.i(TAG, "Incoming call push")
         // Rings first, then builds the engine; this is Firebase's background thread, so blocking is fine.
         WatchCallManager.onPush(applicationContext, push)

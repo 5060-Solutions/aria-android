@@ -58,4 +58,11 @@ class CallPushTest {
         assertNull(push.callerName)
         assertEquals("https://push.ariaroute.com", push.gatewayUrl)
     }
+
+    @Test
+    fun noCallPushWithoutAnAccount() {
+        val data = mapOf("callToken" to "t1", "callerUri" to "sip:102@pbx.example.com")
+        assertNull(CallPush.forWatch(data, hasAccount = false))
+        assertEquals("t1", CallPush.forWatch(data, hasAccount = true)?.callToken)
+    }
 }

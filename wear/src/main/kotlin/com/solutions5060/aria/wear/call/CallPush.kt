@@ -26,6 +26,14 @@ data class CallPush(
             )
         }
 
+        /**
+         * A call push this watch should ring for: none without an account (not
+         * set up yet, or signed out), so an old push never rings or leaves a
+         * missed call from the previous account.
+         */
+        fun forWatch(data: Map<String, String>, hasAccount: Boolean): CallPush? =
+            if (hasAccount) from(data) else null
+
         /** `sip:+13035550100@pbx;user=phone` -> `+13035550100`: what the watch shows and dials back. */
         fun number(uri: String): String =
             uri.trim().removePrefix("sip:").removePrefix("sips:").removePrefix("tel:")
