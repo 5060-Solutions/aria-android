@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.solutions5060.aria.messaging.DraftKeys
 import com.solutions5060.aria.messaging.MessageNumbers
 import com.solutions5060.aria.messaging.MessagingRepository
+import com.solutions5060.aria.messaging.SmsPush
 import com.solutions5060.aria.service.PbxApiClient
 import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.wear.R
@@ -42,16 +43,7 @@ object WatchMessageNotifier {
     /** One notification send at a time, so two quick replies keep their order. */
     private val sendLock = Any()
 
-    /** True when [data] is an SMS push for this account (fails closed: no saved tenant means no match). */
-    fun accepts(data: Map<String, String>, tenantId: String?): Boolean =
-        data["type"] == "sms" &&
-            !tenantId.isNullOrEmpty() &&
-            data["tenant_id"].orEmpty().equals(tenantId, ignoreCase = true)
-
-    /** The inbox id and remote number a push or an intent names, or null when either is missing or malformed. */
-    fun thread(data: Map<String, String>): Pair<String, String>? =
-        thread(data["did_id"], data["remote_number"])
-
+    /** The inbox id and remote number an intent names, or null when either is missing or malformed. */
     fun thread(didId: String?, number: String?): Pair<String, String>? {
         val did = didId?.trim().orEmpty()
         val remote = number?.trim().orEmpty()
@@ -66,15 +58,15 @@ object WatchMessageNotifier {
     fun handlePush(context: Context, data: Map<String, String>): Boolean {
         if (data["type"] != "sms") return false
         val appContext = context.applicationContext
-        if (!accepts(data, WatchAccountStore(appContext).tenantId())) {
-            Log.w(TAG, "SMS push for another account ignored")
-            return true
-        }
-        val (didId, number) = thread(data) ?: run {
+        val push = SmsPush.parse(data) ?: run {
             Log.w(TAG, "Malformed SMS push ignored")
             return true
         }
-        post(appContext, didId, number, appContext.getString(R.string.wear_message_notification), withReply = true, timeoutMs = null)
+        if (!push.isFor(WatchAccountStore(appContext).tenantId())) {
+            Log.w(TAG, "SMS push for another account ignored")
+            return true
+        }
+        post(appContext, push.didId, push.remoteNumber, appContext.getString(R.string.wear_message_notification), withReply = true, timeoutMs = null)
         return true
     }
 
