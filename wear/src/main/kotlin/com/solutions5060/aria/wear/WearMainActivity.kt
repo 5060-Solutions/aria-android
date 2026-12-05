@@ -17,6 +17,7 @@ import com.solutions5060.aria.wear.messages.WatchMessageNotifier
 import com.solutions5060.aria.wear.status.WatchLineStatus
 import com.solutions5060.aria.wear.status.WatchStatus
 import com.solutions5060.aria.wear.ui.Routes
+import com.solutions5060.aria.wear.ui.StartRoute
 import com.solutions5060.aria.wear.ui.WearNav
 import com.solutions5060.aria.wear.ui.theme.WearTheme
 
@@ -27,6 +28,9 @@ class WearMainActivity : ComponentActivity() {
 
     /** A conversation a message notification opened: the inbox id and the number. */
     private var openThread by mutableStateOf<Pair<String, String>?>(null)
+
+    /** A screen a tile or complication tap asked for; only the four known routes are accepted. */
+    private var openRoute by mutableStateOf<String?>(null)
 
     // Incoming calls ring as notifications: without this permission the watch could never ring.
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -41,6 +45,7 @@ class WearMainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             talkElsewhere = talkElsewhereNumber(intent)
             openThread = threadOf(intent)
+            openRoute = StartRoute.routeOf(intent?.getStringExtra(StartRoute.EXTRA))
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -53,6 +58,8 @@ class WearMainActivity : ComponentActivity() {
                     onTalkElsewhereShown = { talkElsewhere = null },
                     openThread = openThread,
                     onThreadShown = { openThread = null },
+                    openRoute = openRoute,
+                    onRouteShown = { openRoute = null },
                 )
             }
         }
@@ -62,6 +69,7 @@ class WearMainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         talkElsewhereNumber(intent)?.let { talkElsewhere = it }
         threadOf(intent)?.let { openThread = it }
+        StartRoute.routeOf(intent.getStringExtra(StartRoute.EXTRA))?.let { openRoute = it }
     }
 
     /**

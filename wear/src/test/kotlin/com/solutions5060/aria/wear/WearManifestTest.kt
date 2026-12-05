@@ -37,4 +37,21 @@ class WearManifestTest {
     fun replyReceiverIsPrivate() = assertTrue(
         Regex("MessageReplyReceiver\"\\s+android:exported=\"false\"").containsMatchIn(manifest),
     )
+
+    @Test
+    fun tileIsBoundBySystemOnlyWithAPreview() {
+        val service = Regex("<service\\s+android:name=\"\\.glance\\.AriaTileService\"[\\s\\S]*?</service>").find(manifest)?.value.orEmpty()
+        assertTrue(service.contains("androidx.wear.tiles.action.BIND_TILE_PROVIDER"))
+        assertTrue(service.contains("android:permission=\"com.google.android.wearable.permission.BIND_TILE_PROVIDER\""))
+        assertTrue(service.contains("androidx.wear.tiles.PREVIEW"))
+    }
+
+    @Test
+    fun complicationSupportsThreeTypesAndRefreshesEveryFifteenMinutes() {
+        val service = Regex("<service\\s+android:name=\"\\.glance\\.AriaComplicationService\"[\\s\\S]*?</service>").find(manifest)?.value.orEmpty()
+        assertTrue(service.contains("android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST"))
+        assertTrue(service.contains("android:value=\"SHORT_TEXT,RANGED_VALUE,SMALL_IMAGE\""))
+        assertTrue(service.contains("UPDATE_PERIOD_SECONDS\"\n                android:value=\"900\"") || Regex("UPDATE_PERIOD_SECONDS\"\\s+android:value=\"900\"").containsMatchIn(service))
+        assertTrue(service.contains("android:permission=\"com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER\""))
+    }
 }

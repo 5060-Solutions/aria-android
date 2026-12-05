@@ -126,6 +126,10 @@ dependencies {
     implementation(libs.core.telecom)
     implementation(libs.wear.input)
     implementation(libs.wear.ongoing)
+    implementation(libs.wear.tiles)
+    implementation(libs.wear.protolayout.material3)
+    implementation(libs.wear.complications.data.source.ktx)
+    implementation(libs.concurrent.futures.ktx)
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("org.json:json:20260814")
 

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.solutions5060.aria.voicemail.VoicemailMessage
 import com.solutions5060.aria.wear.account.WatchApi
 import com.solutions5060.aria.wear.glance.GlanceStore
+import com.solutions5060.aria.wear.glance.GlanceUpdates
 import com.solutions5060.aria.wear.glance.PrefsGlanceStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,6 +99,7 @@ class VoicemailViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun saveUnread(messages: List<VoicemailMessage>) {
         glanceStore.save(glanceStore.load().copy(unreadVoicemail = messages.count { !it.read }))
+        GlanceUpdates.request(getApplication())
     }
 
     private companion object {

@@ -1,13 +1,14 @@
 package com.solutions5060.aria.wear.home
 
 import android.app.Application
-import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.solutions5060.aria.pbx.SelfServiceRepository
 import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchApi
+import com.solutions5060.aria.wear.glance.GlanceRefresher
 import com.solutions5060.aria.wear.glance.GlanceStore
+import com.solutions5060.aria.wear.glance.GlanceUpdates
 import com.solutions5060.aria.wear.glance.PrefsGlanceStore
 import com.solutions5060.aria.wear.glance.WatchGlance
 import com.solutions5060.aria.wear.recents.Recents
@@ -39,14 +40,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         glance.value = glanceStore.load()
         if (WatchStatus.current.value !in ONLINE) return
         viewModelScope.launch {
-            val voicemail = withContext(Dispatchers.IO) { attempt("voicemail") { unreadVoicemail() } }
-            val missed = withContext(Dispatchers.IO) { attempt("missed calls") { missedCalls() } }
-            // A failed fetch keeps the saved count rather than showing a false zero.
-            val next = glanceStore.load().copy(
-                unreadVoicemail = voicemail ?: glanceStore.load().unreadVoicemail,
-                missedCalls = missed ?: glanceStore.load().missedCalls,
-            )
-            glanceStore.save(next)
+            val next = withContext(Dispatchers.IO) {
+                GlanceRefresher(
+                    store = glanceStore,
+                    unreadVoicemail = ::unreadVoicemail,
+                    missedSince = ::missedCalls,
+                    // Messages are counted when the Messages screen loads.
+                    unreadMessages = { glanceStore.load().unreadMessages },
+                    onChanged = { GlanceUpdates.request(app) },
+                ).refresh()
+            }
             glance.value = next
         }
     }
@@ -56,23 +59,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         return WatchVoicemailRepository(WatchApi.client(app), WatchApi.auth(app)).unreadCount()
     }
 
-    private fun missedCalls(): Int {
+    private fun missedCalls(since: String?): Int {
         val app = getApplication<Application>()
         val repo = SelfServiceRepository(WatchApi.client(app), WatchApi.auth(app))
         val own = WatchAccountStore(app).extensionId().orEmpty()
         val recents = Recents.from(repo.serverCalls(limit = 50), own)
-        return Recents.missedSince(recents, glanceStore.recentsSeenAt)
-    }
-
-    private fun <T> attempt(what: String, block: () -> T): T? = try {
-        block()
-    } catch (e: Exception) {
-        Log.w(TAG, "Glance $what failed: ${e.javaClass.simpleName}")
-        null
+        return Recents.missedSince(recents, since)
     }
 
     private companion object {
-        const val TAG = "HomeViewModel"
         val ONLINE = setOf(WatchLineStatus.READY, WatchLineStatus.NOT_REGISTERED)
     }
 }

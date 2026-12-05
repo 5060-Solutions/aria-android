@@ -125,4 +125,10 @@
     <string name="wear_message_notification">Mensaje nuevo</string>
     <string name="wear_message_sent">Enviado</string>
     <string name="wear_chat_not_set_up">El chat no está configurado para esta cuenta.</string>
+    <string name="wear_tile_voicemail">Buzón de voz</string>
+    <string name="wear_tile_missed">Perdidas</string>
+    <string name="wear_tile_messages">Mensajes</string>
+    <string name="wear_complication_description">%1$d mensajes de voz, %2$d llamadas perdidas</string>
+    <string name="wear_tile_label">Aria</string>
+    <string name="wear_complication_label">Aria</string>
 </resources>

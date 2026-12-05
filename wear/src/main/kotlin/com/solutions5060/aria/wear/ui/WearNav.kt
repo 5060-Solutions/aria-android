@@ -111,6 +111,9 @@ fun WearNav(
     /** A conversation a message notification asked for: the inbox id and the number. */
     openThread: Pair<String, String>? = null,
     onThreadShown: () -> Unit = {},
+    /** A route a tile or complication tap asked for, already checked against [StartRoute]. */
+    openRoute: String? = null,
+    onRouteShown: () -> Unit = {},
 ) {
     val navController = rememberSwipeDismissableNavController()
     val context = LocalContext.current.applicationContext
@@ -131,6 +134,12 @@ fun WearNav(
         val (didId, number) = openThread ?: return@LaunchedEffect
         if (startRoute == Routes.HOME) navController.navigate(Routes.thread(didId, number))
         onThreadShown()
+    }
+    // A tile button was tapped: open its screen on top of Home, so back returns to Home.
+    LaunchedEffect(openRoute) {
+        val route = openRoute ?: return@LaunchedEffect
+        if (startRoute == Routes.HOME) navController.navigate(route)
+        onRouteShown()
     }
     AppScaffold {
         SwipeDismissableNavHost(navController = navController, startDestination = startRoute) {

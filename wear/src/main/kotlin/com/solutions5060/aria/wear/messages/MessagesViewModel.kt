@@ -58,6 +58,8 @@ class MessagesViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val unread: UnreadTracker = UnreadTracker(MemoryStore()),
     private val drafts: DraftKeys = DraftKeys(MemoryStore()),
+    /** Told the unread count (SMS threads plus chat messages) after each load, for the tile. */
+    private val onUnreadCount: (Int) -> Unit = {},
 ) : ViewModel() {
     private val _state = MutableStateFlow(MessagesUiState())
     val state: StateFlow<MessagesUiState> = _state.asStateFlow()
@@ -107,6 +109,8 @@ class MessagesViewModel(
             null
         }
         _state.update { it.copy(chats = chats, loadFailed = failed, loaded = true) }
+        // A partial load would undercount, so only a complete one updates the tile.
+        if (!failed) onUnreadCount(_state.value.unread.size + chats.orEmpty().sumOf { it.unread })
     }
 
     /** Just the inboxes, for the number screen's Message button; a failure leaves the button out. */
@@ -135,6 +139,7 @@ class MessagesViewModel(
                 val shown = thread.copy(messages = thread.messages.take(THREAD_MESSAGES))
                 shown.messages.firstOrNull()?.let { unread.markRead(didId, number, it.createdAt) }
                 _state.update { it.copy(thread = shown, unread = it.unread - key, threadLoadFailed = false) }
+                onUnreadCount(_state.value.unread.size + _state.value.chats.orEmpty().sumOf { it.unread })
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

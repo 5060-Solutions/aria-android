@@ -10,6 +10,7 @@ import com.solutions5060.aria.watch.WatchPairingState
 import com.solutions5060.aria.watch.WatchPaths
 import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchPbxAuth
+import com.solutions5060.aria.wear.glance.GlanceUpdates
 import com.solutions5060.aria.wear.status.WatchStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -55,6 +56,8 @@ object WatchSignOut {
         WatchEngine.reset()
         WatchAccountStore(appContext).wipe()
         appContext.getSystemService(NotificationManager::class.java)?.cancelAll()
+        // The glance lives in the prefs file the wipe cleared; the tile and complication must not keep the old counts.
+        GlanceUpdates.request(appContext)
         WatchStatus.refresh(appContext)
     }
 }
