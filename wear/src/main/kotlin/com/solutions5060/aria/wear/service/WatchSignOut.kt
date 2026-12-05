@@ -13,7 +13,9 @@ import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchPbxAuth
 import com.solutions5060.aria.wear.glance.GlanceUpdates
 import com.solutions5060.aria.wear.status.WatchStatus
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -22,36 +24,55 @@ object WatchSignOut {
     private const val TAG = "WatchSignOut"
     private const val GATEWAY_TIMEOUT_MILLIS = 5_000L
 
-    /** Unregisters this watch from the PBX and the gateway, tells the phone, then wipes. Every step is best effort. */
-    suspend fun signOut(context: Context) = withContext(Dispatchers.IO) {
+    /**
+     * Unregisters this watch from the PBX and the gateway, tells the phone, then wipes. Every step is best
+     * effort, and once started it runs to the end even if the caller is canceled (the screen that asked
+     * went away during the gateway wait): the credentials never stay behind.
+     */
+    suspend fun signOut(context: Context) {
         val appContext = context.applicationContext
         val store = WatchAccountStore(appContext)
-        val held = store.heldGeneration
+        signOutSteps(
+            unregister = {
+                val account = store.account()
+                val deviceId = store.pbxDeviceId
+                if (account != null && deviceId != null) {
+                    try {
+                        val client = PbxApiClient(account.apiUrl)
+                        WatchPbxAuth(store, { client }) { }.withAuth { client.unregisterDevice(it, deviceId) }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "PBX unregister failed: ${e.javaClass.simpleName}")
+                    }
+                }
+                unregisterFromGateway(appContext)
+            },
+            tellPhone = {
+                val held = store.heldGeneration
+                try {
+                    WatchPhoneLink.phoneNodeId(appContext)?.let { node ->
+                        val state = WatchPairingState(held ?: 0L, false)
+                        WatchPhoneLink.send(appContext, node, WatchPaths.WATCH_SIGNED_OUT, state.toBytes())
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "The phone was not told: ${e.javaClass.simpleName}")
+                }
+                // A replayed pair message for the account just left must not bring it back.
+                if (held != null) store.lastUnpairedGeneration = maxOf(store.lastUnpairedGeneration, held)
+            },
+            wipe = { wipe(appContext) },
+        )
+    }
 
-        val account = store.account()
-        val deviceId = store.pbxDeviceId
-        if (account != null && deviceId != null) {
-            try {
-                val client = PbxApiClient(account.apiUrl)
-                WatchPbxAuth(store, { client }) { }.withAuth { client.unregisterDevice(it, deviceId) }
-            } catch (e: Exception) {
-                Log.w(TAG, "PBX unregister failed: ${e.javaClass.simpleName}")
-            }
-        }
-        unregisterFromGateway(appContext)
-
-        try {
-            WatchPhoneLink.phoneNodeId(appContext)?.let { node ->
-                val state = WatchPairingState(held ?: 0L, false)
-                WatchPhoneLink.send(appContext, node, WatchPaths.WATCH_SIGNED_OUT, state.toBytes())
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "The phone was not told: ${e.javaClass.simpleName}")
-        }
-
-        // A replayed pair message for the account just left must not bring it back.
-        if (held != null) store.lastUnpairedGeneration = maxOf(store.lastUnpairedGeneration, held)
-        wipe(appContext)
+    /** The order of a sign-out, not cancelable once started; [dispatcher] is replaced in tests. */
+    internal suspend fun signOutSteps(
+        unregister: suspend () -> Unit,
+        tellPhone: () -> Unit,
+        wipe: () -> Unit,
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ) = withContext(NonCancellable + dispatcher) {
+        unregister()
+        tellPhone()
+        wipe()
     }
 
     /**
@@ -66,7 +87,8 @@ object WatchSignOut {
             try {
                 val engine = WatchEngine.current() ?: WatchEngine.ensureEngine(appContext) ?: return@async
                 GatewayDeviceIds.of(appContext).unregister(engine)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Throwable: a native library that fails to load must not stop the wipe that follows.
                 Log.w(TAG, "Gateway unregister failed: ${e.javaClass.simpleName}")
             }
         }
