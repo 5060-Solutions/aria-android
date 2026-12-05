@@ -3,10 +3,10 @@ package com.solutions5060.aria.watch
 import android.content.Context
 import androidx.core.content.edit
 import com.solutions5060.aria.AppScope
+import com.solutions5060.aria.move.CallMoveCoordinator
 import com.solutions5060.aria.pbx.StoredPbxAuth
 import com.solutions5060.aria.pbx.withAuth
 import com.solutions5060.aria.security.SecurePrefs
-import com.solutions5060.aria.move.CallMoveCoordinator
 import com.solutions5060.aria.service.DiagLog
 import com.solutions5060.aria.service.EngineManager
 import com.solutions5060.aria.service.PbxApiClient
@@ -84,6 +84,15 @@ object WatchPairing {
                     auth.withAuth { PbxApiClient(auth.apiUrl()).reportProximity(it, urn, body) }
                 },
                 log = { DiagLog.log("watch", it) },
+                reachable = {
+                    try {
+                        GmsWatchLink(appContext).watchNode() != null
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                },
             ).also { syncInstance = it }
         }
     }

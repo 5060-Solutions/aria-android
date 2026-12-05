@@ -1,0 +1,135 @@
+package com.solutions5060.aria.watch
+
+import com.solutions5060.aria.service.PbxApiClient
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private class FakeStore(
+    override var generation: Long = 1,
+    override var deviceId: String? = "w1",
+    override var paired: Boolean = true,
+    override var watchName: String? = "Watch",
+) : WatchPairingStore
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class WatchConnectedSyncTest {
+    private class Rig(val test: TestScope, val store: FakeStore = FakeStore()) {
+        val bodies = mutableListOf<String>()
+        val logs = mutableListOf<String>()
+        var failWith: Exception? = null
+        var reachableNow: Boolean? = true
+        val sync = WatchConnectedSync(
+            store,
+            test.backgroundScope,
+            { test.testScheduler.currentTime },
+            { _, body -> failWith?.let { throw it }; bodies += body },
+            { logs += it },
+            { reachableNow },
+        )
+    }
+
+    private val on = """{"watch_connected":{"device_id":"w1","connected":true}}"""
+    private val off = """{"watch_connected":{"device_id":"w1","connected":false}}"""
+
+    private suspend fun TestScope.passMillis(ms: Long) {
+        advanceTimeBy(ms)
+        runCurrent()
+    }
+
+    @Test fun reportsLinkChangesAndRepeatsEveryFourMinutes() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        assertEquals(listOf(on), rig.bodies)
+        passMillis(4 * 60_000L - 1)
+        assertEquals(1, rig.bodies.size)
+        passMillis(1)
+        assertEquals(listOf(on, on), rig.bodies)
+        rig.sync.onLink(false)
+        assertEquals(listOf(on, on, off), rig.bodies)
+        passMillis(20 * 60_000L)
+        assertEquals(3, rig.bodies.size)
+    }
+
+    @Test fun quietWhenUnpaired() = runTest {
+        val rig = Rig(this, FakeStore(deviceId = null, paired = false))
+        rig.sync.onLink(true)
+        assertTrue(rig.bodies.isEmpty())
+    }
+
+    @Test fun refusedReportIsLoggedAndNotRetriedUntilTheNextEvent() = runTest {
+        val rig = Rig(this)
+        rig.failWith = PbxApiClient.HttpException(404, "not found")
+        rig.sync.onLink(true)
+        assertEquals(listOf("watch link report refused (404)"), rig.logs)
+        passMillis(9 * 60_000L)
+        assertEquals(1, rig.logs.size)
+        rig.failWith = null
+        rig.sync.onLink(true)
+        assertEquals(listOf(on), rig.bodies)
+    }
+
+    @Test fun serverErrorIsRetriedLikeANetworkError() = runTest {
+        val rig = Rig(this)
+        rig.failWith = PbxApiClient.HttpException(500, "boom")
+        rig.sync.onLink(true)
+        assertEquals(listOf("watch link report failed (500)"), rig.logs)
+        rig.failWith = null
+        passMillis(30_000L)
+        assertEquals(listOf(on), rig.bodies)
+    }
+
+    @Test fun networkErrorRetriesSoonAfterTheFirstFailure() = runTest {
+        val rig = Rig(this)
+        rig.failWith = java.io.IOException("down")
+        rig.sync.onLink(true)
+        rig.failWith = null
+        passMillis(30_000L)
+        assertEquals(listOf(on), rig.bodies)
+    }
+
+    @Test fun aTickThatFindsTheWatchUnreachableReportsNotConnectedAndStops() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        rig.reachableNow = false
+        passMillis(4 * 60_000L)
+        assertEquals(listOf(on, off), rig.bodies)
+        passMillis(20 * 60_000L)
+        assertEquals(2, rig.bodies.size)
+    }
+
+    @Test fun linkEventAsksWhatIsReachableInsteadOfTrustingTheEvent() = runTest {
+        val rig = Rig(this)
+        rig.reachableNow = false
+        rig.sync.onLinkEvent(fallback = true)
+        assertTrue(rig.bodies.isEmpty())
+        rig.reachableNow = null
+        rig.sync.onLinkEvent(fallback = true)
+        assertEquals(listOf(on), rig.bodies)
+    }
+
+    @Test fun connectingTwiceRunsOneLoop() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        rig.sync.onLink(true)
+        assertEquals(1, rig.bodies.size)
+        passMillis(4 * 60_000L)
+        // One repeat, not two: the second connect started no second loop.
+        assertEquals(2, rig.bodies.size)
+    }
+
+    @Test fun unpairingReportsNotConnectedOnceAndStopsTheCadence() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        rig.sync.onUnpaired("w1")
+        assertEquals(listOf(on, off), rig.bodies)
+        rig.store.paired = false
+        passMillis(20 * 60_000L)
+        assertEquals(2, rig.bodies.size)
+    }
+}

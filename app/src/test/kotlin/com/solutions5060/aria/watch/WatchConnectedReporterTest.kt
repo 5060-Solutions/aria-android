@@ -1,11 +1,6 @@
 package com.solutions5060.aria.watch
 
 import com.solutions5060.aria.service.PbxApiClient
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -77,88 +72,5 @@ class WatchConnectedReporterTest {
         assertEquals("POST", request.method)
         assertEquals("/api/v1/me/devices/current/proximity?sip_instance=${java.net.URLEncoder.encode("<sip:$urn>", "UTF-8")}", request.path)
         assertEquals("""{"watch_connected":{"device_id":"w1","connected":true}}""", request.body.readUtf8())
-    }
-}
-
-private class FakeStore(
-    override var generation: Long = 1,
-    override var deviceId: String? = "w1",
-    override var paired: Boolean = true,
-    override var watchName: String? = "Watch",
-) : WatchPairingStore
-
-@OptIn(ExperimentalCoroutinesApi::class)
-class WatchConnectedSyncTest {
-    private class Rig(val test: TestScope, val store: FakeStore = FakeStore()) {
-        val bodies = mutableListOf<String>()
-        val logs = mutableListOf<String>()
-        var failWith: Exception? = null
-        val sync = WatchConnectedSync(
-            store,
-            test.backgroundScope,
-            { test.testScheduler.currentTime },
-            { _, body -> failWith?.let { throw it }; bodies += body },
-            { logs += it },
-        )
-    }
-
-    private val on = """{"watch_connected":{"device_id":"w1","connected":true}}"""
-    private val off = """{"watch_connected":{"device_id":"w1","connected":false}}"""
-
-    @Test fun reportsLinkChangesAndRepeatsEveryFourMinutes() = runTest {
-        val rig = Rig(this)
-        rig.sync.onLink(true)
-        assertEquals(listOf(on), rig.bodies)
-        advanceTimeBy(4 * 60_000L - 1)
-        runCurrent()
-        assertEquals(1, rig.bodies.size)
-        advanceTimeBy(1)
-        runCurrent()
-        assertEquals(listOf(on, on), rig.bodies)
-        rig.sync.onLink(false)
-        assertEquals(listOf(on, on, off), rig.bodies)
-        advanceTimeBy(20 * 60_000L)
-        runCurrent()
-        assertEquals(3, rig.bodies.size)
-    }
-
-    @Test fun quietWhenUnpaired() = runTest {
-        val rig = Rig(this, FakeStore(deviceId = null, paired = false))
-        rig.sync.onLink(true)
-        assertTrue(rig.bodies.isEmpty())
-    }
-
-    @Test fun refusedReportIsLoggedAndNotRetriedUntilTheNextEvent() = runTest {
-        val rig = Rig(this)
-        rig.failWith = PbxApiClient.HttpException(404, "not found")
-        rig.sync.onLink(true)
-        assertEquals(listOf("watch link report refused (404)"), rig.logs)
-        advanceTimeBy(9 * 60_000L)
-        runCurrent()
-        assertEquals(1, rig.logs.size)
-        rig.failWith = null
-        rig.sync.onLink(true)
-        assertEquals(listOf(on), rig.bodies)
-    }
-
-    @Test fun networkErrorRetriesOnTheNextTick() = runTest {
-        val rig = Rig(this)
-        rig.failWith = java.io.IOException("down")
-        rig.sync.onLink(true)
-        rig.failWith = null
-        advanceTimeBy(4 * 60_000L)
-        runCurrent()
-        assertEquals(listOf(on), rig.bodies)
-    }
-
-    @Test fun unpairingReportsNotConnectedOnceAndStopsTheCadence() = runTest {
-        val rig = Rig(this)
-        rig.sync.onLink(true)
-        rig.sync.onUnpaired("w1")
-        assertEquals(listOf(on, off), rig.bodies)
-        rig.store.paired = false
-        advanceTimeBy(20 * 60_000L)
-        runCurrent()
-        assertEquals(2, rig.bodies.size)
     }
 }

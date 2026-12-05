@@ -22,6 +22,6 @@ class PhoneWearListenerService : WearableListenerService() {
         if (info.name != WatchPaths.CAPABILITY_WATCH) return
         val connected = info.nodes.isNotEmpty()
         val app = applicationContext
-        AppScope.scope.launch { WatchPairing.connectedSync(app).onLink(connected) }
+        AppScope.scope.launch { WatchPairing.connectedSync(app).onLinkEvent(connected) }
     }
 }
