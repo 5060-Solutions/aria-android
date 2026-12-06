@@ -49,6 +49,7 @@ class WatchConnectedSyncTest {
         val server = FakeServer()
         var echoOverride: Long? = null
         var echoConnected: Boolean? = null
+        val echoQueue = ArrayDeque<WatchConnectedEcho>()
         val logs = mutableListOf<String>()
         var failWith: Exception? = null
         var reachableNow: Boolean? = true
@@ -63,6 +64,7 @@ class WatchConnectedSyncTest {
                 if (body.contains("\"connected\":true")) hang?.await()
                 bodies += withoutSeq(body)
                 seqs += seqOf(body)
+                if (echoQueue.isNotEmpty()) return@WatchConnectedSync echoQueue.removeFirst()
                 val seq = echoOverride ?: server.receive(body)
                 WatchConnectedEcho(seq, echoConnected)
             },
@@ -446,15 +448,12 @@ class WatchConnectedSyncTest {
         assertEquals(posts, rig.attempts.size)
     }
 
-    @Test fun aFalseIgnoredAsStaleLeavesTheTrueHeldAndALaterDropSendsFalseAgain() = runTest {
+    @Test fun aFalseIgnoredAsStaleTwiceLeavesTheTrueHeldAndALaterDropSendsFalseAgain() = runTest {
         val rig = Rig(this)
         rig.sync.onLink(true)
-        // The PBX ignores the next report and says it still holds connected:true.
-        rig.echoOverride = 50_000L
-        rig.echoConnected = true
+        rig.echoQueue += WatchConnectedEcho(50_000L, true)
+        rig.echoQueue += WatchConnectedEcho(60_000L, true)
         rig.sync.onLink(false)
-        rig.echoOverride = null
-        rig.echoConnected = null
         val before = rig.bodies.size
         rig.sync.onLink(false)
         assertEquals(before + 1, rig.bodies.size)
@@ -482,5 +481,37 @@ class WatchConnectedSyncTest {
         val before = rig.bodies.size
         rig.sync.onLink(false)
         assertEquals(before, rig.bodies.size)
+    }
+
+    @Test fun aLowerEchoedSeqKeepsTheStateWeSent() = runTest {
+        val rig = Rig(this)
+        rig.store.lastSeq = 1_000L
+        rig.echoQueue += WatchConnectedEcho(5L, false)
+        rig.sync.onLink(true)
+        val before = rig.bodies.size
+        rig.sync.onLink(true)
+        assertEquals(before, rig.bodies.size)
+    }
+
+    @Test fun aFalseIgnoredAsStaleIsSentOnceMoreAtOnceWithAFreshSeq() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        rig.echoQueue += WatchConnectedEcho(50_000L, true)
+        rig.sync.onLink(false)
+        assertEquals(listOf(on, off, off), rig.bodies)
+        assertTrue(rig.seqs[2] > 50_000L)
+        assertTrue(rig.seqs[2] > rig.seqs[1])
+        assertEquals(false, rig.server.storedConnected)
+    }
+
+    @Test fun theRetryOfAStaleFalseIsNotRepeatedWhenItIsIgnoredAgain() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        rig.echoQueue += WatchConnectedEcho(50_000L, true)
+        rig.echoQueue += WatchConnectedEcho(60_000L, true)
+        rig.sync.onLink(false)
+        assertEquals(listOf(on, off, off), rig.bodies)
+        passMillis(5 * 60_000L)
+        assertEquals(3, rig.bodies.size)
     }
 }

@@ -49,13 +49,21 @@ class PrefsWatchPairingStore(
         get() = prefs.getString(KEY_NODE_ID, null)
         set(value) = prefs.edit { if (value == null) remove(KEY_NODE_ID) else putString(KEY_NODE_ID, value) }
 
+    private var notSavedLogged = false
+
     override var lastSeq: Long
         get() = prefs.getLong(KEY_LAST_SEQ, 0L)
         // commit(), not apply(): the seq must be on disk before the report is sent, or a kill
         // in between could let a later process reuse it. Callers keep this off the Main thread.
         set(value) {
             val saved = prefs.edit().putLong(KEY_LAST_SEQ, value).commit()
-            if (!saved) log("watch link seq not saved")
+            if (saved) {
+                notSavedLogged = false
+            } else if (!notSavedLogged) {
+                // One line per streak; a good write re-arms it.
+                notSavedLogged = true
+                log("watch link seq not saved")
+            }
         }
 
     private companion object {

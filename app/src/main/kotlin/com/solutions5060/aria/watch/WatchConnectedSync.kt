@@ -164,7 +164,7 @@ class WatchConnectedSync(
     }
 
     /** Posts when due; a failed attempt is retried by the next tick, a refused one waits for the next event. */
-    private suspend fun evaluate() {
+    private suspend fun evaluate(retryStale: Boolean = true) {
         val deviceId = store.deviceId
         val paired = store.paired
         val now = clock()
@@ -204,7 +204,7 @@ class WatchConnectedSync(
         if (!connected) attemptedTrue = false
         lastReported = connected
         lastReportMillis = now
-        if (echoed != null && echoed.seq != seq && echoed.connected != null) {
+        if (echoed != null && echoed.seq > seq && echoed.connected != null) {
             // The PBX ignored this report as stale and holds the echoed state: remember
             // that, so a later drop still sends its false and a true is sent again.
             lastReported = echoed.connected
@@ -220,13 +220,19 @@ class WatchConnectedSync(
             // clock that moved back, restored prefs), the next report catches up. An echo
             // that cannot be a real seq (past 2^53, or more than a year ahead of the
             // clock) is not trusted: pinning the counter there would repeat one seq forever.
+            var healed = false
             if (echoedSeq > seq && echoedSeq < WatchConnectedReporter.MAX_SEQ && echoedSeq <= now + MAX_AHEAD_MILLIS) {
                 withContext(ioDispatcher) { store.lastSeq = echoedSeq }
+                healed = true
             }
             if (!supersededLogged) {
                 supersededLogged = true
                 log("watch link report superseded")
             }
+            // A disconnect the PBX ignored while it holds "connected": send it once more with
+            // a fresh seq (above the healed counter). Never again if that is ignored too; the
+            // PBX stops believing a report after 120 s.
+            if (healed && retryStale && !connected && echoed.connected == true) evaluate(retryStale = false)
         } else {
             supersededLogged = false
         }

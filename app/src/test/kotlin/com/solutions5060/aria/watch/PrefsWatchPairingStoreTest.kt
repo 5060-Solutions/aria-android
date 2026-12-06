@@ -71,4 +71,18 @@ class PrefsWatchPairingStoreTest {
         PrefsWatchPairingStore(prefs) { logs += it }.lastSeq = 5
         assertEquals(listOf("watch link seq not saved"), logs)
     }
+
+    @Test fun aFailedCommitIsLoggedOncePerStreak() {
+        val prefs = MemoryPrefs().apply { commitResult = false }
+        val logs = mutableListOf<String>()
+        val store = PrefsWatchPairingStore(prefs) { logs += it }
+        store.lastSeq = 5
+        store.lastSeq = 6
+        assertEquals(1, logs.size)
+        prefs.commitResult = true
+        store.lastSeq = 7
+        prefs.commitResult = false
+        store.lastSeq = 8
+        assertEquals(2, logs.size)
+    }
 }

@@ -5,15 +5,15 @@ import com.solutions5060.aria.service.PbxApiClient
 import org.json.JSONException
 import org.json.JSONObject
 
+/** The `watch_connected` the PBX echoes on a 200: the seq it holds and, when present, its state. */
+data class WatchConnectedEcho(val seq: Long, val connected: Boolean?)
+
 /**
  * Pure rules for telling the PBX whether the paired watch is connected to this
  * phone: the `watch_connected` body and when a report is due. The PBX believes
  * a report for 120 s, so a connected watch is reported again every 30 s while this
  * process runs; if it is frozen or killed, reporting stops and the watch rings.
  */
-/** The `watch_connected` the PBX echoes on a 200: the seq it holds and, when present, its state. */
-data class WatchConnectedEcho(val seq: Long, val connected: Boolean?)
-
 object WatchConnectedReporter {
     const val INTERVAL_MILLIS = 30_000L
     const val MAX_AGE_SECS = 120
