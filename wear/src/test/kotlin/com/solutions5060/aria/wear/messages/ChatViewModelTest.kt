@@ -193,6 +193,15 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun aStoredIdTheServerWouldRefuseIsRenewedBeforeSending() = runTest(dispatcher) {
+        val store = MemoryStore()
+        store.put("idem|chat|e2", "not valid\tat all")
+        sendOnce(model(drafts = DraftKeys(store)), "Hi")
+        assertEquals(1, sentIds.size)
+        assertTrue(sentIds[0], isValidClientMessageId(sentIds[0]))
+    }
+
+    @Test
     fun aNewMessageAfterASuccessGetsANewId() = runTest(dispatcher) {
         val vm = model()
         sendOnce(vm, "One")

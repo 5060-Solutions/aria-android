@@ -6,6 +6,9 @@ import com.solutions5060.aria.service.PbxApiClient
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** The PBX takes a client_message_id of 1 to 64 printable ASCII characters without whitespace, and answers 422 otherwise. */
+fun isValidClientMessageId(id: String): Boolean = id.length in 1..64 && id.all { it in '!'..'~' }
+
 /** The account has no tenant id, which the PBX needs to send a chat message. */
 class NoTenantException : IllegalStateException("No tenant")
 

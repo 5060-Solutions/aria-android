@@ -106,7 +106,12 @@ class ChatViewModel(
         viewModelScope.launch {
             lock.withLock {
                 _state.update { it.copy(error = null, noTenant = false) }
-                val clientMessageId = drafts.currentChat(peerId, text)
+                var clientMessageId = drafts.currentChat(peerId, text)
+                if (!isValidClientMessageId(clientMessageId)) {
+                    // A stored id the PBX would refuse (422) is replaced before it is ever sent.
+                    drafts.renewChat(peerId)
+                    clientMessageId = drafts.currentChat(peerId, text)
+                }
                 try {
                     // A 200 (the PBX already had it) and a 201 both come back as the message.
                     val sent = withContext(io) { chat.send(peerId, text, clientMessageId) }
