@@ -3,11 +3,16 @@ package com.solutions5060.aria.service
 import android.util.Log
 import com.solutions5060.aria.pbx.DeviceRemoval
 import com.solutions5060.aria.pbx.RemovalAnswer
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONObject
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -384,6 +389,38 @@ class PbxApiClient(private val baseUrl: String) {
     /** POST /api/v1/me/devices/current/proximity?sip_instance= `{"network_hash","ble_seen"}` — 200 `{"nearby":[…]}`. */
     fun reportProximity(jwt: String, sipInstance: String, json: String) {
         send(jwt, "POST", "/api/v1/me/devices/current/proximity?sip_instance=${encode(sipInstance)}", json.toRequestBody(JSON_MEDIA))
+    }
+
+    /**
+     * [reportProximity] that a cancelled coroutine aborts: the call is enqueued and
+     * canceled with the coroutine, so a stalled socket is closed at once instead of
+     * running to its timeout. Throws [HttpException] on a non-2xx answer.
+     */
+    suspend fun reportProximityCancellable(jwt: String, sipInstance: String, json: String) {
+        val request = Request.Builder()
+            .url("$baseUrl/api/v1/me/devices/current/proximity?sip_instance=${encode(sipInstance)}")
+            .addHeader("Authorization", "Bearer $jwt")
+            .method("POST", json.toRequestBody(JSON_MEDIA))
+            .build()
+        suspendCancellableCoroutine { cont ->
+            val call = client.newCall(request)
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWith(Result.failure(e))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching {
+                        response.use {
+                            val responseBody = it.body?.string().orEmpty()
+                            if (!it.isSuccessful) throw httpException(it.code, responseBody)
+                        }
+                    }
+                    if (cont.isActive) cont.resumeWith(result)
+                }
+            })
+        }
     }
 
     /** POST /api/v1/me/devices/current/context?sip_instance= `{"event":"left_network"}` — `{"action","call_id","move_id"}`. */

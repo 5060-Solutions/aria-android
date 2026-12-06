@@ -164,7 +164,7 @@ class WatchConnectedSyncTest {
         assertEquals(2, rig.bodies.size)
     }
 
-    @Test fun aDisconnectIsReportedAtOnceWhileAConnectedReportIsHung() = runTest {
+    @Test fun aDisconnectCancelsAConnectedReportThatOnlyEndsOnCancel() = runTest {
         val rig = Rig(this)
         rig.sync.onLink(true)
         rig.hang = CompletableDeferred()
@@ -174,7 +174,7 @@ class WatchConnectedSyncTest {
         assertEquals(listOf(on, off), rig.bodies)
     }
 
-    @Test fun anUnpairIsReportedAtOnceWhileAConnectedReportIsHung() = runTest {
+    @Test fun anUnpairCancelsAConnectedReportThatOnlyEndsOnCancel() = runTest {
         val rig = Rig(this)
         rig.sync.onLink(true)
         rig.hang = CompletableDeferred()

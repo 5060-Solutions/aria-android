@@ -1,7 +1,13 @@
 package com.solutions5060.aria.watch
 
 import com.solutions5060.aria.service.PbxApiClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.SocketPolicy
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -77,5 +83,26 @@ class WatchConnectedReporterTest {
         assertEquals("POST", request.method)
         assertEquals("/api/v1/me/devices/current/proximity?sip_instance=${java.net.URLEncoder.encode("<sip:$urn>", "UTF-8")}", request.path)
         assertEquals("""{"watch_connected":{"device_id":"w1","connected":true}}""", request.body.readUtf8())
+    }
+
+    @Test fun cancellingAStalledReportReturnsPromptlyInsteadOfWaitingForTheTimeout() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val client = PbxApiClient(server.url("/").toString().trimEnd('/'))
+        val job = launch(Dispatchers.IO) {
+            client.reportProximityCancellable("jwt", "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true))
+        }
+        assertTrue(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS) != null)
+        // The client's read timeout is 15 s; a cancel must not wait for it.
+        withTimeout(3_000) { job.cancelAndJoin() }
+        assertTrue(job.isCancelled)
+    }
+
+    @Test fun theCancellableReportThrowsTheHttpStatus() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(422).setBody("{}"))
+        val client = PbxApiClient(server.url("/").toString().trimEnd('/'))
+        val e = runCatching {
+            client.reportProximityCancellable("jwt", "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true))
+        }.exceptionOrNull()
+        assertEquals(422, (e as PbxApiClient.HttpException).code)
     }
 }

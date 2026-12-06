@@ -10,7 +10,7 @@ import com.solutions5060.aria.pbx.PendingRemoval
 import com.solutions5060.aria.pbx.RemovalReauth
 import com.solutions5060.aria.pbx.StoredPbxAuth
 import com.solutions5060.aria.pbx.of
-import com.solutions5060.aria.pbx.withAuth
+import com.solutions5060.aria.pbx.withAuthCancellable
 import com.solutions5060.aria.security.SecurePrefs
 import com.solutions5060.aria.service.DiagLog
 import com.solutions5060.aria.service.EngineManager
@@ -99,7 +99,7 @@ object WatchPairing {
                 post = { _, body ->
                     val auth = StoredPbxAuth(appContext)
                     val urn = CallMoveCoordinator.sipInstance(appContext)
-                    auth.withAuth { PbxApiClient(auth.apiUrl()).reportProximity(it, urn, body) }
+                    auth.withAuthCancellable { PbxApiClient(auth.apiUrl()).reportProximityCancellable(it, urn, body) }
                 },
                 log = { DiagLog.log("watch", it) },
                 reachable = {
