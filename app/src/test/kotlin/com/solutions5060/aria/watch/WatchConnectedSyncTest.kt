@@ -98,7 +98,7 @@ class WatchConnectedSyncTest {
         rig.sync.onLink(true)
         passMillis(30_000L)
         passMillis(30_000L)
-        assertEquals(3, rig.logs.size)
+        assertEquals(listOf("watch link report failed (503)"), rig.logs)
         rig.failWith = null
         passMillis(30_000L)
         assertEquals(listOf(on), rig.bodies)
@@ -222,5 +222,38 @@ class WatchConnectedSyncTest {
         val rig = Rig(this)
         rig.sync.onLink(false)
         assertTrue(rig.bodies.isEmpty())
+    }
+
+    @Test fun aFailureStreakIsLoggedOnceAndALaterFailureLogsAgainAfterASuccess() = runTest {
+        val rig = Rig(this)
+        rig.failWith = PbxApiClient.HttpException(401, "no")
+        rig.sync.onLink(true)
+        passMillis(30_000L)
+        passMillis(30_000L)
+        assertEquals(1, rig.logs.size)
+        rig.failWith = null
+        passMillis(30_000L)
+        rig.failWith = PbxApiClient.HttpException(401, "no")
+        passMillis(30_000L)
+        assertEquals(2, rig.logs.size)
+    }
+
+    @Test fun aDisconnectAfterARefusedConnectSendsNoFalse() = runTest {
+        val rig = Rig(this)
+        rig.failWith = PbxApiClient.HttpException(404, "not found")
+        rig.sync.onLink(true)
+        rig.failWith = null
+        rig.sync.onLink(false)
+        // The PBX never took the true, so there is nothing to take back.
+        assertTrue(rig.bodies.isEmpty())
+    }
+
+    @Test fun aLoopCanceledBeforeItsBodyRunsNeverLeavesTheCallerWaiting() = runTest {
+        val rig = Rig(this)
+        val connect = launch { rig.sync.onLink(true) }
+        val disconnect = launch { rig.sync.onLink(false) }
+        runCurrent()
+        assertTrue(connect.isCompleted)
+        assertTrue(disconnect.isCompleted)
     }
 }

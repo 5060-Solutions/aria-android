@@ -18,7 +18,9 @@ import kotlinx.coroutines.sync.withLock
  * is reachable, so a link that dropped without an event is reported as not
  * connected and the loop stops. A 404/422 (the route may not be deployed yet)
  * is logged and not retried until the next event; any other failure is retried
- * on the next tick, 30 s later. Nothing here reaches the user.
+ * on the next tick, 30 s later (logged once per failure streak). Every link event
+ * restarts the 30 s timer and supersedes an in-flight tick, but reports are never
+ * sent more often than every 30 s. Nothing here reaches the user.
  */
 class WatchConnectedSync(
     private val store: WatchPairingStore,
@@ -39,6 +41,7 @@ class WatchConnectedSync(
 
     /** A connected:true was sent and its outcome may be unknown (timeout, cancel): a disconnect must still report false. */
     private var attemptedTrue = false
+    private var failureLogged = false
 
     /** The Data Layer link to the watch came up or went away. */
     suspend fun onLink(nowConnected: Boolean) {
@@ -93,22 +96,22 @@ class WatchConnectedSync(
     /** Starts the loop with an immediate first report, so every connected report can be canceled. */
     private fun startLoop(): CompletableDeferred<Unit> {
         val first = CompletableDeferred<Unit>()
-        loop = scope.launch {
-            val go = try {
-                lock.withLock {
-                    evaluate()
-                    if (refused) loop = null
-                    !refused
-                }
-            } finally {
-                first.complete(Unit)
+        val job = scope.launch {
+            val go = lock.withLock {
+                evaluate()
+                if (refused) loop = null
+                !refused
             }
+            first.complete(Unit)
             if (!go) return@launch
             while (isActive) {
                 delay(WatchConnectedReporter.INTERVAL_MILLIS)
                 if (!tick()) break
             }
         }
+        // Also completes on any end of the job, even one canceled before its body ran.
+        job.invokeOnCompletion { first.complete(Unit) }
+        loop = job
         return first
     }
 
@@ -160,10 +163,13 @@ class WatchConnectedSync(
                 // Not deployed, or not accepted: quiet, and not again until the next event.
                 log("watch link report refused (${e.code})")
                 refused = true
+                // The PBX did not take it: nothing to undo, so a later disconnect sends no false.
                 attemptedTrue = false
-                lastReported = connected
-                lastReportMillis = now
-            } else {
+                lastReported = null
+                lastReportMillis = null
+            } else if (!failureLogged) {
+                // One line per failure streak; a success re-arms it.
+                failureLogged = true
                 log(
                     if (e is PbxApiClient.HttpException) "watch link report failed (${e.code})"
                     else "watch link report not sent: ${e.javaClass.simpleName}",
@@ -171,6 +177,7 @@ class WatchConnectedSync(
             }
             return
         }
+        failureLogged = false
         if (!connected) attemptedTrue = false
         lastReported = connected
         lastReportMillis = now
