@@ -1,9 +1,6 @@
 package com.solutions5060.aria.pbx
 
 import com.solutions5060.aria.service.PbxApiClient
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 
 /**
  * The user's PBX session: the extension JWT from `extension-login`, which
@@ -34,21 +31,4 @@ fun <T> PbxAuth.withAuth(block: (jwt: String) -> T): T {
         }
     }
     return block(relogin())
-}
-
-/**
- * [withAuth] for a cancellable [block]. The blocking [PbxAuth.relogin] runs on an
- * IO thread and is awaited, so cancelling the caller returns at once; the login
- * itself then finishes unobserved and sends nothing else.
- */
-suspend fun <T> PbxAuth.withAuthCancellable(block: suspend (jwt: String) -> T): T {
-    savedJwt()?.let { jwt ->
-        try {
-            return block(jwt)
-        } catch (e: PbxApiClient.HttpException) {
-            if (e.code != 401) throw e
-        }
-    }
-    val fresh = CoroutineScope(Dispatchers.IO).async { relogin() }.await()
-    return block(fresh)
 }

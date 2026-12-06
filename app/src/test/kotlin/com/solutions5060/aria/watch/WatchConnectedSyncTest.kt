@@ -196,4 +196,31 @@ class WatchConnectedSyncTest {
         passMillis(30_000L)
         assertEquals(listOf(on, on), rig.bodies)
     }
+
+    @Test fun aDisconnectCancelsAFirstConnectedReportAndStillReportsNotConnected() = runTest {
+        val rig = Rig(this)
+        rig.hang = CompletableDeferred()
+        launch { rig.sync.onLink(true) }
+        runCurrent()
+        assertTrue(rig.bodies.isEmpty())
+        launch { rig.sync.onLink(false) }
+        runCurrent()
+        // The first true may have reached the PBX, so the false must follow.
+        assertEquals(listOf(off), rig.bodies)
+    }
+
+    @Test fun aDisconnectAfterAFirstConnectedReportThatFailedUnknownlyStillReportsNotConnected() = runTest {
+        val rig = Rig(this)
+        rig.failWith = java.io.IOException("timed out")
+        rig.sync.onLink(true)
+        rig.failWith = null
+        rig.sync.onLink(false)
+        assertEquals(listOf(off), rig.bodies)
+    }
+
+    @Test fun aDisconnectNeverConnectedSendsNothing() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(false)
+        assertTrue(rig.bodies.isEmpty())
+    }
 }

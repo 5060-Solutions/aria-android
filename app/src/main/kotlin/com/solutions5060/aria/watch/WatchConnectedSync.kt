@@ -2,6 +2,7 @@ package com.solutions5060.aria.watch
 
 import com.solutions5060.aria.service.PbxApiClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -36,11 +37,16 @@ class WatchConnectedSync(
     @Volatile private var loop: Job? = null
     private var refused = false
 
+    /** A connected:true was sent and its outcome may be unknown (timeout, cancel): a disconnect must still report false. */
+    private var attemptedTrue = false
+
     /** The Data Layer link to the watch came up or went away. */
     suspend fun onLink(nowConnected: Boolean) {
         // A disconnect must not wait behind a slow connected report: cancel it first.
         if (!nowConnected) stopLoop()
-        lock.withLock { apply(nowConnected) }
+        val firstReport = lock.withLock { apply(nowConnected) }
+        // The connected report runs in the cancellable loop job; wait for its first pass.
+        firstReport?.await()
     }
 
     /** The Data Layer said something changed: ask what is reachable, falling back to [fallback]. */
@@ -54,11 +60,13 @@ class WatchConnectedSync(
         onLink(now ?: fallback)
     }
 
-    private suspend fun apply(nowConnected: Boolean) {
+    private suspend fun apply(nowConnected: Boolean): CompletableDeferred<Unit>? {
         connected = nowConnected
         refused = false
+        stopLoop()
+        if (nowConnected) return startLoop()
         evaluate()
-        if (nowConnected && !refused) startLoop() else stopLoop()
+        return null
     }
 
     /** The watch was turned off: report "not connected" once with [deviceId] and stop. */
@@ -68,7 +76,8 @@ class WatchConnectedSync(
             connected = false
             refused = false
             stopLoop()
-            val needed = lastReported != false
+            val needed = attemptedTrue || lastReported != false
+            attemptedTrue = false
             lastReported = null
             lastReportMillis = null
             if (!needed) return
@@ -81,14 +90,26 @@ class WatchConnectedSync(
         }
     }
 
-    private fun startLoop() {
-        if (loop?.isActive == true) return
+    /** Starts the loop with an immediate first report, so every connected report can be canceled. */
+    private fun startLoop(): CompletableDeferred<Unit> {
+        val first = CompletableDeferred<Unit>()
         loop = scope.launch {
+            val go = try {
+                lock.withLock {
+                    evaluate()
+                    if (refused) loop = null
+                    !refused
+                }
+            } finally {
+                first.complete(Unit)
+            }
+            if (!go) return@launch
             while (isActive) {
                 delay(WatchConnectedReporter.INTERVAL_MILLIS)
                 if (!tick()) break
             }
         }
+        return first
     }
 
     private fun stopLoop() {
@@ -125,7 +146,12 @@ class WatchConnectedSync(
         val deviceId = store.deviceId
         val paired = store.paired
         val now = clock()
-        if (!WatchConnectedReporter.shouldReport(paired, deviceId, connected, lastReported, lastReportMillis, now)) return
+        val last = if (attemptedTrue) true else lastReported
+        if (!WatchConnectedReporter.shouldReport(paired, deviceId, connected, last, lastReportMillis, now)) return
+        if (connected) {
+            attemptedTrue = true
+            lastReportMillis = null
+        }
         try {
             post(deviceId!!, WatchConnectedReporter.body(deviceId, connected))
         } catch (e: Exception) {
@@ -134,6 +160,7 @@ class WatchConnectedSync(
                 // Not deployed, or not accepted: quiet, and not again until the next event.
                 log("watch link report refused (${e.code})")
                 refused = true
+                attemptedTrue = false
                 lastReported = connected
                 lastReportMillis = now
             } else {
@@ -144,6 +171,7 @@ class WatchConnectedSync(
             }
             return
         }
+        if (!connected) attemptedTrue = false
         lastReported = connected
         lastReportMillis = now
     }

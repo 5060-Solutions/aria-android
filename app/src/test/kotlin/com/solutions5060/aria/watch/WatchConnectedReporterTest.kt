@@ -1,5 +1,6 @@
 package com.solutions5060.aria.watch
 
+import com.solutions5060.aria.pbx.PbxAuth
 import com.solutions5060.aria.service.PbxApiClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -104,5 +105,34 @@ class WatchConnectedReporterTest {
             client.reportProximityCancellable("jwt", "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true))
         }.exceptionOrNull()
         assertEquals(422, (e as PbxApiClient.HttpException).code)
+    }
+
+    private class FakeAuth(var jwt: String?) : PbxAuth {
+        var relogins = 0
+        override fun savedJwt() = jwt
+        override fun relogin(): String { relogins++; jwt = "fresh"; return "fresh" }
+        override fun extensionId() = "e"
+        override fun tenantId(): String? = null
+    }
+
+    @Test fun theReportNeverSignsInAgainOnA401() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
+        val auth = FakeAuth("old")
+        val client = PbxApiClient(server.url("/").toString().trimEnd('/'))
+        val e = runCatching { WatchConnectedReporter.send(auth, client, "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true)) }.exceptionOrNull()
+        assertEquals(401, (e as PbxApiClient.HttpException).code)
+        assertEquals(0, auth.relogins)
+        assertEquals("old", auth.jwt)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun withoutASavedTokenTheReportFailsWith401AndSendsNothing() = runBlocking {
+        val auth = FakeAuth(null)
+        val client = PbxApiClient(server.url("/").toString().trimEnd('/'))
+        val e = runCatching { WatchConnectedReporter.send(auth, client, "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true)) }.exceptionOrNull()
+        assertEquals(401, (e as PbxApiClient.HttpException).code)
+        assertEquals(0, auth.relogins)
+        assertEquals(0, server.requestCount)
+        assertEquals(null, auth.jwt)
     }
 }

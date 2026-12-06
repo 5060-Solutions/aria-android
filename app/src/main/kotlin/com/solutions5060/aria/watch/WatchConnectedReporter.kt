@@ -1,5 +1,7 @@
 package com.solutions5060.aria.watch
 
+import com.solutions5060.aria.pbx.PbxAuth
+import com.solutions5060.aria.service.PbxApiClient
 import org.json.JSONObject
 
 /**
@@ -43,5 +45,16 @@ object WatchConnectedReporter {
         if (lastReported != connected) return true
         if (!connected) return false
         return lastReportMillis == null || nowMillis - lastReportMillis >= INTERVAL_MILLIS
+    }
+
+    /**
+     * Posts [body] with the saved JWT only. This report never signs in again (a
+     * detached login could write credentials back after a sign-out): without a
+     * token, or on a 401, it fails with a 401 and the next tick tries again once
+     * another feature has renewed the token.
+     */
+    suspend fun send(auth: PbxAuth, client: PbxApiClient, sipInstance: String, body: String) {
+        val jwt = auth.savedJwt() ?: throw PbxApiClient.HttpException(401, "No saved session")
+        client.reportProximityCancellable(jwt, sipInstance, body)
     }
 }
