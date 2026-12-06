@@ -5,10 +5,11 @@ import org.json.JSONObject
 /**
  * Pure rules for telling the PBX whether the paired watch is connected to this
  * phone: the `watch_connected` body and when a report is due. The PBX believes
- * a report for 600 s, so a connected watch is reported again every 4 minutes.
+ * a report for 120 s, so a connected watch is reported again every 30 s while this
+ * process runs; if it is frozen or killed, reporting stops and the watch rings.
  */
 object WatchConnectedReporter {
-    const val INTERVAL_MILLIS = 4 * 60_000L
+    const val INTERVAL_MILLIS = 30_000L
     const val MAX_AGE_SECS = 120
 
     /**

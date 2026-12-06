@@ -43,11 +43,11 @@ class WatchConnectedSyncTest {
         runCurrent()
     }
 
-    @Test fun reportsLinkChangesAndRepeatsEveryFourMinutes() = runTest {
+    @Test fun reportsLinkChangesAndRepeatsEveryThirtySeconds() = runTest {
         val rig = Rig(this)
         rig.sync.onLink(true)
         assertEquals(listOf(on), rig.bodies)
-        passMillis(4 * 60_000L - 1)
+        passMillis(30_000L - 1)
         assertEquals(1, rig.bodies.size)
         passMillis(1)
         assertEquals(listOf(on, on), rig.bodies)
@@ -68,7 +68,7 @@ class WatchConnectedSyncTest {
         rig.failWith = PbxApiClient.HttpException(404, "not found")
         rig.sync.onLink(true)
         assertEquals(listOf("watch link report refused (404)"), rig.logs)
-        passMillis(9 * 60_000L)
+        passMillis(5 * 60_000L)
         assertEquals(1, rig.logs.size)
         rig.failWith = null
         rig.sync.onLink(true)
@@ -85,6 +85,29 @@ class WatchConnectedSyncTest {
         assertEquals(listOf(on), rig.bodies)
     }
 
+    @Test fun aFailedReportIsRetriedOnEveryThirtySecondTickUntilItGoesThrough() = runTest {
+        val rig = Rig(this)
+        rig.failWith = PbxApiClient.HttpException(503, "down")
+        rig.sync.onLink(true)
+        passMillis(30_000L)
+        passMillis(30_000L)
+        assertEquals(3, rig.logs.size)
+        rig.failWith = null
+        passMillis(30_000L)
+        assertEquals(listOf(on), rig.bodies)
+        passMillis(30_000L)
+        assertEquals(listOf(on, on), rig.bodies)
+    }
+
+    @Test fun noReportEverCarriesAnAge() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        passMillis(5 * 60_000L)
+        rig.sync.onLink(false)
+        assertTrue(rig.bodies.size > 2)
+        assertTrue(rig.bodies.none { it.contains("age_secs") })
+    }
+
     @Test fun networkErrorRetriesSoonAfterTheFirstFailure() = runTest {
         val rig = Rig(this)
         rig.failWith = java.io.IOException("down")
@@ -98,7 +121,7 @@ class WatchConnectedSyncTest {
         val rig = Rig(this)
         rig.sync.onLink(true)
         rig.reachableNow = false
-        passMillis(4 * 60_000L)
+        passMillis(30_000L)
         assertEquals(listOf(on, off), rig.bodies)
         passMillis(20 * 60_000L)
         assertEquals(2, rig.bodies.size)
@@ -119,7 +142,7 @@ class WatchConnectedSyncTest {
         rig.sync.onLink(true)
         rig.sync.onLink(true)
         assertEquals(1, rig.bodies.size)
-        passMillis(4 * 60_000L)
+        passMillis(30_000L)
         // One repeat, not two: the second connect started no second loop.
         assertEquals(2, rig.bodies.size)
     }

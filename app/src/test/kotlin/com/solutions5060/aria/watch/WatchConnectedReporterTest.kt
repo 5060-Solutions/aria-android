@@ -51,9 +51,14 @@ class WatchConnectedReporterTest {
         assertFalse(due(connected = false, last = false, at = 0, now = 10 * 60_000L))
     }
 
-    @Test fun reReportsAfterFourMinutesNotBefore() {
-        assertFalse(due(connected = true, last = true, at = 0, now = 4 * 60_000L - 1))
-        assertTrue(due(connected = true, last = true, at = 0, now = 4 * 60_000L))
+    @Test fun reReportsAfterThirtySecondsNotBefore() {
+        assertFalse(due(connected = true, last = true, at = 0, now = 30_000L - 1))
+        assertTrue(due(connected = true, last = true, at = 0, now = 30_000L))
+    }
+
+    @Test fun intervalIsThirtySecondsAndWithinTheBelievedWindow() {
+        assertEquals(30_000L, WatchConnectedReporter.INTERVAL_MILLIS)
+        assertEquals(120, WatchConnectedReporter.MAX_AGE_SECS)
     }
 
     @Test fun neverReportsWithoutAPairedWatchAndItsId() {

@@ -12,12 +12,12 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Keeps the PBX told whether the paired watch is connected: on every link
- * change, and every 4 minutes while it is connected and the process is alive
+ * change, and every 30 seconds while it is connected and the process is alive
  * (no service, no wakeups beyond that). Every tick re-reads whether the watch
  * is reachable, so a link that dropped without an event is reported as not
  * connected and the loop stops. A 404/422 (the route may not be deployed yet)
  * is logged and not retried until the next event; any other failure is retried
- * on the next tick (the first one after 30 s). Nothing here reaches the user.
+ * on the next tick, 30 s later. Nothing here reaches the user.
  */
 class WatchConnectedSync(
     private val store: WatchPairingStore,
@@ -76,7 +76,7 @@ class WatchConnectedSync(
                 send(deviceId, WatchConnectedReporter.body(deviceId, false))
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                // Best effort: the PBX stops believing the last report after 600 s.
+                // Best effort: the PBX stops believing the last report after 120 s.
             }
         }
     }
@@ -85,7 +85,7 @@ class WatchConnectedSync(
         if (loop?.isActive == true) return
         loop = scope.launch {
             while (isActive) {
-                delay(if (failures == 1) RETRY_MILLIS else WatchConnectedReporter.INTERVAL_MILLIS)
+                delay(WatchConnectedReporter.INTERVAL_MILLIS)
                 if (!tick()) break
             }
         }
@@ -145,9 +145,5 @@ class WatchConnectedSync(
         failures = 0
         lastReported = connected
         lastReportMillis = now
-    }
-
-    private companion object {
-        const val RETRY_MILLIS = 30_000L
     }
 }
