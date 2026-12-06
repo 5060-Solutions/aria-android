@@ -29,6 +29,8 @@ dependencies {
     // Number formatting (the JVM artifact: formatting logic is unit-tested on the JVM)
     api(libs.libphonenumber)
     api(libs.kotlinx.coroutines.core)
+    // Background retries of removing a device from the PBX (one Worker, used by the phone and the watch)
+    api(libs.work.runtime.ktx)
 
     implementation("org.json:json:20260814")
     implementation("androidx.security:security-crypto:1.1.0")

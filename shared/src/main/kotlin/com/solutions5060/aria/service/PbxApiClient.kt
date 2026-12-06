@@ -1,6 +1,7 @@
 package com.solutions5060.aria.service
 
 import android.util.Log
+import com.solutions5060.aria.pbx.DeviceRemoval
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -176,27 +177,28 @@ class PbxApiClient(private val baseUrl: String) {
     }
 
     /**
-     * POST /api/v1/devices/unregister
+     * POST /api/v1/devices/unregister, best effort: every outcome is only logged. Callers that
+     * must not lose the removal use [removeDevice].
      */
     fun unregisterDevice(jwt: String, deviceId: String) {
-        val body = JSONObject().apply {
-            put("device_id", deviceId)
-        }
+        val outcome = removeDevice(jwt, deviceId)
+        if (outcome != DeviceRemoval.DONE) Log.w(TAG, "Unregister ended as $outcome")
+    }
 
+    /**
+     * POST /api/v1/devices/unregister {"device_id"}: 204 (and 404, for a device already gone)
+     * is [DeviceRemoval.DONE]; 502, other 5xx and no network are [DeviceRemoval.RETRY]. Never throws.
+     */
+    fun removeDevice(jwt: String, deviceId: String): DeviceRemoval = try {
+        val body = JSONObject().apply { put("device_id", deviceId) }
         val request = Request.Builder()
             .url("$baseUrl/api/v1/devices/unregister")
             .addHeader("Authorization", "Bearer $jwt")
             .post(body.toString().toRequestBody(JSON_MEDIA))
             .build()
-
-        try {
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) {
-                Log.w(TAG, "Unregister returned ${response.code}")
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to unregister device: $e")
-        }
+        client.newCall(request).execute().use { DeviceRemoval.fromStatus(it.code) }
+    } catch (e: Exception) {
+        DeviceRemoval.fromFailure(e)
     }
 
     // ── Self-service (voicemail) ────────────────────────────────────────

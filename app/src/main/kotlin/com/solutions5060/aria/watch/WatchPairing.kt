@@ -4,7 +4,10 @@ import android.content.Context
 import androidx.core.content.edit
 import com.solutions5060.aria.AppScope
 import com.solutions5060.aria.move.CallMoveCoordinator
+import com.solutions5060.aria.pbx.DeviceRemovals
+import com.solutions5060.aria.pbx.PendingRemoval
 import com.solutions5060.aria.pbx.StoredPbxAuth
+import com.solutions5060.aria.pbx.of
 import com.solutions5060.aria.pbx.withAuth
 import com.solutions5060.aria.security.SecurePrefs
 import com.solutions5060.aria.service.DiagLog
@@ -62,9 +65,13 @@ object WatchPairing {
                 store = PrefsWatchPairingStore(appContext),
                 account = { generation -> accountPayload(appContext, generation) },
                 unregisterOnPbx = { deviceId ->
+                    // Never blocks on the answer: a removal the PBX could not take stays pending and is retried in the background.
                     val auth = StoredPbxAuth(appContext)
-                    val client = PbxApiClient(auth.apiUrl())
-                    auth.withAuth { client.unregisterDevice(it, deviceId) }
+                    val jwt = auth.savedJwt() ?: auth.relogin()
+                    DeviceRemovals.of(appContext).request(
+                        PendingRemoval(auth.apiUrl(), deviceId, jwt),
+                        reauth = { auth.relogin() },
+                    )
                 },
                 announceUnpaired = { deviceId -> connectedSync(appContext).onUnpaired(deviceId) },
                 clock = System::currentTimeMillis,
@@ -148,7 +155,10 @@ object WatchPairing {
                     }
                 },
                 unregister = { deviceId ->
-                    if (jwt != null && apiUrl != null) PbxApiClient(apiUrl).unregisterDevice(jwt, deviceId)
+                    // The account is gone by now, so there is no re-login: a refused JWT ends the removal.
+                    if (jwt != null && apiUrl != null) {
+                        DeviceRemovals.of(appContext).request(PendingRemoval(apiUrl, deviceId, jwt))
+                    }
                 },
             )
         }

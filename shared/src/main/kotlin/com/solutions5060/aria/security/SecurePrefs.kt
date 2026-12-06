@@ -22,6 +22,7 @@ object SecurePrefs {
 
     private const val TAG = "SecurePrefs"
     private const val SECURE_PREFS_NAME = "aria_secure_prefs"
+    private const val REMOVALS_PREFS_NAME = "aria_pending_removals"
 
     /**
      * Keys that must live in the encrypted store. Any of these still present in
@@ -36,10 +37,23 @@ object SecurePrefs {
     @Volatile
     private var instance: SharedPreferences? = null
 
+    @Volatile
+    private var removalsInstance: SharedPreferences? = null
+
+    /**
+     * A second encrypted file for devices still to be removed from the PBX (each holds a JWT). It is
+     * separate on purpose: [clear] runs on sign-out, which is exactly when these records must stay.
+     */
+    fun removals(context: Context): SharedPreferences {
+        return removalsInstance ?: synchronized(this) {
+            removalsInstance ?: build(context.applicationContext, REMOVALS_PREFS_NAME).also { removalsInstance = it }
+        }
+    }
+
     /** Returns the encrypted shared-preferences instance (lazily created). */
     fun get(context: Context): SharedPreferences {
         return instance ?: synchronized(this) {
-            instance ?: build(context.applicationContext).also { instance = it }
+            instance ?: build(context.applicationContext, SECURE_PREFS_NAME).also { instance = it }
         }
     }
 
@@ -91,26 +105,26 @@ object SecurePrefs {
         Log.i(TAG, "Migrated ${SENSITIVE_KEYS.size} sensitive keys to encrypted storage")
     }
 
-    private fun build(appContext: Context): SharedPreferences {
+    private fun build(appContext: Context, name: String): SharedPreferences {
         return try {
-            create(appContext)
+            create(appContext, name)
         } catch (e: Exception) {
             // A corrupted keystore/master-key entry (e.g. after a botched backup
             // restore) makes create() throw. Recover by discarding the encrypted
             // file and rebuilding; the user simply re-provisions.
             Log.w(TAG, "Failed to open encrypted prefs, recreating: ${e.message}")
-            appContext.deleteSharedPreferences(SECURE_PREFS_NAME)
-            create(appContext)
+            appContext.deleteSharedPreferences(name)
+            create(appContext, name)
         }
     }
 
-    private fun create(appContext: Context): SharedPreferences {
+    private fun create(appContext: Context, name: String): SharedPreferences {
         val masterKey = MasterKey.Builder(appContext)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
         return EncryptedSharedPreferences.create(
             appContext,
-            SECURE_PREFS_NAME,
+            name,
             masterKey,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,

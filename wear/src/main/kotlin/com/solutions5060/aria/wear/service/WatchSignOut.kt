@@ -3,7 +3,9 @@ package com.solutions5060.aria.wear.service
 import android.app.NotificationManager
 import android.content.Context
 import android.util.Log
-import com.solutions5060.aria.pbx.withAuth
+import com.solutions5060.aria.pbx.DeviceRemovals
+import com.solutions5060.aria.pbx.PendingRemoval
+import com.solutions5060.aria.pbx.of
 import com.solutions5060.aria.service.GatewayDeviceIds
 import com.solutions5060.aria.service.PbxApiClient
 import com.solutions5060.aria.watch.WatchPairingState
@@ -38,8 +40,14 @@ object WatchSignOut {
                 val deviceId = store.pbxDeviceId
                 if (account != null && deviceId != null) {
                     try {
+                        // One try now; a removal the PBX could not take is kept (encrypted) and retried in the background.
                         val client = PbxApiClient(account.apiUrl)
-                        WatchPbxAuth(store, { client }) { }.withAuth { client.unregisterDevice(it, deviceId) }
+                        val auth = WatchPbxAuth(store, { client }) { }
+                        val jwt = auth.savedJwt() ?: auth.relogin()
+                        DeviceRemovals.of(appContext).request(
+                            PendingRemoval(account.apiUrl, deviceId, jwt),
+                            reauth = { auth.relogin() },
+                        )
                     } catch (e: Exception) {
                         Log.w(TAG, "PBX unregister failed: ${e.javaClass.simpleName}")
                     }

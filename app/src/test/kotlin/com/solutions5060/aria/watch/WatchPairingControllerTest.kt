@@ -1,5 +1,9 @@
 package com.solutions5060.aria.watch
 
+import com.solutions5060.aria.pbx.DeviceRemoval
+import com.solutions5060.aria.pbx.DeviceRemovals
+import com.solutions5060.aria.pbx.PendingRemoval
+import com.solutions5060.aria.pbx.PendingRemovalStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -226,6 +230,32 @@ class WatchPairingControllerTest {
         assertNull(store.deviceId)
         assertFalse(store.paired)
         assertEquals(WatchPairingStatus.Off, c.status.value)
+    }
+
+    @Test fun unpairClearsThePairingEvenWhenThePbxAnswers502AndLeavesARetry() = runTest {
+        store.deviceId = "dev-w"
+        store.paired = true
+        val pending = mutableMapOf<String, PendingRemoval>()
+        val scheduled = mutableListOf<String>()
+        val removals = DeviceRemovals(
+            store = object : PendingRemovalStore {
+                override fun save(removal: PendingRemoval) {
+                    pending[removal.deviceId] = removal
+                }
+                override fun get(deviceId: String) = pending[deviceId]
+                override fun clear(deviceId: String) {
+                    pending.remove(deviceId)
+                }
+            },
+            scheduler = { scheduled += it },
+            attempt = { _, _, _ -> DeviceRemoval.RETRY },
+        )
+        val c = controller()
+        c.unpair(unregister = { removals.request(PendingRemoval("https://pbx.example.com", it, "jwt")) })
+        assertFalse(store.paired)
+        assertNull(store.deviceId)
+        assertEquals(listOf("dev-w"), scheduled)
+        assertEquals(setOf("dev-w"), pending.keys)
     }
 
     @Test fun unpairForgetsTheWatchNode() = runTest {
