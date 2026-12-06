@@ -39,8 +39,9 @@ interface WatchPairingStore {
     var nodeId: String?
 
     /**
-     * The last `watch_connected.seq` handed out. Persisted before a report is sent so a
-     * restart (or a clock that moved back) can never repeat or lower a seq. Not a secret.
+     * The last `watch_connected.seq` handed out. Written synchronously (commit) before a
+     * report is sent, so a restart, a kill or a clock that moved back can never repeat or
+     * lower a seq; the setter blocks on disk, so call it off the Main thread. Not a secret.
      */
     var lastSeq: Long
 }

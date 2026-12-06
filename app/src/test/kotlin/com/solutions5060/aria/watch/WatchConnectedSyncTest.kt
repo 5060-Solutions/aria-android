@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -65,6 +66,7 @@ class WatchConnectedSyncTest {
             },
             { logs += it },
             { reachableNow },
+            UnconfinedTestDispatcher(test.testScheduler),
         )
     }
 
@@ -345,7 +347,7 @@ class WatchConnectedSyncTest {
         val rig = Rig(this)
         rig.echoOverride = 999_999_999_999_999L
         rig.sync.onLink(true)
-        assertTrue(rig.logs.none { it.contains("failed") || it.contains("not sent") || it.contains("refused") })
+        assertEquals(listOf("watch link report superseded"), rig.logs)
         passMillis(30_000L - 1)
         assertEquals(1, rig.bodies.size)
         passMillis(1)
@@ -358,5 +360,54 @@ class WatchConnectedSyncTest {
         val rig = Rig(this)
         rig.sync.onLink(true)
         assertTrue(rig.logs.isEmpty())
+    }
+
+    @Test fun anEchoAboveOursRaisesOurCounterAndTheNextReportCatchesUp() = runTest {
+        val rig = Rig(this)
+        rig.echoOverride = 50_000L
+        rig.sync.onLink(true)
+        assertEquals(50_000L, rig.store.lastSeq)
+        rig.echoOverride = null
+        passMillis(30_000L)
+        assertEquals(50_001L, rig.seqs.last())
+    }
+
+    @Test fun anEchoBelowOursNeverLowersTheCounter() = runTest {
+        val rig = Rig(this)
+        rig.store.lastSeq = 10_000L
+        rig.echoOverride = 3L
+        rig.sync.onLink(true)
+        assertEquals(10_001L, rig.store.lastSeq)
+    }
+
+    @Test fun theSupersededLineIsLoggedOncePerStreak() = runTest {
+        val rig = Rig(this)
+        rig.echoOverride = 5_000L
+        rig.sync.onLink(true)
+        passMillis(30_000L)
+        passMillis(30_000L)
+        assertEquals(listOf("watch link report superseded"), rig.logs)
+        rig.echoOverride = null
+        passMillis(30_000L)
+        rig.echoOverride = 9_000L
+        passMillis(30_000L)
+        assertEquals(2, rig.logs.size)
+    }
+
+    @Test fun aReportQueuedBehindTheLockAndCanceledNeverGetsASeqOrPosts() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        rig.hang = CompletableDeferred()
+        passMillis(30_000L)
+        val seqAfterTick = rig.store.lastSeq
+        val posts = rig.attempts.size
+        val queued = launch { rig.sync.onLink(true) }
+        runCurrent()
+        queued.cancel()
+        runCurrent()
+        assertEquals(seqAfterTick, rig.store.lastSeq)
+        assertEquals(posts, rig.attempts.size)
+        rig.hang!!.complete(Unit)
+        runCurrent()
     }
 }

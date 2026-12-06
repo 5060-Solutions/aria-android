@@ -1,6 +1,7 @@
 package com.solutions5060.aria.watch
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.solutions5060.aria.AppScope
 import com.solutions5060.aria.move.CallMoveCoordinator
@@ -20,8 +21,10 @@ import kotlinx.coroutines.launch
  * The watch pairing state on the phone, in its own prefs file: unpairing
  * clears the device but keeps [generation], and signing out does not touch it.
  */
-class PrefsWatchPairingStore(context: Context) : WatchPairingStore {
-    private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+class PrefsWatchPairingStore(private val prefs: SharedPreferences) : WatchPairingStore {
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE),
+    )
 
     override var generation: Long
         get() = prefs.getLong(KEY_GENERATION, 0L)
@@ -45,7 +48,9 @@ class PrefsWatchPairingStore(context: Context) : WatchPairingStore {
 
     override var lastSeq: Long
         get() = prefs.getLong(KEY_LAST_SEQ, 0L)
-        set(value) = prefs.edit { putLong(KEY_LAST_SEQ, value) }
+        // commit(), not apply(): the seq must be on disk before the report is sent, or a kill
+        // in between could let a later process reuse it. Callers keep this off the Main thread.
+        set(value) = prefs.edit(commit = true) { putLong(KEY_LAST_SEQ, value) }
 
     private companion object {
         const val FILE = "aria_watch_pairing"

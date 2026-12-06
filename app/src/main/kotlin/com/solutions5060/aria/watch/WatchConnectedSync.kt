@@ -2,7 +2,9 @@ package com.solutions5060.aria.watch
 
 import com.solutions5060.aria.service.PbxApiClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -10,6 +12,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Keeps the PBX told whether the paired watch is connected: on every link
@@ -36,6 +39,8 @@ class WatchConnectedSync(
     private val log: (String) -> Unit,
     /** Whether the watch is reachable now (the Data Layer, reachable nodes only); null when unknown. */
     private val reachable: suspend () -> Boolean? = { null },
+    /** Where the synchronous seq write runs; never the caller's (possibly Main) thread. */
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val lock = Mutex()
     private var connected = false
@@ -47,6 +52,7 @@ class WatchConnectedSync(
     /** A connected:true was sent and its outcome may be unknown (timeout, cancel): a disconnect must still report false. */
     private var attemptedTrue = false
     private var failureLogged = false
+    private var supersededLogged = false
 
     /** The Data Layer link to the watch came up or went away. */
     suspend fun onLink(nowConnected: Boolean) {
@@ -99,9 +105,10 @@ class WatchConnectedSync(
     }
 
     /** Hands out the next seq and persists it before anything is sent. */
-    private fun nextSeq(): Long {
+    private suspend fun nextSeq(): Long {
         val seq = WatchConnectedReporter.nextSeq(clock(), store.lastSeq)
-        store.lastSeq = seq
+        // A synchronous disk write, and this can run on the caller's (possibly Main) thread.
+        withContext(ioDispatcher) { store.lastSeq = seq }
         return seq
     }
 
@@ -195,7 +202,19 @@ class WatchConnectedSync(
         }
         // An echo of another seq means the PBX ignored this report because a newer one of
         // ours was already accepted. That is not a failure and needs no correction.
-        if (echoed != null && echoed != seq) log("watch link report superseded")
+        if (echoed != null && echoed != seq) {
+            // Only our own counter is raised, never the PBX's state: if it fell behind (a
+            // clock that moved back, restored prefs), the next report catches up.
+            if (echoed > seq) withContext(ioDispatcher) {
+                store.lastSeq = minOf(echoed, WatchConnectedReporter.MAX_SEQ)
+            }
+            if (!supersededLogged) {
+                supersededLogged = true
+                log("watch link report superseded")
+            }
+        } else {
+            supersededLogged = false
+        }
         failureLogged = false
         if (!connected) attemptedTrue = false
         lastReported = connected
