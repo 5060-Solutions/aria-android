@@ -256,4 +256,14 @@ class WatchConnectedSyncTest {
         assertTrue(connect.isCompleted)
         assertTrue(disconnect.isCompleted)
     }
+
+    @Test fun aDisconnectAfterAnAcceptedTrueAndALaterRefusalStillSendsFalse() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        rig.failWith = PbxApiClient.HttpException(422, "no")
+        passMillis(30_000L)
+        rig.failWith = null
+        rig.sync.onLink(false)
+        assertEquals(listOf(on, off), rig.bodies)
+    }
 }

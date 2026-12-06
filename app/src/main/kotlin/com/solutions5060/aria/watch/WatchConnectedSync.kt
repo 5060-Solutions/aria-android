@@ -19,8 +19,10 @@ import kotlinx.coroutines.sync.withLock
  * connected and the loop stops. A 404/422 (the route may not be deployed yet)
  * is logged and not retried until the next event; any other failure is retried
  * on the next tick, 30 s later (logged once per failure streak). Every link event
- * restarts the 30 s timer and supersedes an in-flight tick, but reports are never
- * sent more often than every 30 s. Nothing here reaches the user.
+ * restarts the 30 s timer, and a disconnect supersedes an in-flight report (a
+ * connect waits for the report in flight). A connected report is repeated at most
+ * every 30 s; a link change, or a connect after a failed or canceled true, is sent
+ * at once. Nothing here reaches the user.
  */
 class WatchConnectedSync(
     private val store: WatchPairingStore,
@@ -151,6 +153,7 @@ class WatchConnectedSync(
         val now = clock()
         val last = if (attemptedTrue) true else lastReported
         if (!WatchConnectedReporter.shouldReport(paired, deviceId, connected, last, lastReportMillis, now)) return
+        val hadAttempt = attemptedTrue
         if (connected) {
             attemptedTrue = true
             lastReportMillis = null
@@ -163,9 +166,9 @@ class WatchConnectedSync(
                 // Not deployed, or not accepted: quiet, and not again until the next event.
                 log("watch link report refused (${e.code})")
                 refused = true
-                // The PBX did not take it: nothing to undo, so a later disconnect sends no false.
-                attemptedTrue = false
-                lastReported = null
+                // The PBX did not take this one. Report state stays as the last accepted
+                // report left it, so a disconnect still takes back an accepted true.
+                attemptedTrue = hadAttempt
                 lastReportMillis = null
             } else if (!failureLogged) {
                 // One line per failure streak; a success re-arms it.
