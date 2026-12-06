@@ -42,7 +42,7 @@ private fun withoutSeq(body: String): String = body.replace(Regex(",\"seq\":\\d+
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WatchConnectedSyncTest {
-    private class Rig(val test: TestScope, val store: FakeStore = FakeStore()) {
+    private class Rig(val test: TestScope, val store: WatchPairingStore = FakeStore()) {
         val bodies = mutableListOf<String>()
         val seqs = mutableListOf<Long>()
         val attempts = mutableListOf<String>()
@@ -409,5 +409,38 @@ class WatchConnectedSyncTest {
         assertEquals(posts, rig.attempts.size)
         rig.hang!!.complete(Unit)
         runCurrent()
+    }
+
+    @Test fun anAbsurdEchoLeavesTheCounterAloneAndLaterSeqsStillRise() = runTest {
+        val rig = Rig(this)
+        for (absurd in listOf(1L shl 53, Long.MAX_VALUE, 2_000_000_000_000_000L)) {
+            rig.echoOverride = absurd
+            val before = rig.store.lastSeq
+            rig.sync.onLink(true)
+            rig.sync.onLink(false)
+            assertEquals(before + 2, rig.store.lastSeq)
+            assertTrue(rig.logs.contains("watch link report superseded"))
+        }
+        assertEquals(rig.seqs.sorted().distinct(), rig.seqs)
+    }
+
+    @Test fun aCancelDuringTheHealStillRecordsTheAcceptedReport() = runTest {
+        val store = object : WatchPairingStore by FakeStore() {
+            var seq = 0L
+            override var lastSeq: Long
+                get() = seq
+                set(value) {
+                    if (value == 50_000L) throw kotlinx.coroutines.CancellationException("canceled mid-heal")
+                    seq = value
+                }
+        }
+        val rig = Rig(this, store)
+        rig.echoOverride = 50_000L
+        rig.sync.onLink(true)
+        rig.echoOverride = null
+        val posts = rig.attempts.size
+        // The first true was accepted, so a repeat within 30 s sends nothing.
+        rig.sync.onLink(true)
+        assertEquals(posts, rig.attempts.size)
     }
 }

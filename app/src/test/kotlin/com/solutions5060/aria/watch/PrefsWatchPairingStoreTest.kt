@@ -9,6 +9,7 @@ import org.junit.Test
 private class MemoryPrefs : SharedPreferences {
     val map = mutableMapOf<String, Any?>()
     var commits = 0
+    var commitResult = true
     var applies = 0
 
     override fun getAll(): MutableMap<String, *> = map
@@ -36,7 +37,7 @@ private class MemoryPrefs : SharedPreferences {
         override fun commit(): Boolean {
             flush()
             commits++
-            return true
+            return commitResult
         }
         override fun apply() {
             flush()
@@ -59,8 +60,15 @@ class PrefsWatchPairingStoreTest {
 
     @Test fun theLastSeqIsWrittenSynchronouslyNotWithApply() {
         val prefs = MemoryPrefs()
-        PrefsWatchPairingStore(prefs).lastSeq = 5
+        PrefsWatchPairingStore(prefs) { }.lastSeq = 5
         assertEquals(1, prefs.commits)
         assertTrue(prefs.applies == 0)
+    }
+
+    @Test fun aFailedCommitIsLoggedWithoutIds() {
+        val prefs = MemoryPrefs().apply { commitResult = false }
+        val logs = mutableListOf<String>()
+        PrefsWatchPairingStore(prefs) { logs += it }.lastSeq = 5
+        assertEquals(listOf("watch link seq not saved"), logs)
     }
 }

@@ -200,13 +200,20 @@ class WatchConnectedSync(
             }
             return
         }
+        failureLogged = false
+        if (!connected) attemptedTrue = false
+        lastReported = connected
+        lastReportMillis = now
+        // After the state above, so a cancel during the heal cannot lose an accepted report.
         // An echo of another seq means the PBX ignored this report because a newer one of
         // ours was already accepted. That is not a failure and needs no correction.
         if (echoed != null && echoed != seq) {
             // Only our own counter is raised, never the PBX's state: if it fell behind (a
-            // clock that moved back, restored prefs), the next report catches up.
-            if (echoed > seq) withContext(ioDispatcher) {
-                store.lastSeq = minOf(echoed, WatchConnectedReporter.MAX_SEQ)
+            // clock that moved back, restored prefs), the next report catches up. An echo
+            // that cannot be a real seq (past 2^53, or more than a year ahead of the
+            // clock) is not trusted: pinning the counter there would repeat one seq forever.
+            if (echoed > seq && echoed < WatchConnectedReporter.MAX_SEQ && echoed <= now + MAX_AHEAD_MILLIS) {
+                withContext(ioDispatcher) { store.lastSeq = echoed }
             }
             if (!supersededLogged) {
                 supersededLogged = true
@@ -215,9 +222,9 @@ class WatchConnectedSync(
         } else {
             supersededLogged = false
         }
-        failureLogged = false
-        if (!connected) attemptedTrue = false
-        lastReported = connected
-        lastReportMillis = now
+    }
+
+    private companion object {
+        const val MAX_AHEAD_MILLIS = 366L * 24 * 60 * 60 * 1000
     }
 }
