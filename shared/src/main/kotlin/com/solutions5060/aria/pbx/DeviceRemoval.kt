@@ -50,9 +50,19 @@ enum class DeviceRemoval {
  */
 data class RemovalAnswer(val outcome: DeviceRemoval, val detail: String? = null)
 
-/** What a retry needs after the account is gone: the PBX, the device, and the JWT held at the time of removal. */
-data class PendingRemoval(val apiUrl: String, val deviceId: String, val jwt: String) {
-    fun toJson(): String = JSONObject().put("api_url", apiUrl).put("device_id", deviceId).put("jwt", jwt).toString()
+/** Names an account without its password: the PBX, the tenant and the extension. */
+object AccountId {
+    fun of(apiUrl: String, tenantDomain: String, extension: String): String = "$apiUrl|$tenantDomain|$extension"
+}
+
+/**
+ * What a retry needs after the account is gone: the PBX, the device, and the JWT held at the time of
+ * removal. [account] (an [AccountId]) names who owns the device, so a retry only signs in again as that
+ * account; null (no identity known) never signs in.
+ */
+data class PendingRemoval(val apiUrl: String, val deviceId: String, val jwt: String, val account: String? = null) {
+    fun toJson(): String = JSONObject().put("api_url", apiUrl).put("device_id", deviceId).put("jwt", jwt)
+        .apply { if (account != null) put("account", account) }.toString()
 
     companion object {
         fun fromJson(text: String): PendingRemoval? = try {
@@ -60,7 +70,11 @@ data class PendingRemoval(val apiUrl: String, val deviceId: String, val jwt: Str
             val apiUrl = json.optString("api_url", "")
             val deviceId = json.optString("device_id", "")
             val jwt = json.optString("jwt", "")
-            if (apiUrl.isEmpty() || deviceId.isEmpty() || jwt.isEmpty()) null else PendingRemoval(apiUrl, deviceId, jwt)
+            if (apiUrl.isEmpty() || deviceId.isEmpty() || jwt.isEmpty()) {
+                null
+            } else {
+                PendingRemoval(apiUrl, deviceId, jwt, json.optString("account", "").ifEmpty { null })
+            }
         } catch (_: org.json.JSONException) {
             null
         }
@@ -160,7 +174,8 @@ class DeviceRemovals(
                     }
                 } catch (e: Exception) {
                     val failed = DeviceRemoval.fromFailure(e)
-                    RemovalAnswer(if (failed == DeviceRemoval.UNAUTHORIZED) DeviceRemoval.GIVE_UP else failed, DeviceRemoval.describe(e))
+                    val what = if (e is PbxApiClient.HttpException) "sign-in refused (${DeviceRemoval.describe(e)})" else "sign-in failed (${DeviceRemoval.describe(e)})"
+                    RemovalAnswer(if (failed == DeviceRemoval.UNAUTHORIZED) DeviceRemoval.GIVE_UP else failed, what)
                 }
             }
         }

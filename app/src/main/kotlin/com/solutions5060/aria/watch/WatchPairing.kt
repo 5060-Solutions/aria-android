@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.core.content.edit
 import com.solutions5060.aria.AppScope
 import com.solutions5060.aria.move.CallMoveCoordinator
+import com.solutions5060.aria.pbx.AccountId
 import com.solutions5060.aria.pbx.DeviceRemovals
 import com.solutions5060.aria.pbx.PendingRemoval
+import com.solutions5060.aria.pbx.RemovalReauth
 import com.solutions5060.aria.pbx.StoredPbxAuth
 import com.solutions5060.aria.pbx.of
 import com.solutions5060.aria.pbx.withAuth
@@ -70,7 +72,7 @@ object WatchPairing {
                         val auth = StoredPbxAuth(appContext)
                         val jwt = auth.savedJwt() ?: auth.relogin()
                         DeviceRemovals.of(appContext).request(
-                            PendingRemoval(auth.apiUrl(), deviceId, jwt),
+                            PendingRemoval(auth.apiUrl(), deviceId, jwt, currentAccountId(appContext)),
                             signInAgain = { auth.relogin() },
                         )
                     } catch (e: Exception) {
@@ -147,6 +149,7 @@ object WatchPairing {
         val apiUrl = appContext.getSharedPreferences(EngineManager.PREFS_NAME, Context.MODE_PRIVATE)
             .getString("api_url", "")?.ifEmpty { null }
         val urn = runCatching { CallMoveCoordinator.sipInstance(appContext) }.getOrNull()
+        val accountId = currentAccountId(appContext)
         AppScope.scope.launch {
             controller.unpair(
                 announce = { deviceId ->
@@ -161,11 +164,26 @@ object WatchPairing {
                 unregister = { deviceId ->
                     // The account is gone by now, so there is no re-login: a refused JWT ends the removal.
                     if (jwt != null && apiUrl != null) {
-                        DeviceRemovals.of(appContext).request(PendingRemoval(apiUrl, deviceId, jwt))
+                        DeviceRemovals.of(appContext).request(PendingRemoval(apiUrl, deviceId, jwt, accountId))
                     }
                 },
             )
         }
+    }
+
+    /** Who is signed in on this phone, as an [AccountId], or null when nobody is. */
+    fun currentAccountId(context: Context): String? {
+        val prefs = context.getSharedPreferences(EngineManager.PREFS_NAME, Context.MODE_PRIVATE)
+        val apiUrl = prefs.getString("api_url", "")?.ifEmpty { null } ?: return null
+        val credentials = EngineManager.savedCredentials(context) ?: return null
+        if (credentials.password.isEmpty()) return null
+        return AccountId.of(apiUrl, prefs.getString("tenant_domain", "") ?: "", credentials.username)
+    }
+
+    /** The retry sign-in for the phone: only as the account that owns the removal. */
+    fun removalReauth(context: Context): (PendingRemoval) -> String? {
+        val appContext = context.applicationContext
+        return RemovalReauth.forAccount({ currentAccountId(appContext) }) { StoredPbxAuth(appContext).relogin() }
     }
 
     private fun accountPayload(context: Context, generation: Long): WatchAccountPayload? {

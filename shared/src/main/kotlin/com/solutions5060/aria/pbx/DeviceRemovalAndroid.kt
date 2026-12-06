@@ -58,6 +58,16 @@ class WorkManagerRemovalScheduler(context: Context) : RemovalScheduler {
 object RemovalReauth {
     @Volatile
     var provider: ((PendingRemoval) -> String?)? = null
+
+    /**
+     * A provider that signs in only as the account that owns the removal: [currentAccount] is the
+     * [AccountId] of whoever is signed in now (null for nobody) and [signIn] returns a fresh JWT for
+     * them. A removal of another account's device, or one with no known owner, gets null.
+     */
+    fun forAccount(currentAccount: () -> String?, signIn: () -> String): (PendingRemoval) -> String? = { removal ->
+        val owner = removal.account
+        if (owner != null && owner == currentAccount()) signIn() else null
+    }
 }
 
 /** The removal service for the app's own storage and WorkManager. */

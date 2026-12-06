@@ -108,6 +108,16 @@ class RemoveDeviceRequestTest {
 }
 
 class PendingRemovalJsonTest {
+    @Test fun theAccountSurvivesTheRoundTrip() {
+        val removal = PendingRemoval("https://pbx.example.com", "dev-1", "jwt-x", account = "https://pbx.example.com|acme|101")
+        assertEquals(removal, PendingRemoval.fromJson(removal.toJson()))
+    }
+
+    @Test fun aRecordWithoutAnAccountStillParses() {
+        val parsed = PendingRemoval.fromJson("""{"api_url":"u","device_id":"d","jwt":"j"}""")
+        assertNull(parsed!!.account)
+    }
+
     @Test fun roundTrips() {
         val removal = PendingRemoval("https://pbx.example.com", "dev-1", "jwt-x")
         assertEquals(removal, PendingRemoval.fromJson(removal.toJson()))
@@ -116,6 +126,60 @@ class PendingRemovalJsonTest {
     @Test fun garbageIsNull() {
         assertNull(PendingRemoval.fromJson("not json"))
         assertNull(PendingRemoval.fromJson("""{"api_url":"u"}"""))
+    }
+}
+
+class RemovalReauthTest {
+    private val owned = PendingRemoval("https://pbx.example.com", "dev-1", "jwt-1", account = AccountId.of("https://pbx.example.com", "acme", "101"))
+    private var signIns = 0
+    private fun provider(current: String?) = RemovalReauth.forAccount({ current }) {
+        signIns++
+        "jwt-fresh"
+    }
+
+    @Test fun theSameAccountSignsIn() {
+        assertEquals("jwt-fresh", provider(AccountId.of("https://pbx.example.com", "acme", "101"))(owned))
+        assertEquals(1, signIns)
+    }
+
+    @Test fun anotherExtensionOnTheSamePbxDoesNot() {
+        assertNull(provider(AccountId.of("https://pbx.example.com", "acme", "102"))(owned))
+        assertEquals(0, signIns)
+    }
+
+    @Test fun anotherTenantDoesNot() {
+        assertNull(provider(AccountId.of("https://pbx.example.com", "other", "101"))(owned))
+        assertEquals(0, signIns)
+    }
+
+    @Test fun anotherPbxDoesNot() {
+        assertNull(provider(AccountId.of("https://other.example.com", "acme", "101"))(owned))
+        assertEquals(0, signIns)
+    }
+
+    @Test fun noAccountSignedInDoesNot() {
+        assertNull(provider(null)(owned))
+        assertEquals(0, signIns)
+    }
+
+    @Test fun aRecordWithoutAnIdentityNeverSignsIn() {
+        assertNull(provider(AccountId.of("https://pbx.example.com", "acme", "101"))(owned.copy(account = null)))
+        assertEquals(0, signIns)
+    }
+
+    @Test fun aMismatchMakesTheWorkerGiveUpAndLog() {
+        val store = FakeRemovalStore()
+        store.save(owned)
+        val logs = mutableListOf<String>()
+        val worker = DeviceRemovals(
+            store, { },
+            attempt = { _, _, _ -> RemovalAnswer(DeviceRemoval.UNAUTHORIZED, "HTTP 401") },
+            reauth = provider(AccountId.of("https://pbx.example.com", "acme", "102")),
+            log = { logs += it },
+        )
+        assertTrue(worker.runPending("dev-1", attempt = 2))
+        assertNull(store.get("dev-1"))
+        assertEquals(listOf("Device removal given up: no account to sign in again (HTTP 401)"), logs)
     }
 }
 
@@ -212,14 +276,20 @@ class DeviceRemovalsTest {
         assertTrue(logs.isEmpty())
     }
 
-    @Test fun aRefusedLoginGivesUpAndLogsTheStatus() {
+    @Test fun aRefusedLoginIsLoggedAsTheSignInNotTheRemoval() {
         answer(DeviceRemoval.UNAUTHORIZED)
         assertEquals(
             DeviceRemoval.GIVE_UP,
             removals.request(record, signInAgain = { throw PbxApiClient.HttpException(401, "no") }),
         )
         assertNull(store.get("dev-1"))
-        assertLoggedOnlyTheReason("HTTP 401")
+        assertLoggedOnlyTheReason("sign-in refused (HTTP 401)")
+    }
+
+    @Test fun aSignInThatFailsOddlyIsLoggedByClass() {
+        answer(DeviceRemoval.UNAUTHORIZED)
+        removals.request(record, signInAgain = { throw IllegalStateException("x") })
+        assertLoggedOnlyTheReason("sign-in failed (IllegalStateException)")
     }
 
     @Test fun anUnexpectedFailureNeverEscapesAndIsLogged() {

@@ -1,10 +1,13 @@
 package com.solutions5060.aria.wear.service
 
+import com.solutions5060.aria.pbx.AccountId
 import com.solutions5060.aria.pbx.DeviceRemoval
 import com.solutions5060.aria.pbx.DeviceRemovals
 import com.solutions5060.aria.pbx.PendingRemoval
 import com.solutions5060.aria.pbx.PendingRemovalStore
 import com.solutions5060.aria.pbx.RemovalAnswer
+import com.solutions5060.aria.wear.account.testPayload
+import com.solutions5060.aria.wear.account.testStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -13,6 +16,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -83,5 +87,43 @@ class WatchSignOutRemovalTest {
         assertEquals(true, wiped)
         assertEquals(listOf("dev-w"), scheduled)
         assertEquals("dev-w", store.records.keys.single())
+    }
+}
+
+class WatchRemovalReauthTest {
+    private val payload = testPayload()
+    private fun owned(extension: String = payload.extension) = PendingRemoval(
+        payload.apiUrl,
+        "dev-w",
+        "jwt",
+        AccountId.of(payload.apiUrl, payload.tenantDomain, extension),
+    )
+
+    @Test fun theWatchSignsInAsTheAccountThatOwnsTheRemoval() {
+        val urls = mutableListOf<String>()
+        val provider = WatchSignOut.signInAs(testStore(payload)) { urls += it; "fresh" }
+        assertEquals("fresh", provider(owned()))
+        assertEquals(listOf(payload.apiUrl), urls)
+    }
+
+    @Test fun aDifferentAccountOnTheWatchDoesNot() {
+        var signIns = 0
+        val provider = WatchSignOut.signInAs(testStore(payload)) { signIns++; "fresh" }
+        assertNull(provider(owned(extension = "202")))
+        assertEquals(0, signIns)
+    }
+
+    @Test fun noAccountOnTheWatchDoesNot() {
+        var signIns = 0
+        val provider = WatchSignOut.signInAs(testStore(null)) { signIns++; "fresh" }
+        assertNull(provider(owned()))
+        assertEquals(0, signIns)
+    }
+
+    @Test fun aRemovalWithoutAnOwnerDoesNot() {
+        var signIns = 0
+        val provider = WatchSignOut.signInAs(testStore(payload)) { signIns++; "fresh" }
+        assertNull(provider(owned().copy(account = null)))
+        assertEquals(0, signIns)
     }
 }

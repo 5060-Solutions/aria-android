@@ -3,11 +3,14 @@ package com.solutions5060.aria.wear.service
 import android.app.NotificationManager
 import android.content.Context
 import android.util.Log
+import com.solutions5060.aria.pbx.AccountId
 import com.solutions5060.aria.pbx.DeviceRemovals
 import com.solutions5060.aria.pbx.PendingRemoval
+import com.solutions5060.aria.pbx.RemovalReauth
 import com.solutions5060.aria.pbx.of
 import com.solutions5060.aria.service.GatewayDeviceIds
 import com.solutions5060.aria.service.PbxApiClient
+import com.solutions5060.aria.watch.WatchAccountPayload
 import com.solutions5060.aria.watch.WatchPairingState
 import com.solutions5060.aria.watch.WatchPaths
 import com.solutions5060.aria.wear.WatchScope
@@ -45,7 +48,7 @@ object WatchSignOut {
                         val auth = WatchPbxAuth(store, { client }) { }
                         val jwt = auth.savedJwt() ?: auth.relogin()
                         DeviceRemovals.of(appContext).request(
-                            PendingRemoval(account.apiUrl, deviceId, jwt),
+                            PendingRemoval(account.apiUrl, deviceId, jwt, accountId(account)),
                             signInAgain = { auth.relogin() },
                         )
                     } catch (e: Exception) {
@@ -70,6 +73,26 @@ object WatchSignOut {
             wipe = { wipe(appContext) },
         )
     }
+
+    internal fun accountId(account: WatchAccountPayload): String =
+        AccountId.of(account.apiUrl, account.tenantDomain, account.extension)
+
+    /** The retry sign-in for the watch: only while an account exists, and only as the one that owns the removal. */
+    fun removalReauth(context: Context): (PendingRemoval) -> String? {
+        val appContext = context.applicationContext
+        val store = WatchAccountStore(appContext)
+        return signInAs(store) { apiUrl ->
+            val client = PbxApiClient(apiUrl)
+            WatchPbxAuth(store, { client }) { }.relogin()
+        }
+    }
+
+    /** [removalReauth] with the login injected, so the match, mismatch and no-account branches are testable. */
+    internal fun signInAs(store: WatchAccountStore, relogin: (apiUrl: String) -> String): (PendingRemoval) -> String? =
+        RemovalReauth.forAccount(
+            currentAccount = { store.account()?.let(::accountId) },
+            signIn = { relogin(store.account()?.apiUrl ?: throw IllegalStateException("No account")) },
+        )
 
     /** The order of a sign-out, not cancelable once started; [dispatcher] is replaced in tests. */
     internal suspend fun signOutSteps(

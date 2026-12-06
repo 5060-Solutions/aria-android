@@ -63,12 +63,8 @@ class AriaApplication : Application() {
             }
         }
 
-        // A background retry of removing a watch from the PBX may find its JWT expired: sign in with the saved account.
-        com.solutions5060.aria.pbx.RemovalReauth.provider = { removal ->
-            val auth = com.solutions5060.aria.pbx.StoredPbxAuth(this)
-            val signedIn = EngineManager.savedCredentials(this)?.password?.isNotEmpty() == true
-            if (signedIn && auth.apiUrl() == removal.apiUrl) auth.relogin() else null
-        }
+        // A background retry of removing a watch from the PBX may find its JWT expired: sign in again, but only as its owner.
+        com.solutions5060.aria.pbx.RemovalReauth.provider = com.solutions5060.aria.watch.WatchPairing.removalReauth(this)
 
         // Initialize the Rust runtime (via UniFFI)
         initRuntime()
