@@ -18,12 +18,35 @@ private class FakeStore(
     override var paired: Boolean = true,
     override var watchName: String? = "Watch",
     override var nodeId: String? = "n1",
+    override var lastSeq: Long = 0,
 ) : WatchPairingStore
+
+/** A PBX that keeps the stored seq and state, ignores a seq <= the stored one, and echoes what it holds. */
+private class FakeServer {
+    var storedSeq = 0L
+    var storedConnected: Boolean? = null
+
+    fun receive(body: String): Long {
+        val seq = seqOf(body)
+        if (seq > storedSeq) {
+            storedSeq = seq
+            storedConnected = body.contains("\"connected\":true")
+        }
+        return storedSeq
+    }
+}
+
+private fun seqOf(body: String): Long = Regex("\"seq\":(\\d+)").find(body)!!.groupValues[1].toLong()
+private fun withoutSeq(body: String): String = body.replace(Regex(",\"seq\":\\d+"), "")
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WatchConnectedSyncTest {
     private class Rig(val test: TestScope, val store: FakeStore = FakeStore()) {
         val bodies = mutableListOf<String>()
+        val seqs = mutableListOf<Long>()
+        val attempts = mutableListOf<String>()
+        val server = FakeServer()
+        var echoOverride: Long? = null
         val logs = mutableListOf<String>()
         var failWith: Exception? = null
         var reachableNow: Boolean? = true
@@ -33,9 +56,12 @@ class WatchConnectedSyncTest {
             test.backgroundScope,
             { test.testScheduler.currentTime },
             { _, body ->
+                attempts += body
                 failWith?.let { throw it }
                 if (body.contains("\"connected\":true")) hang?.await()
-                bodies += body
+                bodies += withoutSeq(body)
+                seqs += seqOf(body)
+                echoOverride ?: server.receive(body)
             },
             { logs += it },
             { reachableNow },
@@ -265,5 +291,72 @@ class WatchConnectedSyncTest {
         rig.failWith = null
         rig.sync.onLink(false)
         assertEquals(listOf(on, off), rig.bodies)
+    }
+
+    @Test fun aCanceledTrueArrivingLateCannotOverrideTheFalseThatFollowed() = runTest {
+        val rig = Rig(this)
+        rig.hang = CompletableDeferred()
+        launch { rig.sync.onLink(true) }
+        runCurrent()
+        assertEquals(1, rig.attempts.size)
+        rig.sync.onLink(false)
+        assertEquals(listOf(off), rig.bodies)
+        assertEquals(false, rig.server.storedConnected)
+        // The canceled true was already on the wire: it lands after the false.
+        rig.server.receive(rig.attempts[0])
+        assertEquals(false, rig.server.storedConnected)
+        assertTrue(seqOf(rig.attempts[0]) < seqOf(rig.attempts[1]))
+    }
+
+    @Test fun theCounterNeverGoesBackwardAcrossARestart() = runTest {
+        val store = FakeStore()
+        val first = Rig(this, store)
+        first.sync.onLink(true)
+        first.sync.onLink(false)
+        // A restart: a new sync on the same store, whose clock (0) is earlier than the last seq.
+        store.lastSeq = 5_000_000_000_000L
+        val restarted = Rig(this, store)
+        restarted.sync.onLink(true)
+        assertEquals(listOf(5_000_000_000_001L), restarted.seqs)
+    }
+
+    @Test fun reportsInTheSameMillisecondGetDistinctIncreasingSeqs() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        rig.sync.onLink(false)
+        rig.sync.onLink(true)
+        rig.sync.onLink(false)
+        assertEquals(4, rig.seqs.size)
+        assertEquals(rig.seqs.sorted().distinct(), rig.seqs)
+        assertEquals(rig.seqs.last(), rig.store.lastSeq)
+    }
+
+    @Test fun theSeqIsPersistedBeforeThePostStarts() = runTest {
+        val rig = Rig(this)
+        rig.hang = CompletableDeferred()
+        launch { rig.sync.onLink(true) }
+        runCurrent()
+        assertEquals(seqOf(rig.attempts[0]), rig.store.lastSeq)
+        rig.hang!!.complete(Unit)
+        runCurrent()
+    }
+
+    @Test fun anEchoOfAnotherSeqIsSuccessNotAFailure() = runTest {
+        val rig = Rig(this)
+        rig.echoOverride = 999_999_999_999_999L
+        rig.sync.onLink(true)
+        assertTrue(rig.logs.none { it.contains("failed") || it.contains("not sent") || it.contains("refused") })
+        passMillis(30_000L - 1)
+        assertEquals(1, rig.bodies.size)
+        passMillis(1)
+        assertEquals(listOf(on, on), rig.bodies)
+        rig.sync.onLink(false)
+        assertEquals(listOf(on, on, off), rig.bodies)
+    }
+
+    @Test fun anEchoOfTheSentSeqLogsNothing() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        assertTrue(rig.logs.isEmpty())
     }
 }

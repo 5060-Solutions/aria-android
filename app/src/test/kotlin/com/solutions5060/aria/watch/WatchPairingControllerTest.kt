@@ -60,6 +60,7 @@ private class MemoryStore : WatchPairingStore {
     override var paired = false
     override var watchName: String? = null
     override var nodeId: String? = null
+    override var lastSeq = 0L
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

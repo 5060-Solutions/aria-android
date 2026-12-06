@@ -37,6 +37,12 @@ interface WatchPairingStore {
 
     /** The Data Layer node id of the paired watch; null for pairings made before it was kept. */
     var nodeId: String?
+
+    /**
+     * The last `watch_connected.seq` handed out. Persisted before a report is sent so a
+     * restart (or a clock that moved back) can never repeat or lower a seq. Not a secret.
+     */
+    var lastSeq: Long
 }
 
 /**

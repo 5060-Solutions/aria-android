@@ -43,6 +43,10 @@ class PrefsWatchPairingStore(context: Context) : WatchPairingStore {
         get() = prefs.getString(KEY_NODE_ID, null)
         set(value) = prefs.edit { if (value == null) remove(KEY_NODE_ID) else putString(KEY_NODE_ID, value) }
 
+    override var lastSeq: Long
+        get() = prefs.getLong(KEY_LAST_SEQ, 0L)
+        set(value) = prefs.edit { putLong(KEY_LAST_SEQ, value) }
+
     private companion object {
         const val FILE = "aria_watch_pairing"
         const val KEY_GENERATION = "generation"
@@ -50,6 +54,7 @@ class PrefsWatchPairingStore(context: Context) : WatchPairingStore {
         const val KEY_PAIRED = "paired"
         const val KEY_WATCH_NAME = "watch_name"
         const val KEY_NODE_ID = "node_id"
+        const val KEY_LAST_SEQ = "last_watch_connected_seq"
     }
 }
 
@@ -155,9 +160,10 @@ object WatchPairing {
                     if (jwt != null && apiUrl != null && urn != null) {
                         connectedSync(appContext).onUnpaired(deviceId) { _, body ->
                             PbxApiClient(apiUrl).reportProximity(jwt, urn, body)
+                            null
                         }
                     } else {
-                        connectedSync(appContext).onUnpaired(deviceId) { _, _ -> }
+                        connectedSync(appContext).onUnpaired(deviceId) { _, _ -> null }
                     }
                 },
                 unregister = { deviceId ->

@@ -394,15 +394,15 @@ class PbxApiClient(private val baseUrl: String) {
     /**
      * [reportProximity] that a cancelled coroutine aborts: the call is enqueued and
      * canceled with the coroutine, so a stalled socket is closed at once instead of
-     * running to its timeout. Throws [HttpException] on a non-2xx answer.
+     * running to its timeout. Returns the response body; throws [HttpException] on a non-2xx answer.
      */
-    suspend fun reportProximityCancellable(jwt: String, sipInstance: String, json: String) {
+    suspend fun reportProximityCancellable(jwt: String, sipInstance: String, json: String): String {
         val request = Request.Builder()
             .url("$baseUrl/api/v1/me/devices/current/proximity?sip_instance=${encode(sipInstance)}")
             .addHeader("Authorization", "Bearer $jwt")
             .method("POST", json.toRequestBody(JSON_MEDIA))
             .build()
-        suspendCancellableCoroutine { cont ->
+        return suspendCancellableCoroutine { cont ->
             val call = client.newCall(request)
             cont.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -415,6 +415,7 @@ class PbxApiClient(private val baseUrl: String) {
                         response.use {
                             val responseBody = it.body?.string().orEmpty()
                             if (!it.isSuccessful) throw httpException(it.code, responseBody)
+                            responseBody
                         }
                     }
                     if (cont.isActive) cont.resumeWith(result)

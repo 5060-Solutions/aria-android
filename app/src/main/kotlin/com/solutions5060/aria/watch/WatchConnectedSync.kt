@@ -28,8 +28,11 @@ class WatchConnectedSync(
     private val store: WatchPairingStore,
     private val scope: CoroutineScope,
     private val clock: () -> Long,
-    /** POSTs the body for the given watch device id; throws on failure. */
-    private val post: suspend (deviceId: String, body: String) -> Unit,
+    /**
+     * POSTs the body for the given watch device id; throws on failure. Returns the seq
+     * the PBX echoed, or null when the answer had none.
+     */
+    private val post: suspend (deviceId: String, body: String) -> Long?,
     private val log: (String) -> Unit,
     /** Whether the watch is reachable now (the Data Layer, reachable nodes only); null when unknown. */
     private val reachable: suspend () -> Boolean? = { null },
@@ -75,7 +78,7 @@ class WatchConnectedSync(
     }
 
     /** The watch was turned off: report "not connected" once with [deviceId] and stop. */
-    suspend fun onUnpaired(deviceId: String, send: suspend (deviceId: String, body: String) -> Unit = post) {
+    suspend fun onUnpaired(deviceId: String, send: suspend (deviceId: String, body: String) -> Long? = post) {
         stopLoop()
         lock.withLock {
             connected = false
@@ -87,12 +90,19 @@ class WatchConnectedSync(
             lastReportMillis = null
             if (!needed) return
             try {
-                send(deviceId, WatchConnectedReporter.body(deviceId, false))
+                send(deviceId, WatchConnectedReporter.body(deviceId, false, nextSeq()))
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 // Best effort: the PBX stops believing the last report after 120 s.
             }
         }
+    }
+
+    /** Hands out the next seq and persists it before anything is sent. */
+    private fun nextSeq(): Long {
+        val seq = WatchConnectedReporter.nextSeq(clock(), store.lastSeq)
+        store.lastSeq = seq
+        return seq
     }
 
     /** Starts the loop with an immediate first report, so every connected report can be canceled. */
@@ -158,8 +168,11 @@ class WatchConnectedSync(
             attemptedTrue = true
             lastReportMillis = null
         }
-        try {
-            post(deviceId!!, WatchConnectedReporter.body(deviceId, connected))
+        // Assigned here, under the lock and before the post starts, so a true that is
+        // canceled or still in flight always carries a lower seq than the false after it.
+        val seq = nextSeq()
+        val echoed = try {
+            post(deviceId!!, WatchConnectedReporter.body(deviceId, connected, seq))
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             if (e is PbxApiClient.HttpException && (e.code == 404 || e.code == 422)) {
@@ -180,6 +193,9 @@ class WatchConnectedSync(
             }
             return
         }
+        // An echo of another seq means the PBX ignored this report because a newer one of
+        // ours was already accepted. That is not a failure and needs no correction.
+        if (echoed != null && echoed != seq) log("watch link report superseded")
         failureLogged = false
         if (!connected) attemptedTrue = false
         lastReported = connected

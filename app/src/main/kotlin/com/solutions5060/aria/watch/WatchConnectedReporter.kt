@@ -2,6 +2,7 @@ package com.solutions5060.aria.watch
 
 import com.solutions5060.aria.pbx.PbxAuth
 import com.solutions5060.aria.service.PbxApiClient
+import org.json.JSONException
 import org.json.JSONObject
 
 /**
@@ -14,16 +15,27 @@ object WatchConnectedReporter {
     const val INTERVAL_MILLIS = 30_000L
     const val MAX_AGE_SECS = 120
 
+    /** The PBX takes a seq of 1..2^53 (the largest integer a JSON number keeps exactly). */
+    const val MAX_SEQ = 1L shl 53
+
     /**
-     * `{"watch_connected":{"device_id","connected","age_secs"?}}`; nothing else, so the
-     * PBX leaves the phone's network evidence alone. [ageSecs] is only sent when
-     * given and must be 0..[MAX_AGE_SECS].
+     * The next seq: `max(now, lastSeq + 1)`, strictly above [lastSeq] and never above
+     * [MAX_SEQ]. The clamp cannot be reached in practice (2^53 ms is about 285,000 years).
      */
-    fun body(deviceId: String, connected: Boolean, ageSecs: Int? = null): String {
+    fun nextSeq(nowMillis: Long, lastSeq: Long): Long = minOf(MAX_SEQ, maxOf(nowMillis, lastSeq + 1))
+
+    /**
+     * `{"watch_connected":{"device_id","connected","seq","age_secs"?}}`; nothing else, so
+     * the PBX leaves the phone's network evidence alone. [seq] must be 1..[MAX_SEQ] and
+     * rise with every report; the PBX ignores one that does not. [ageSecs] is only sent
+     * when given and must be 0..[MAX_AGE_SECS].
+     */
+    fun body(deviceId: String, connected: Boolean, seq: Long, ageSecs: Int? = null): String {
+        require(seq in 1..MAX_SEQ) { "seq must be 1..$MAX_SEQ" }
         require(ageSecs == null || ageSecs in 0..MAX_AGE_SECS) { "age_secs must be 0..$MAX_AGE_SECS" }
         // Written by hand: org.json does not keep the order the contract lists.
         val age = if (ageSecs != null) ",\"age_secs\":$ageSecs" else ""
-        return "{\"watch_connected\":{\"device_id\":${JSONObject.quote(deviceId)},\"connected\":$connected$age}}"
+        return "{\"watch_connected\":{\"device_id\":${JSONObject.quote(deviceId)},\"connected\":$connected,\"seq\":$seq$age}}"
     }
 
     /**
@@ -51,10 +63,19 @@ object WatchConnectedReporter {
      * Posts [body] with the saved JWT only. This report never signs in again (a
      * detached login could write credentials back after a sign-out): without a
      * token, or on a 401, it fails with a 401 and the next tick tries again once
-     * another feature has renewed the token.
+     * another feature has renewed the token. Returns the `seq` the PBX echoes in
+     * `watch_connected` on its 200, or null when the answer has none (or is not JSON).
      */
-    suspend fun send(auth: PbxAuth, client: PbxApiClient, sipInstance: String, body: String) {
+    suspend fun send(auth: PbxAuth, client: PbxApiClient, sipInstance: String, body: String): Long? {
         val jwt = auth.savedJwt() ?: throw PbxApiClient.HttpException(401, "No saved session")
-        client.reportProximityCancellable(jwt, sipInstance, body)
+        return echoedSeq(client.reportProximityCancellable(jwt, sipInstance, body))
+    }
+
+    /** The `watch_connected.seq` in a 200 answer, or null; an unparsable answer is not an error. */
+    fun echoedSeq(responseBody: String): Long? = try {
+        val seq = JSONObject(responseBody).optJSONObject("watch_connected")?.opt("seq")
+        if (seq is Number) seq.toLong() else null
+    } catch (_: JSONException) {
+        null
     }
 }

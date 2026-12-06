@@ -27,18 +27,32 @@ class WatchConnectedReporterTest {
 
     @Test fun bodyHasOnlyWatchConnected() {
         assertEquals(
-            """{"watch_connected":{"device_id":"w1","connected":true}}""",
-            WatchConnectedReporter.body("w1", true),
+            """{"watch_connected":{"device_id":"w1","connected":true,"seq":7}}""",
+            WatchConnectedReporter.body("w1", true, 7),
         )
+    }
+
+    @Test fun bodyRefusesASeqOutsideOneToTwoPow53() {
+        assertEquals(true, WatchConnectedReporter.body("w1", true, 1L shl 53).contains("9007199254740992"))
+        assertThrows(IllegalArgumentException::class.java) { WatchConnectedReporter.body("w1", true, 0) }
+        assertThrows(IllegalArgumentException::class.java) { WatchConnectedReporter.body("w1", true, -3) }
+        assertThrows(IllegalArgumentException::class.java) { WatchConnectedReporter.body("w1", true, (1L shl 53) + 1) }
+    }
+
+    @Test fun nextSeqIsTheClockOrOnePastTheLastAndClamped() {
+        assertEquals(1_000L, WatchConnectedReporter.nextSeq(1_000, 5))
+        assertEquals(6L, WatchConnectedReporter.nextSeq(1, 5))
+        assertEquals(6L, WatchConnectedReporter.nextSeq(5, 5))
+        assertEquals(1L shl 53, WatchConnectedReporter.nextSeq(Long.MAX_VALUE, 5))
     }
 
     @Test fun bodyCarriesAgeOnlyWhenGivenAndRefusesTooOld() {
         assertEquals(
-            """{"watch_connected":{"device_id":"w1","connected":false,"age_secs":120}}""",
-            WatchConnectedReporter.body("w1", false, 120),
+            """{"watch_connected":{"device_id":"w1","connected":false,"seq":8,"age_secs":120}}""",
+            WatchConnectedReporter.body("w1", false, 8, 120),
         )
-        assertThrows(IllegalArgumentException::class.java) { WatchConnectedReporter.body("w1", true, 121) }
-        assertThrows(IllegalArgumentException::class.java) { WatchConnectedReporter.body("w1", true, -1) }
+        assertThrows(IllegalArgumentException::class.java) { WatchConnectedReporter.body("w1", true, 1, 121) }
+        assertThrows(IllegalArgumentException::class.java) { WatchConnectedReporter.body("w1", true, 1, -1) }
     }
 
     private fun due(
@@ -79,18 +93,18 @@ class WatchConnectedReporterTest {
         server.enqueue(MockResponse().setBody("{}"))
         val urn = "urn:uuid:00000000-0000-4000-8000-000000000001"
         PbxApiClient(server.url("/").toString().trimEnd('/'))
-            .reportProximity("jwt", "<sip:$urn>", WatchConnectedReporter.body("w1", true))
+            .reportProximity("jwt", "<sip:$urn>", WatchConnectedReporter.body("w1", true, 1))
         val request = server.takeRequest()
         assertEquals("POST", request.method)
         assertEquals("/api/v1/me/devices/current/proximity?sip_instance=${java.net.URLEncoder.encode("<sip:$urn>", "UTF-8")}", request.path)
-        assertEquals("""{"watch_connected":{"device_id":"w1","connected":true}}""", request.body.readUtf8())
+        assertEquals("""{"watch_connected":{"device_id":"w1","connected":true,"seq":1}}""", request.body.readUtf8())
     }
 
     @Test fun cancellingAStalledReportReturnsPromptlyInsteadOfWaitingForTheTimeout() = runBlocking {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
         val client = PbxApiClient(server.url("/").toString().trimEnd('/'))
         val job = launch(Dispatchers.IO) {
-            client.reportProximityCancellable("jwt", "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true))
+            client.reportProximityCancellable("jwt", "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true, 1))
         }
         assertTrue(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS) != null)
         // The client's read timeout is 15 s; a cancel must not wait for it.
@@ -102,7 +116,7 @@ class WatchConnectedReporterTest {
         server.enqueue(MockResponse().setResponseCode(422).setBody("{}"))
         val client = PbxApiClient(server.url("/").toString().trimEnd('/'))
         val e = runCatching {
-            client.reportProximityCancellable("jwt", "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true))
+            client.reportProximityCancellable("jwt", "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true, 1))
         }.exceptionOrNull()
         assertEquals(422, (e as PbxApiClient.HttpException).code)
     }
@@ -119,7 +133,7 @@ class WatchConnectedReporterTest {
         server.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
         val auth = FakeAuth("old")
         val client = PbxApiClient(server.url("/").toString().trimEnd('/'))
-        val e = runCatching { WatchConnectedReporter.send(auth, client, "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true)) }.exceptionOrNull()
+        val e = runCatching { WatchConnectedReporter.send(auth, client, "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true, 1)) }.exceptionOrNull()
         assertEquals(401, (e as PbxApiClient.HttpException).code)
         assertEquals(0, auth.relogins)
         assertEquals("old", auth.jwt)
@@ -129,10 +143,27 @@ class WatchConnectedReporterTest {
     @Test fun withoutASavedTokenTheReportFailsWith401AndSendsNothing() = runBlocking {
         val auth = FakeAuth(null)
         val client = PbxApiClient(server.url("/").toString().trimEnd('/'))
-        val e = runCatching { WatchConnectedReporter.send(auth, client, "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true)) }.exceptionOrNull()
+        val e = runCatching { WatchConnectedReporter.send(auth, client, "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true, 1)) }.exceptionOrNull()
         assertEquals(401, (e as PbxApiClient.HttpException).code)
         assertEquals(0, auth.relogins)
         assertEquals(0, server.requestCount)
         assertEquals(null, auth.jwt)
+    }
+
+    @Test fun sendReturnsTheEchoedSeqFromA200() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"watch_connected":{"connected":false,"seq":42}}"""))
+        val client = PbxApiClient(server.url("/").toString().trimEnd('/'))
+        val echoed = WatchConnectedReporter.send(FakeAuth("jwt"), client, "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true, 7))
+        assertEquals(42L, echoed)
+        val request = server.takeRequest()
+        assertEquals("""{"watch_connected":{"device_id":"w1","connected":true,"seq":7}}""", request.body.readUtf8())
+    }
+
+    @Test fun anEmptyOrUnparsableOrSeqlessBodyIsSuccessWithNoEcho() = runBlocking {
+        val client = PbxApiClient(server.url("/").toString().trimEnd('/'))
+        for (body in listOf("", "not json", "{}", """{"watch_connected":{"connected":true}}""", """{"watch_connected":{"seq":"x"}}""")) {
+            server.enqueue(MockResponse().setBody(body))
+            assertEquals(null, WatchConnectedReporter.send(FakeAuth("jwt"), client, "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true, 1)))
+        }
     }
 }
