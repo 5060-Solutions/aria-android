@@ -1,7 +1,9 @@
 package com.solutions5060.aria.watch
 
 import com.solutions5060.aria.service.PbxApiClient
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -25,11 +27,16 @@ class WatchConnectedSyncTest {
         val logs = mutableListOf<String>()
         var failWith: Exception? = null
         var reachableNow: Boolean? = true
+        var hang: CompletableDeferred<Unit>? = null
         val sync = WatchConnectedSync(
             store,
             test.backgroundScope,
             { test.testScheduler.currentTime },
-            { _, body -> failWith?.let { throw it }; bodies += body },
+            { _, body ->
+                failWith?.let { throw it }
+                if (body.contains("\"connected\":true")) hang?.await()
+                bodies += body
+            },
             { logs += it },
             { reachableNow },
         )
@@ -155,5 +162,38 @@ class WatchConnectedSyncTest {
         rig.store.paired = false
         passMillis(20 * 60_000L)
         assertEquals(2, rig.bodies.size)
+    }
+
+    @Test fun aDisconnectIsReportedAtOnceWhileAConnectedReportIsHung() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        rig.hang = CompletableDeferred()
+        passMillis(30_000L)
+        launch { rig.sync.onLink(false) }
+        runCurrent()
+        assertEquals(listOf(on, off), rig.bodies)
+    }
+
+    @Test fun anUnpairIsReportedAtOnceWhileAConnectedReportIsHung() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        rig.hang = CompletableDeferred()
+        passMillis(30_000L)
+        launch { rig.sync.onUnpaired("w1") }
+        runCurrent()
+        assertEquals(listOf(on, off), rig.bodies)
+    }
+
+    @Test fun aRefusedReportEndsTheLoopAndTheNextEventRestartsIt() = runTest {
+        val rig = Rig(this)
+        rig.failWith = PbxApiClient.HttpException(422, "no")
+        rig.sync.onLink(true)
+        rig.failWith = null
+        passMillis(5 * 60_000L)
+        assertTrue(rig.bodies.isEmpty())
+        rig.sync.onLink(true)
+        assertEquals(listOf(on), rig.bodies)
+        passMillis(30_000L)
+        assertEquals(listOf(on, on), rig.bodies)
     }
 }

@@ -33,12 +33,13 @@ class WatchConnectedSync(
     private var connected = false
     private var lastReported: Boolean? = null
     private var lastReportMillis: Long? = null
-    private var loop: Job? = null
+    @Volatile private var loop: Job? = null
     private var refused = false
-    private var failures = 0
 
     /** The Data Layer link to the watch came up or went away. */
     suspend fun onLink(nowConnected: Boolean) {
+        // A disconnect must not wait behind a slow connected report: cancel it first.
+        if (!nowConnected) stopLoop()
         lock.withLock { apply(nowConnected) }
     }
 
@@ -56,17 +57,16 @@ class WatchConnectedSync(
     private suspend fun apply(nowConnected: Boolean) {
         connected = nowConnected
         refused = false
-        failures = 0
         evaluate()
-        if (nowConnected) startLoop() else stopLoop()
+        if (nowConnected && !refused) startLoop() else stopLoop()
     }
 
     /** The watch was turned off: report "not connected" once with [deviceId] and stop. */
     suspend fun onUnpaired(deviceId: String, send: suspend (deviceId: String, body: String) -> Unit = post) {
+        stopLoop()
         lock.withLock {
             connected = false
             refused = false
-            failures = 0
             stopLoop()
             val needed = lastReported != false
             lastReported = null
@@ -107,16 +107,20 @@ class WatchConnectedSync(
         if (stillThere == false || !store.paired) {
             connected = false
             refused = false
-            failures = 0
             evaluate()
             loop = null
             return@withLock false
         }
-        if (!refused) evaluate()
+        evaluate()
+        if (refused) {
+            // Nothing more to send until the next link event restarts the loop.
+            loop = null
+            return@withLock false
+        }
         true
     }
 
-    /** Posts when due; false when the attempt failed in a way the next tick should retry. */
+    /** Posts when due; a failed attempt is retried by the next tick, a refused one waits for the next event. */
     private suspend fun evaluate() {
         val deviceId = store.deviceId
         val paired = store.paired
@@ -130,11 +134,9 @@ class WatchConnectedSync(
                 // Not deployed, or not accepted: quiet, and not again until the next event.
                 log("watch link report refused (${e.code})")
                 refused = true
-                failures = 0
                 lastReported = connected
                 lastReportMillis = now
             } else {
-                failures++
                 log(
                     if (e is PbxApiClient.HttpException) "watch link report failed (${e.code})"
                     else "watch link report not sent: ${e.javaClass.simpleName}",
@@ -142,7 +144,6 @@ class WatchConnectedSync(
             }
             return
         }
-        failures = 0
         lastReported = connected
         lastReportMillis = now
     }
