@@ -4,6 +4,7 @@ import com.solutions5060.aria.pbx.DeviceRemoval
 import com.solutions5060.aria.pbx.DeviceRemovals
 import com.solutions5060.aria.pbx.PendingRemoval
 import com.solutions5060.aria.pbx.PendingRemovalStore
+import com.solutions5060.aria.pbx.RemovalAnswer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -248,7 +249,7 @@ class WatchPairingControllerTest {
                 }
             },
             scheduler = { scheduled += it },
-            attempt = { _, _, _ -> DeviceRemoval.RETRY },
+            attempt = { _, _, _ -> RemovalAnswer(DeviceRemoval.RETRY, "HTTP 502") },
         )
         val c = controller()
         c.unpair(unregister = { removals.request(PendingRemoval("https://pbx.example.com", it, "jwt")) })

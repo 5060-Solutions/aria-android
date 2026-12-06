@@ -2,6 +2,7 @@ package com.solutions5060.aria.service
 
 import android.util.Log
 import com.solutions5060.aria.pbx.DeviceRemoval
+import com.solutions5060.aria.pbx.RemovalAnswer
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -181,24 +182,25 @@ class PbxApiClient(private val baseUrl: String) {
      * must not lose the removal use [removeDevice].
      */
     fun unregisterDevice(jwt: String, deviceId: String) {
-        val outcome = removeDevice(jwt, deviceId)
-        if (outcome != DeviceRemoval.DONE) Log.w(TAG, "Unregister ended as $outcome")
+        val answer = removeDevice(jwt, deviceId)
+        if (answer.outcome != DeviceRemoval.DONE) Log.w(TAG, "Unregister ended as ${answer.outcome} (${answer.detail})")
     }
 
     /**
      * POST /api/v1/devices/unregister {"device_id"}: 204 (and 404, for a device already gone)
-     * is [DeviceRemoval.DONE]; 502, other 5xx and no network are [DeviceRemoval.RETRY]. Never throws.
+     * is [DeviceRemoval.DONE]; 502, other 5xx and no network are [DeviceRemoval.RETRY]. Never throws;
+     * the answer carries the status or exception class for a log line.
      */
-    fun removeDevice(jwt: String, deviceId: String): DeviceRemoval = try {
+    fun removeDevice(jwt: String, deviceId: String): RemovalAnswer = try {
         val body = JSONObject().apply { put("device_id", deviceId) }
         val request = Request.Builder()
             .url("$baseUrl/api/v1/devices/unregister")
             .addHeader("Authorization", "Bearer $jwt")
             .post(body.toString().toRequestBody(JSON_MEDIA))
             .build()
-        client.newCall(request).execute().use { DeviceRemoval.fromStatus(it.code) }
+        client.newCall(request).execute().use { RemovalAnswer(DeviceRemoval.fromStatus(it.code), "HTTP ${it.code}") }
     } catch (e: Exception) {
-        DeviceRemoval.fromFailure(e)
+        RemovalAnswer(DeviceRemoval.fromFailure(e), DeviceRemoval.describe(e))
     }
 
     // ── Self-service (voicemail) ────────────────────────────────────────

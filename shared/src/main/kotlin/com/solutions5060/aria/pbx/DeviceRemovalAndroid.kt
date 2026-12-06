@@ -2,6 +2,7 @@ package com.solutions5060.aria.pbx
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -50,12 +51,23 @@ class WorkManagerRemovalScheduler(context: Context) : RemovalScheduler {
     }
 }
 
+/**
+ * Lets the app that owns an account offer a fresh JWT to a background retry whose JWT was refused:
+ * set once at process start, null (the default) where no account can sign in again.
+ */
+object RemovalReauth {
+    @Volatile
+    var provider: ((PendingRemoval) -> String?)? = null
+}
+
 /** The removal service for the app's own storage and WorkManager. */
 fun DeviceRemovals.Companion.of(context: Context): DeviceRemovals {
     val appContext = context.applicationContext
     return DeviceRemovals(
         store = PrefsPendingRemovalStore { SecurePrefs.removals(appContext) },
         scheduler = WorkManagerRemovalScheduler(appContext),
+        reauth = { removal -> RemovalReauth.provider?.invoke(removal) },
+        log = { Log.w("DeviceRemoval", it) },
     )
 }
 

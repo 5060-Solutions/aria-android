@@ -4,6 +4,7 @@ import com.solutions5060.aria.pbx.DeviceRemoval
 import com.solutions5060.aria.pbx.DeviceRemovals
 import com.solutions5060.aria.pbx.PendingRemoval
 import com.solutions5060.aria.pbx.PendingRemovalStore
+import com.solutions5060.aria.pbx.RemovalAnswer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -49,9 +50,9 @@ class WatchSignOutTest {
     }
 }
 
-private class MemoryRemovalStore : com.solutions5060.aria.pbx.PendingRemovalStore {
-    val records = mutableMapOf<String, com.solutions5060.aria.pbx.PendingRemoval>()
-    override fun save(removal: com.solutions5060.aria.pbx.PendingRemoval) {
+private class MemoryRemovalStore : PendingRemovalStore {
+    val records = mutableMapOf<String, PendingRemoval>()
+    override fun save(removal: PendingRemoval) {
         records[removal.deviceId] = removal
     }
     override fun get(deviceId: String) = records[deviceId]
@@ -65,15 +66,15 @@ class WatchSignOutRemovalTest {
     @Test fun theWipeRunsEvenWhenThePbxAnswers502AndLeavesAPendingRecord() = runTest {
         val store = MemoryRemovalStore()
         val scheduled = mutableListOf<String>()
-        val removals = com.solutions5060.aria.pbx.DeviceRemovals(
+        val removals = DeviceRemovals(
             store = store,
             scheduler = { scheduled += it },
-            attempt = { _, _, _ -> com.solutions5060.aria.pbx.DeviceRemoval.RETRY },
+            attempt = { _, _, _ -> RemovalAnswer(DeviceRemoval.RETRY, "HTTP 502") },
         )
         var wiped = false
         WatchSignOut.signOutSteps(
             unregister = {
-                removals.request(com.solutions5060.aria.pbx.PendingRemoval("https://pbx.example.com", "dev-w", "jwt"))
+                removals.request(PendingRemoval("https://pbx.example.com", "dev-w", "jwt"))
             },
             tellPhone = { },
             wipe = { wiped = true },

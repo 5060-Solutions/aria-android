@@ -46,7 +46,7 @@ object WatchSignOut {
                         val jwt = auth.savedJwt() ?: auth.relogin()
                         DeviceRemovals.of(appContext).request(
                             PendingRemoval(account.apiUrl, deviceId, jwt),
-                            reauth = { auth.relogin() },
+                            signInAgain = { auth.relogin() },
                         )
                     } catch (e: Exception) {
                         Log.w(TAG, "PBX unregister failed: ${e.javaClass.simpleName}")

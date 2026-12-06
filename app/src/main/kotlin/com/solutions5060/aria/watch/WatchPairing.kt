@@ -66,12 +66,16 @@ object WatchPairing {
                 account = { generation -> accountPayload(appContext, generation) },
                 unregisterOnPbx = { deviceId ->
                     // Never blocks on the answer: a removal the PBX could not take stays pending and is retried in the background.
-                    val auth = StoredPbxAuth(appContext)
-                    val jwt = auth.savedJwt() ?: auth.relogin()
-                    DeviceRemovals.of(appContext).request(
-                        PendingRemoval(auth.apiUrl(), deviceId, jwt),
-                        reauth = { auth.relogin() },
-                    )
+                    try {
+                        val auth = StoredPbxAuth(appContext)
+                        val jwt = auth.savedJwt() ?: auth.relogin()
+                        DeviceRemovals.of(appContext).request(
+                            PendingRemoval(auth.apiUrl(), deviceId, jwt),
+                            signInAgain = { auth.relogin() },
+                        )
+                    } catch (e: Exception) {
+                        DiagLog.log("watch", "Watch removal not requested: ${e.javaClass.simpleName}")
+                    }
                 },
                 announceUnpaired = { deviceId -> connectedSync(appContext).onUnpaired(deviceId) },
                 clock = System::currentTimeMillis,

@@ -71,7 +71,7 @@ class RemoveDeviceRequestTest {
     @Test fun postsTheDeviceIdWithTheJwt() {
         pbx.enqueue(MockResponse().setResponseCode(204))
         val client = PbxApiClient(pbx.url("").toString().trimEnd('/'))
-        assertEquals(DeviceRemoval.DONE, client.removeDevice("tok", "dev-1"))
+        assertEquals(DeviceRemoval.DONE, client.removeDevice("tok", "dev-1").outcome)
         val request = pbx.takeRequest()
         assertEquals("POST", request.method)
         assertEquals("/api/v1/devices/unregister", request.path)
@@ -88,14 +88,22 @@ class RemoveDeviceRequestTest {
             401 to DeviceRemoval.UNAUTHORIZED,
         )) {
             pbx.enqueue(MockResponse().setResponseCode(code))
-            assertEquals("status $code", expected, client.removeDevice("tok", "dev-1"))
+            assertEquals("status $code", expected, client.removeDevice("tok", "dev-1").outcome)
         }
     }
 
     @Test fun anUnreachableServerIsRetried() {
         val client = PbxApiClient(pbx.url("").toString().trimEnd('/'))
         pbx.shutdown()
-        assertEquals(DeviceRemoval.RETRY, client.removeDevice("tok", "dev-1"))
+        val answer = client.removeDevice("tok", "dev-1")
+        assertEquals(DeviceRemoval.RETRY, answer.outcome)
+        assertTrue(answer.detail!!.contains("Exception"))
+    }
+
+    @Test fun theAnswerNamesTheStatusForTheLog() {
+        val client = PbxApiClient(pbx.url("").toString().trimEnd('/'))
+        pbx.enqueue(MockResponse().setResponseCode(422))
+        assertEquals("HTTP 422", client.removeDevice("tok", "dev-1").detail)
     }
 }
 
@@ -115,7 +123,9 @@ class DeviceRemovalsTest {
     private val store = FakeRemovalStore()
     private val scheduled = mutableListOf<String>()
     private val calls = mutableListOf<String>()
-    private val answers = ArrayDeque<DeviceRemoval>()
+    private val logs = mutableListOf<String>()
+    private val answers = ArrayDeque<RemovalAnswer>()
+    private var provider: (PendingRemoval) -> String? = { null }
     private val removals = DeviceRemovals(
         store = store,
         scheduler = { scheduled += it },
@@ -123,109 +133,149 @@ class DeviceRemovalsTest {
             calls += "$deviceId:$jwt"
             answers.removeFirst()
         },
+        reauth = { provider(it) },
+        log = { logs += it },
     )
     private val record = PendingRemoval("https://pbx.example.com", "dev-1", "jwt-1")
 
+    private fun answer(outcome: DeviceRemoval, detail: String? = null) {
+        answers += RemovalAnswer(outcome, detail)
+    }
+
+    private fun assertLoggedOnlyTheReason(reason: String) {
+        assertEquals(listOf("Device removal given up: $reason"), logs)
+        assertFalse(logs.any { it.contains("jwt-") || it.contains("dev-1") })
+    }
+
     @Test fun doneClearsTheRecordAndSchedulesNothing() {
-        answers += DeviceRemoval.DONE
+        answer(DeviceRemoval.DONE)
         assertEquals(DeviceRemoval.DONE, removals.request(record))
         assertNull(store.get("dev-1"))
         assertTrue(scheduled.isEmpty())
+        assertTrue(logs.isEmpty())
     }
 
     @Test fun aBadGatewayKeepsTheRecordAndSchedulesARetry() {
-        answers += DeviceRemoval.RETRY
+        answer(DeviceRemoval.RETRY, "HTTP 502")
         assertEquals(DeviceRemoval.RETRY, removals.request(record))
         assertEquals(record, store.get("dev-1"))
         assertEquals(listOf("dev-1"), scheduled)
+        assertTrue(logs.isEmpty())
     }
 
-    @Test fun givingUpClearsTheRecord() {
-        answers += DeviceRemoval.GIVE_UP
+    @Test fun givingUpClearsTheRecordAndLogsTheStatus() {
+        answer(DeviceRemoval.GIVE_UP, "HTTP 422")
         removals.request(record)
         assertNull(store.get("dev-1"))
         assertTrue(scheduled.isEmpty())
+        assertLoggedOnlyTheReason("HTTP 422")
     }
 
-    @Test fun unauthorizedWithoutAnAccountGivesUp() {
-        answers += DeviceRemoval.UNAUTHORIZED
+    @Test fun unauthorizedWithoutAnAccountGivesUpAndLogsIt() {
+        answer(DeviceRemoval.UNAUTHORIZED, "HTTP 401")
         assertEquals(DeviceRemoval.GIVE_UP, removals.request(record))
         assertNull(store.get("dev-1"))
         assertEquals(1, calls.size)
+        assertLoggedOnlyTheReason("HTTP 401")
     }
 
     @Test fun unauthorizedWithAnAccountLogsInOnceAndTriesAgain() {
-        answers += DeviceRemoval.UNAUTHORIZED
-        answers += DeviceRemoval.DONE
-        assertEquals(DeviceRemoval.DONE, removals.request(record, reauth = { "jwt-2" }))
+        answer(DeviceRemoval.UNAUTHORIZED)
+        answer(DeviceRemoval.DONE)
+        assertEquals(DeviceRemoval.DONE, removals.request(record, signInAgain = { "jwt-2" }))
         assertEquals(listOf("dev-1:jwt-1", "dev-1:jwt-2"), calls)
         assertNull(store.get("dev-1"))
     }
 
     @Test fun theRenewedJwtIsKeptForARetry() {
-        answers += DeviceRemoval.UNAUTHORIZED
-        answers += DeviceRemoval.RETRY
-        removals.request(record, reauth = { "jwt-2" })
+        answer(DeviceRemoval.UNAUTHORIZED)
+        answer(DeviceRemoval.RETRY)
+        removals.request(record, signInAgain = { "jwt-2" })
         assertEquals("jwt-2", store.get("dev-1")!!.jwt)
         assertEquals(listOf("dev-1"), scheduled)
     }
 
     @Test fun aSecondUnauthorizedGivesUpWithoutAThirdTry() {
-        answers += DeviceRemoval.UNAUTHORIZED
-        answers += DeviceRemoval.UNAUTHORIZED
-        assertEquals(DeviceRemoval.GIVE_UP, removals.request(record, reauth = { "jwt-2" }))
+        answer(DeviceRemoval.UNAUTHORIZED)
+        answer(DeviceRemoval.UNAUTHORIZED, "HTTP 401")
+        assertEquals(DeviceRemoval.GIVE_UP, removals.request(record, signInAgain = { "jwt-2" }))
         assertEquals(2, calls.size)
         assertNull(store.get("dev-1"))
+        assertLoggedOnlyTheReason("HTTP 401")
     }
 
     @Test fun aFailedLoginOverTheNetworkIsRetriedLater() {
-        answers += DeviceRemoval.UNAUTHORIZED
-        assertEquals(DeviceRemoval.RETRY, removals.request(record, reauth = { throw IOException("offline") }))
+        answer(DeviceRemoval.UNAUTHORIZED)
+        assertEquals(DeviceRemoval.RETRY, removals.request(record, signInAgain = { throw IOException("offline") }))
         assertEquals(record, store.get("dev-1"))
         assertEquals(listOf("dev-1"), scheduled)
+        assertTrue(logs.isEmpty())
     }
 
-    @Test fun aRefusedLoginGivesUp() {
-        answers += DeviceRemoval.UNAUTHORIZED
+    @Test fun aRefusedLoginGivesUpAndLogsTheStatus() {
+        answer(DeviceRemoval.UNAUTHORIZED)
         assertEquals(
             DeviceRemoval.GIVE_UP,
-            removals.request(record, reauth = { throw PbxApiClient.HttpException(401, "no") }),
+            removals.request(record, signInAgain = { throw PbxApiClient.HttpException(401, "no") }),
         )
         assertNull(store.get("dev-1"))
+        assertLoggedOnlyTheReason("HTTP 401")
     }
 
-    @Test fun anUnexpectedFailureNeverEscapes() {
-        val boom = DeviceRemovals(store, { scheduled += it }, { _, _, _ -> throw IllegalStateException("x") })
+    @Test fun anUnexpectedFailureNeverEscapesAndIsLogged() {
+        val boom = DeviceRemovals(store, { scheduled += it }, { _, _, _ -> throw IllegalStateException("x") }, log = { logs += it })
         assertEquals(DeviceRemoval.GIVE_UP, boom.request(record))
         assertNull(store.get("dev-1"))
+        assertLoggedOnlyTheReason("IllegalStateException")
+    }
+
+    @Test fun aFailingStoreOrSchedulerNeverEscapes() {
+        val broken = object : PendingRemovalStore {
+            override fun save(removal: PendingRemoval) = throw IllegalStateException("keystore")
+            override fun get(deviceId: String): PendingRemoval? = null
+            override fun clear(deviceId: String) = throw IllegalStateException("keystore")
+        }
+        val failing = DeviceRemovals(
+            broken,
+            { throw IllegalStateException("work") },
+            { _, _, _ -> RemovalAnswer(DeviceRemoval.RETRY, "HTTP 502") },
+            log = { logs += it },
+        )
+        assertEquals(DeviceRemoval.RETRY, failing.request(record))
+        assertEquals(
+            listOf("Could not keep the removal: IllegalStateException", "Could not settle the removal: IllegalStateException"),
+            logs,
+        )
     }
 
     @Test fun theWorkerFinishesOnDoneAndClears() {
         store.save(record)
-        answers += DeviceRemoval.DONE
+        answer(DeviceRemoval.DONE)
         assertTrue(removals.runPending("dev-1", attempt = 0))
         assertNull(store.get("dev-1"))
     }
 
     @Test fun theWorkerKeepsTheRecordAndAsksForAnotherRunOnRetry() {
         store.save(record)
-        answers += DeviceRemoval.RETRY
+        answer(DeviceRemoval.RETRY)
         assertFalse(removals.runPending("dev-1", attempt = 0))
         assertEquals(record, store.get("dev-1"))
     }
 
-    @Test fun theWorkerClearsOnGiveUp() {
+    @Test fun theWorkerClearsOnGiveUpAndLogsIt() {
         store.save(record)
-        answers += DeviceRemoval.GIVE_UP
+        answer(DeviceRemoval.GIVE_UP, "HTTP 400")
         assertTrue(removals.runPending("dev-1", attempt = 0))
         assertNull(store.get("dev-1"))
+        assertLoggedOnlyTheReason("HTTP 400")
     }
 
-    @Test fun theWorkerStopsAfterTooManyAttempts() {
+    @Test fun theWorkerStopsAfterTooManyAttemptsAndLogsIt() {
         store.save(record)
         assertTrue(removals.runPending("dev-1", attempt = DeviceRemovals.MAX_ATTEMPTS))
         assertNull(store.get("dev-1"))
         assertTrue(calls.isEmpty())
+        assertLoggedOnlyTheReason("max attempts")
     }
 
     @Test fun theWorkerHasNothingToDoWithoutARecord() {
@@ -233,10 +283,43 @@ class DeviceRemovalsTest {
         assertTrue(calls.isEmpty())
     }
 
-    @Test fun theWorkerDoesNotReauthenticate() {
+    @Test fun theWorkerSignsInAgainWhenAnAccountExistsAndFinishes() {
         store.save(record)
-        answers += DeviceRemoval.UNAUTHORIZED
-        assertTrue(removals.runPending("dev-1", attempt = 0))
+        answer(DeviceRemoval.UNAUTHORIZED)
+        answer(DeviceRemoval.DONE)
+        provider = { "jwt-fresh" }
+        assertTrue(removals.runPending("dev-1", attempt = 3))
+        assertEquals(listOf("dev-1:jwt-1", "dev-1:jwt-fresh"), calls)
         assertNull(store.get("dev-1"))
+        assertTrue(logs.isEmpty())
+    }
+
+    @Test fun theWorkerKeepsTheFreshJwtWhenThePbxIsStillDown() {
+        store.save(record)
+        answer(DeviceRemoval.UNAUTHORIZED)
+        answer(DeviceRemoval.RETRY)
+        provider = { "jwt-fresh" }
+        assertFalse(removals.runPending("dev-1", attempt = 3))
+        assertEquals("jwt-fresh", store.get("dev-1")!!.jwt)
+    }
+
+    @Test fun theWorkerGivesUpAndLogsWhenNoAccountIsLeft() {
+        store.save(record)
+        answer(DeviceRemoval.UNAUTHORIZED, "HTTP 401")
+        provider = { null }
+        assertTrue(removals.runPending("dev-1", attempt = 3))
+        assertNull(store.get("dev-1"))
+        assertLoggedOnlyTheReason("no account to sign in again (HTTP 401)")
+    }
+
+    @Test fun aStoreFailureInTheWorkerMeansTryAgainLater() {
+        val broken = object : PendingRemovalStore {
+            override fun save(removal: PendingRemoval) = Unit
+            override fun get(deviceId: String): PendingRemoval? = throw IllegalStateException("keystore")
+            override fun clear(deviceId: String) = Unit
+        }
+        val worker = DeviceRemovals(broken, { }, log = { logs += it })
+        assertFalse(worker.runPending("dev-1", attempt = 0))
+        assertEquals(listOf("Device removal run failed: IllegalStateException"), logs)
     }
 }
