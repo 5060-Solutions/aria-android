@@ -154,9 +154,15 @@ class WatchConnectedReporterTest {
         server.enqueue(MockResponse().setBody("""{"watch_connected":{"connected":false,"seq":42}}"""))
         val client = PbxApiClient(server.url("/").toString().trimEnd('/'))
         val echoed = WatchConnectedReporter.send(FakeAuth("jwt"), client, "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true, 7))
-        assertEquals(42L, echoed)
+        assertEquals(WatchConnectedEcho(42L, false), echoed)
         val request = server.takeRequest()
         assertEquals("""{"watch_connected":{"device_id":"w1","connected":true,"seq":7}}""", request.body.readUtf8())
+    }
+
+    @Test fun anEchoWithoutConnectedKeepsOnlyTheSeq() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"watch_connected":{"seq":9}}"""))
+        val client = PbxApiClient(server.url("/").toString().trimEnd('/'))
+        assertEquals(WatchConnectedEcho(9L, null), WatchConnectedReporter.send(FakeAuth("jwt"), client, "<sip:urn:uuid:1>", WatchConnectedReporter.body("w1", true, 1)))
     }
 
     @Test fun anEmptyOrUnparsableOrSeqlessBodyIsSuccessWithNoEcho() = runBlocking {

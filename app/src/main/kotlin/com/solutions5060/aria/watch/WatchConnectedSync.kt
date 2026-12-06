@@ -32,10 +32,10 @@ class WatchConnectedSync(
     private val scope: CoroutineScope,
     private val clock: () -> Long,
     /**
-     * POSTs the body for the given watch device id; throws on failure. Returns the seq
-     * the PBX echoed, or null when the answer had none.
+     * POSTs the body for the given watch device id; throws on failure. Returns what the
+     * PBX echoed, or null when the answer had none.
      */
-    private val post: suspend (deviceId: String, body: String) -> Long?,
+    private val post: suspend (deviceId: String, body: String) -> WatchConnectedEcho?,
     private val log: (String) -> Unit,
     /** Whether the watch is reachable now (the Data Layer, reachable nodes only); null when unknown. */
     private val reachable: suspend () -> Boolean? = { null },
@@ -84,7 +84,7 @@ class WatchConnectedSync(
     }
 
     /** The watch was turned off: report "not connected" once with [deviceId] and stop. */
-    suspend fun onUnpaired(deviceId: String, send: suspend (deviceId: String, body: String) -> Long? = post) {
+    suspend fun onUnpaired(deviceId: String, send: suspend (deviceId: String, body: String) -> WatchConnectedEcho? = post) {
         stopLoop()
         lock.withLock {
             connected = false
@@ -204,16 +204,24 @@ class WatchConnectedSync(
         if (!connected) attemptedTrue = false
         lastReported = connected
         lastReportMillis = now
+        if (echoed != null && echoed.seq != seq && echoed.connected != null) {
+            // The PBX ignored this report as stale and holds the echoed state: remember
+            // that, so a later drop still sends its false and a true is sent again.
+            lastReported = echoed.connected
+            attemptedTrue = echoed.connected
+            if (!echoed.connected) lastReportMillis = null
+        }
         // After the state above, so a cancel during the heal cannot lose an accepted report.
         // An echo of another seq means the PBX ignored this report because a newer one of
         // ours was already accepted. That is not a failure and needs no correction.
-        if (echoed != null && echoed != seq) {
+        if (echoed != null && echoed.seq != seq) {
+            val echoedSeq = echoed.seq
             // Only our own counter is raised, never the PBX's state: if it fell behind (a
             // clock that moved back, restored prefs), the next report catches up. An echo
             // that cannot be a real seq (past 2^53, or more than a year ahead of the
             // clock) is not trusted: pinning the counter there would repeat one seq forever.
-            if (echoed > seq && echoed < WatchConnectedReporter.MAX_SEQ && echoed <= now + MAX_AHEAD_MILLIS) {
-                withContext(ioDispatcher) { store.lastSeq = echoed }
+            if (echoedSeq > seq && echoedSeq < WatchConnectedReporter.MAX_SEQ && echoedSeq <= now + MAX_AHEAD_MILLIS) {
+                withContext(ioDispatcher) { store.lastSeq = echoedSeq }
             }
             if (!supersededLogged) {
                 supersededLogged = true

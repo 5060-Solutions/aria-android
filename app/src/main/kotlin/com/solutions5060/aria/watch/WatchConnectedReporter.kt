@@ -11,6 +11,9 @@ import org.json.JSONObject
  * a report for 120 s, so a connected watch is reported again every 30 s while this
  * process runs; if it is frozen or killed, reporting stops and the watch rings.
  */
+/** The `watch_connected` the PBX echoes on a 200: the seq it holds and, when present, its state. */
+data class WatchConnectedEcho(val seq: Long, val connected: Boolean?)
+
 object WatchConnectedReporter {
     const val INTERVAL_MILLIS = 30_000L
     const val MAX_AGE_SECS = 120
@@ -64,17 +67,20 @@ object WatchConnectedReporter {
      * detached login could write credentials back after a sign-out): without a
      * token, or on a 401, it fails with a 401 and the next tick tries again once
      * another feature has renewed the token. Returns the `seq` the PBX echoes in
-     * `watch_connected` on its 200, or null when the answer has none (or is not JSON).
+     * `watch_connected` on its 200 (with its `connected` when given), or null when the
+     * answer has no seq (or is not JSON).
      */
-    suspend fun send(auth: PbxAuth, client: PbxApiClient, sipInstance: String, body: String): Long? {
+    suspend fun send(auth: PbxAuth, client: PbxApiClient, sipInstance: String, body: String): WatchConnectedEcho? {
         val jwt = auth.savedJwt() ?: throw PbxApiClient.HttpException(401, "No saved session")
-        return echoedSeq(client.reportProximityCancellable(jwt, sipInstance, body))
+        return parseEcho(client.reportProximityCancellable(jwt, sipInstance, body))
     }
 
-    /** The `watch_connected.seq` in a 200 answer, or null; an unparsable answer is not an error. */
-    fun echoedSeq(responseBody: String): Long? = try {
-        val seq = JSONObject(responseBody).optJSONObject("watch_connected")?.opt("seq")
-        if (seq is Number) seq.toLong() else null
+    /** The `watch_connected` echo in a 200 answer, or null; an unparsable answer is not an error. */
+    fun parseEcho(responseBody: String): WatchConnectedEcho? = try {
+        val echo = JSONObject(responseBody).optJSONObject("watch_connected")
+        val seq = echo?.opt("seq")
+        val connected = echo?.opt("connected")
+        if (seq is Number) WatchConnectedEcho(seq.toLong(), connected as? Boolean) else null
     } catch (_: JSONException) {
         null
     }

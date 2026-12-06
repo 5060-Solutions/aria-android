@@ -48,6 +48,7 @@ class WatchConnectedSyncTest {
         val attempts = mutableListOf<String>()
         val server = FakeServer()
         var echoOverride: Long? = null
+        var echoConnected: Boolean? = null
         val logs = mutableListOf<String>()
         var failWith: Exception? = null
         var reachableNow: Boolean? = true
@@ -62,7 +63,8 @@ class WatchConnectedSyncTest {
                 if (body.contains("\"connected\":true")) hang?.await()
                 bodies += withoutSeq(body)
                 seqs += seqOf(body)
-                echoOverride ?: server.receive(body)
+                val seq = echoOverride ?: server.receive(body)
+                WatchConnectedEcho(seq, echoConnected)
             },
             { logs += it },
             { reachableNow },
@@ -442,5 +444,43 @@ class WatchConnectedSyncTest {
         // The first true was accepted, so a repeat within 30 s sends nothing.
         rig.sync.onLink(true)
         assertEquals(posts, rig.attempts.size)
+    }
+
+    @Test fun aFalseIgnoredAsStaleLeavesTheTrueHeldAndALaterDropSendsFalseAgain() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        // The PBX ignores the next report and says it still holds connected:true.
+        rig.echoOverride = 50_000L
+        rig.echoConnected = true
+        rig.sync.onLink(false)
+        rig.echoOverride = null
+        rig.echoConnected = null
+        val before = rig.bodies.size
+        rig.sync.onLink(false)
+        assertEquals(before + 1, rig.bodies.size)
+        assertEquals(off, rig.bodies.last())
+    }
+
+    @Test fun aTrueIgnoredAsStaleLeavesFalseHeldAndTheNextTickSendsTrueAgain() = runTest {
+        val rig = Rig(this)
+        rig.echoOverride = 50_000L
+        rig.echoConnected = false
+        rig.sync.onLink(true)
+        rig.echoOverride = null
+        rig.echoConnected = null
+        assertEquals(1, rig.bodies.size)
+        passMillis(30_000L)
+        assertEquals(listOf(on, on), rig.bodies)
+    }
+
+    @Test fun aStaleEchoWithoutConnectedKeepsTheStateWeSent() = runTest {
+        val rig = Rig(this)
+        rig.sync.onLink(true)
+        rig.echoOverride = 50_000L
+        rig.sync.onLink(false)
+        rig.echoOverride = null
+        val before = rig.bodies.size
+        rig.sync.onLink(false)
+        assertEquals(before, rig.bodies.size)
     }
 }
