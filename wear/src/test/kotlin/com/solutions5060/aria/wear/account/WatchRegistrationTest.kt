@@ -1,0 +1,176 @@
+package com.solutions5060.aria.wear.account
+
+import com.solutions5060.aria.service.PbxApiClient
+import com.solutions5060.aria.watch.WatchPairError
+import com.solutions5060.aria.wear.service.WatchEngine
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import uniffi.aria_mobile.SipCredentials
+import java.io.IOException
+
+class WatchRegistrationTest {
+
+    private class FakeGateway(private val failure: Exception? = null) : WatchGateway {
+        var calls = 0
+        var lastToken: String? = null
+        var lastUrl: String? = null
+        override fun register(
+            gatewayUrl: String,
+            gatewayToken: String,
+            credentials: SipCredentials,
+            pushToken: String,
+        ): String {
+            calls++
+            lastUrl = gatewayUrl
+            lastToken = gatewayToken
+            failure?.let { throw it }
+            return "g1"
+        }
+    }
+
+    private val pbx = MockWebServer()
+    private val gateway = FakeGateway()
+    private val store = testStore()
+    private var pushToken = "push-1"
+
+    @Before
+    fun setUp() = pbx.start()
+
+    @After
+    fun tearDown() = pbx.shutdown()
+
+    private fun client() = PbxApiClient(pbx.url("").toString().trimEnd('/'))
+
+    private fun registration(gw: WatchGateway = gateway): WatchRegistration {
+        val auth = WatchPbxAuth(store, ::client) {}
+        return WatchRegistration(::client, auth, store, gw, pushToken = { pushToken })
+    }
+
+    private val loginOk = MockResponse().setBody("""{"token":"jwt","extension_id":"e1","tenant_id":"t1"}""")
+
+    private fun registerOk(token: String = "gt") = MockResponse().setBody(
+        """{"device_id":"d1","sip_domain":"pbx.example.com","gateway_url":"https://gw.example.com",""" +
+            """"gateway_token":"$token","sip_transport":"tls","sip_port":5061}""",
+    )
+
+    @Test
+    fun registersAsWearOsWithDeviceName() {
+        pbx.enqueue(loginOk)
+        pbx.enqueue(registerOk())
+        val result = registration().register()
+        assertEquals(WatchRegistrationResult.Registered("d1", "g1"), result)
+        pbx.takeRequest()
+        val body = JSONObject(pbx.takeRequest().body.readUtf8())
+        assertEquals(WearPlatform.PLATFORM, body.getString("platform"))
+        assertEquals("Wear OS watch", body.getString("device_name"))
+        assertEquals("push-1", body.getString("push_token"))
+        assertEquals("d1", store.pbxDeviceId)
+        assertEquals("gt", store.gatewayToken)
+        assertEquals("https://gw.example.com", gateway.lastUrl)
+        assertEquals("gt", gateway.lastToken)
+    }
+
+    @Test
+    fun gatewayRegisteredWithOriginate() {
+        val credentials = SipCredentials("101", "pw", "pbx.example.com", null, "tls", 5061u, null, "Alex")
+        val reg = WatchEngine.registration(credentials, "tok")
+        assertTrue(reg.originate)
+        assertEquals("wearos", reg.platform)
+        assertEquals("com.solutions5060.aria", reg.bundleId)
+        assertEquals("tok", reg.pushToken)
+    }
+
+    @Test
+    fun platformRefusedIsPlatformUnsupported() {
+        pbx.enqueue(loginOk)
+        pbx.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"unsupported platform"}"""))
+        assertEquals(WatchRegistrationResult.PlatformUnsupported, registration().register())
+        assertEquals(0, gateway.calls)
+    }
+
+    @Test
+    fun storedDeviceWithoutTokenRenews() {
+        pbx.enqueue(loginOk)
+        pbx.enqueue(MockResponse().setResponseCode(502).setBody("""{"error":"gateway down","device_id":"d1"}"""))
+        pbx.enqueue(MockResponse().setBody("""{"gateway_token":"renewed"}"""))
+        assertEquals(WatchRegistrationResult.Registered("d1", "g1"), registration().register())
+        pbx.takeRequest()
+        pbx.takeRequest()
+        assertEquals("/api/v1/devices/d1/gateway-token", pbx.takeRequest().path)
+        assertEquals("renewed", gateway.lastToken)
+    }
+
+    @Test
+    fun emptyPushTokenIsNoPushToken() {
+        pushToken = ""
+        assertEquals(WatchRegistrationResult.NoPushToken, registration().register())
+        assertEquals(0, pbx.requestCount)
+    }
+
+    @Test
+    fun ownDeviceGoneMeansNeedsPairing() {
+        pbx.enqueue(loginOk)
+        pbx.enqueue(MockResponse().setResponseCode(502).setBody("""{"error":"gateway down","device_id":"d1"}"""))
+        pbx.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"not found"}"""))
+        assertEquals(WatchRegistrationResult.NeedsPairing, registration().register())
+        assertEquals(0, gateway.calls)
+    }
+
+    @Test
+    fun savesTransportFromRegistration() {
+        pbx.enqueue(loginOk)
+        pbx.enqueue(registerOk())
+        registration().register()
+        val credentials = store.sipCredentials()!!
+        assertEquals("tls", credentials.transport)
+        assertEquals(5061.toUShort(), credentials.port)
+    }
+
+    @Test
+    fun noNetworkIsNetworkFailure() {
+        pbx.shutdown()
+        assertEquals(
+            WatchRegistrationResult.Failed(WatchPairError.NETWORK),
+            registration().register(),
+        )
+    }
+
+    @Test
+    fun gatewayFailureIsNetworkFailure() {
+        pbx.enqueue(loginOk)
+        pbx.enqueue(registerOk())
+        val result = registration(FakeGateway(IOException("down"))).register()
+        assertEquals(WatchRegistrationResult.Failed(WatchPairError.NETWORK), result)
+    }
+
+    @Test
+    fun refusedLoginReturnsNeedsPairingAndRemembersIt() {
+        pbx.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
+        assertEquals(WatchRegistrationResult.NeedsPairing, registration().register())
+        assertEquals(0, gateway.calls)
+    }
+
+    @Test
+    fun ownDeviceGoneIsRemembered() {
+        pbx.enqueue(loginOk)
+        pbx.enqueue(MockResponse().setResponseCode(502).setBody("{\"error\":\"x\",\"device_id\":\"d1\"}"))
+        pbx.enqueue(MockResponse().setResponseCode(404).setBody("{}"))
+        registration().register()
+        assertTrue(store.needsPairing)
+    }
+
+    @Test
+    fun gatewayAuthenticationFailureIsSignInFailed() {
+        pbx.enqueue(loginOk)
+        pbx.enqueue(registerOk())
+        val failure = uniffi.aria_mobile.MobileException.AuthenticationException("no")
+        val result = registration(FakeGateway(failure)).register()
+        assertEquals(WatchRegistrationResult.Failed(WatchPairError.SIGN_IN_FAILED), result)
+    }
+}

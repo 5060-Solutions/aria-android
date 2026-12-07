@@ -194,6 +194,28 @@ class MessagingTest {
     }
 
     @Test
+    fun `a draft with text keeps its key for the same text only`() {
+        val store = object : UnreadTracker.Store {
+            val map = mutableMapOf<String, String>()
+            override fun get(key: String) = map[key]
+            override fun put(key: String, value: String) {
+                map[key] = value
+            }
+        }
+        var n = 0
+        val keys = DraftKeys(store) { "k${n++}" }
+        assertEquals("k0", keys.current(did, "+1", "One"))
+        // The same text, from a new instance, is a retry; other text is a new message.
+        assertEquals("k0", DraftKeys(store) { "x" }.current(did, "+1", "One"))
+        assertEquals("k1", DraftKeys(store) { "k1" }.current(did, "+1", "Two"))
+        keys.renew(did, "+1")
+        assertEquals("k1", keys.current(did, "+1", "Two"))
+        assertEquals("k2", keys.currentChat("e2", "Hi"))
+        keys.renewChat("e2")
+        assertEquals("k3", keys.currentChat("e2", "Hi"))
+    }
+
+    @Test
     fun `a draft keeps its key until a definite answer`() {
         val store = object : UnreadTracker.Store {
             val map = mutableMapOf<String, String>()

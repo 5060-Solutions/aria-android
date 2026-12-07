@@ -98,7 +98,7 @@ Native Android softphone built with Jetpack Compose, Android Telecom ConnectionS
 AI=1 ./build-rust.sh   # with on-device transcription on arm64
 ```
 
-This cross-compiles `aria-mobile-core` (at `../aria-mobile-core`, or wherever `RUST_DIR` points: `RUST_DIR=~/src/aria-mobile-core ./build-rust.sh release`) for all Android ABIs into `app/src/main/jniLibs/`, and regenerates the UniFFI Kotlin bindings with the settings in `uniffi-android.toml`. The native libraries are not committed, so run this before the first build; the generated bindings are committed and must match the libraries they were built with.
+This cross-compiles `aria-mobile-core` (at `../aria-mobile-core`, or wherever `RUST_DIR` points: `RUST_DIR=~/src/aria-mobile-core ./build-rust.sh release`) for all Android ABIs into `engine/src/main/jniLibs/`, and regenerates the UniFFI Kotlin bindings with the settings in `uniffi-android.toml`. The native libraries are not committed, so run this before the first build; the generated bindings are committed and must match the libraries they were built with.
 
 ### 2. Build the APK
 
@@ -180,13 +180,42 @@ settings above, falling back to `~/.config/aria/play-upload/keystore.properties`
 The scripts use only bash, curl, jq and openssl. Until the app's first review
 Play accepts only draft releases; the script then saves a draft and the release
 needs one *Roll out* click in Play Console.
+
+### Wear OS
+
+The `:wear` module is a standalone Wear OS 4+ app (same package and signing key as the phone app). It talks to the PBX directly and has no AI features. The PBX must accept the platform `wearos` before sign-in on the watch works.
+
+```sh
+./gradlew :wear:assembleDebug     # wear/build/outputs/apk/debug/wear-debug.apk
+./gradlew :wear:bundleRelease     # wear/build/outputs/bundle/release/wear-release.aab (unsigned without the upload key)
+```
+
+To try it on an emulator, create a Wear OS AVD (API 33 or newer), start it, then:
+
+```sh
+adb install wear/build/outputs/apk/debug/wear-debug.apk
+```
+
+To release, run the same script with `--wear`. It uses the `wear:` tracks (`wear:internal` by default, `wear:alpha` for a beta tag, `wear:production` as a draft) and the same version-code flow as the phone, so the two never share a code. `AI` must be unset. `--dry-run` prints the track, Gradle task and bundle path without a key, Gradle or Play; `scripts/test-play-release.sh` checks it.
+
+```sh
+scripts/play-release.sh --wear --dry-run
+scripts/play-release.sh --wear --track internal
+```
+
+The Wear OS form factor must be opted in once in Play Console (*Release > Setup > Advanced settings > Form factors*) before the first Wear release. On the first real upload, a person should confirm that `edits.tracks.list` includes the `wear:` tracks; if it does not, stop and report it instead of uploading.
+
 ## Architecture
 
 ```
+engine/src/main/kotlin/com/solutions5060/aria/
+  bridge/uniffi/                  -- UniFFI-generated Kotlin bindings (from build-rust.sh)
+  service/                        -- AudioBridge, AudioSessionGate, GatewayTokenRenewal, GatewayDeviceId, DnsServers
+  originate/                      -- OriginateRefer, OriginatePushOffer
+
 app/src/main/kotlin/com/solutions5060/aria/
   AriaApplication.kt              -- App init, notification channels, phone account
   MainActivity.kt                 -- Compose entry point, notification Answer action
-  bridge/uniffi/                  -- UniFFI-generated Kotlin bindings (from build-rust.sh)
   call/
     CallManager.kt                -- Owns the call: engine events <-> Telecom connection <-> UI state
     CallStateMapping.kt           -- Pure engine-state -> Telecom/UI mapping

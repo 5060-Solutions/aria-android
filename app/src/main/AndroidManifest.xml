@@ -142,6 +142,27 @@
             </intent-filter>
         </service>
 
+        <!-- Pair results and sign-outs from the Wear OS watch -->
+        <service
+            android:name=".watch.PhoneWearListenerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:pathPrefix="/aria/" />
+            </intent-filter>
+            <!-- The watch app coming into or going out of reach -->
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.CAPABILITY_CHANGED" />
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:path="/aria_wear_app" />
+            </intent-filter>
+        </service>
+
         <!-- Active call foreground service -->
         <service
             android:name=".service.IncomingCallService"

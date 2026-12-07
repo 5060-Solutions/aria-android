@@ -14,32 +14,6 @@ import com.solutions5060.aria.R
 import com.solutions5060.aria.service.EngineManager
 import com.solutions5060.aria.ui.components.PhoneFormat
 
-/**
- * The push the gateway sends when a text arrives:
- * `{type: "sms", tenant_id, did_id, remote_number, message_id}`. Ids only;
- * the message itself is fetched through the API when the thread opens.
- */
-data class SmsPush(val tenantId: String, val didId: String, val remoteNumber: String, val messageId: String) {
-
-    companion object {
-        private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-
-        fun isUuid(value: String): Boolean = UUID.matches(value)
-
-        /** The push [data] carries, or null when it is not a well-formed SMS push. */
-        fun parse(data: Map<String, String>): SmsPush? {
-            if (data["type"] != "sms") return null
-            val tenant = data["tenant_id"] ?: return null
-            val did = data["did_id"] ?: return null
-            val number = data["remote_number"] ?: return null
-            val message = data["message_id"] ?: return null
-            if (!UUID.matches(tenant) || !UUID.matches(did) || !UUID.matches(message)) return null
-            if (!MessageNumbers.isRemoteNumber(number)) return null
-            return SmsPush(tenant.lowercase(), did.lowercase(), number, message.lowercase())
-        }
-    }
-}
-
 /** The "Messages" notification channel and the notification a text push raises. */
 object MessagingNotifier {
 
@@ -117,9 +91,7 @@ object MessagingNotifier {
      * means no match) and an inbox this seat has loaded from the PBX.
      */
     fun accepts(push: SmsPush, storedTenant: String?, knownInboxes: Set<String>): Boolean =
-        !storedTenant.isNullOrEmpty() &&
-            storedTenant.equals(push.tenantId, ignoreCase = true) &&
-            push.didId.lowercase() in knownInboxes
+        push.isFor(storedTenant) && push.didId.lowercase() in knownInboxes
 
     /** The thread a notification intent names, or null when an extra is missing, malformed or names no known inbox. */
     fun threadLink(didId: String?, number: String?, knownInboxes: Set<String>): com.solutions5060.aria.provisioning.DeepLink.OpenThread? {

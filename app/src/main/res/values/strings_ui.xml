@@ -303,4 +303,12 @@
     <string name="ui_hold_error_save">Couldn\'t save. Try again.</string>
     <string name="ui_call_hide_keypad">Hide keypad</string>
     <string name="ui_call_keypad_sent">Digits sent</string>
+    <string name="ui_settings_watch">Watch</string>
+    <string name="ui_settings_watch_add">Add this watch</string>
+    <string name="ui_settings_watch_pairing">Setting up your watch…</string>
+    <string name="ui_settings_watch_paired">Aria is set up on %1$s</string>
+    <string name="ui_settings_watch_failed_platform">Your phone system doesn\'t support watches yet. Ask your administrator.</string>
+    <string name="ui_settings_watch_failed_sign_in">The watch couldn\'t sign in. Try again.</string>
+    <string name="ui_settings_watch_failed_network">Couldn\'t reach your watch. Make sure it\'s connected and try again.</string>
+    <string name="ui_settings_watch_failed_push">The watch can\'t receive calls right now. Try again later.</string>
 </resources>

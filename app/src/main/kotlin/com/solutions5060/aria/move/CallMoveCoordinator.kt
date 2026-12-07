@@ -322,7 +322,7 @@ object CallMoveCoordinator {
     fun mayWaitForMove(remoteUri: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
         val p = pending.get() ?: return false
         return nowMillis - p.requestedAtMillis <= CallMovePolicy.PENDING_TTL_MS &&
-            p.remoteNumber != null && CallMovePolicy.sameNumber(remoteUri, p.remoteNumber)
+            p.remoteNumber?.let { CallMovePolicy.sameNumber(remoteUri, it) } == true
     }
 
     /** The label of the device a non-matching move comes from, as best the banner knows. */

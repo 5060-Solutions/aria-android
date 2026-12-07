@@ -91,14 +91,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-
-    // Include the Rust .so libraries
-    sourceSets {
-        getByName("main") {
-            jniLibs.directories.add("src/main/jniLibs")
-        }
-    }
 }
 
 kotlin {
@@ -108,6 +100,9 @@ kotlin {
 }
 
 dependencies {
+    // PBX client, auth and models shared with the watch app
+    implementation(project(":shared"))
+
     // Compose BOM (versions pinned in gradle/libs.versions.toml)
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
@@ -145,8 +140,11 @@ dependencies {
     // Splash Screen API (single system splash on every API level)
     implementation("androidx.core:core-splashscreen:1.2.0")
 
-    // JNA for UniFFI Rust bindings
-    implementation("net.java.dev.jna:jna:5.19.1@aar")
+    // The UniFFI bindings, native libraries and audio bridge (brings JNA)
+    implementation(project(":engine"))
+
+    // Wear OS Data Layer: pairing the watch from Settings.
+    implementation(libs.play.services.wearable)
 
     // CameraX + ML Kit for QR scanning
     implementation("com.google.mlkit:barcode-scanning:17.3.0")

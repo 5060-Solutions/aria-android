@@ -360,6 +360,12 @@ fun SettingsScreen(
                 // 2. Calling (PBX: DND, forwarding, …)
                 callingSection()
 
+                if (fixture == null) {
+                    RowGroup(title = stringResource(R.string.ui_settings_watch)) {
+                        WatchSettingsRow()
+                    }
+                }
+
                 // 4. Appearance
                 RowGroup(title = stringResource(R.string.ui_settings_appearance)) {
                     SectionCard {
