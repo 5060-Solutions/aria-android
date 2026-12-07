@@ -113,7 +113,7 @@ dependencies {
     implementation(libs.activity.compose)
     // Firebase and Play services bring in Fragment 1.1 transitively; permission requests through
     // registerForActivityResult need 1.3 or later (the phone resolves 1.5.4 through AppCompat).
-    implementation("androidx.fragment:fragment:1.5.4")
+    implementation("androidx.fragment:fragment:1.9.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
 
