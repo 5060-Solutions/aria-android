@@ -260,7 +260,6 @@ app/src/main/kotlin/com/solutions5060/aria/
 |-----------|-----------|
 | Desktop softphone | [aria](https://github.com/5060-Solutions/aria) |
 | RTP media engine | [rtp-engine](https://github.com/5060-Solutions/rtp-engine) |
-| SIP protocol library | [aria-sip-core](https://github.com/5060-Solutions/aria-sip-core) |
 | Push gateway | [aria-push-gateway](https://github.com/5060-Solutions/aria-push-gateway) |
 | Mobile core (Rust) | [aria-mobile-core](https://github.com/5060-Solutions/aria-mobile-core) |
 | iOS app | [aria-ios](https://github.com/5060-Solutions/aria-ios) |
