@@ -185,7 +185,6 @@
     <string name="ui_settings_sign_out">Se déconnecter</string>
     <string name="ui_settings_sign_out_title">Se déconnecter ?</string>
     <string name="ui_settings_sign_out_body">Pour vous reconnecter, il faudra scanner un code QR ou ouvrir un lien de configuration. L\'historique des appels de ce téléphone est effacé.</string>
-    <string name="ui_settings_device">Appareil</string>
     <string name="ui_settings_missing_fields">Informations de compte manquantes. Scannez un code QR pour configurer.</string>
     <string name="ui_onboarding_welcome">Bienvenue dans Aria</string>
     <string name="ui_onboarding_tagline">Votre téléphone professionnel sur votre mobile. Appels, messagerie et transferts depuis votre poste Aria.</string>

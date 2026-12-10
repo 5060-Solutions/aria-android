@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -45,6 +47,13 @@ import androidx.core.content.edit
 import com.solutions5060.aria.AppLanguage
 import com.solutions5060.aria.AriaApplication
 import com.solutions5060.aria.R
+import com.solutions5060.aria.hold.HoldForMeCoordinator
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.solutions5060.aria.ui.connection.DiagnosticsRow
+import com.solutions5060.aria.ui.forwarding.SelfServiceViewModel
+import com.solutions5060.aria.ui.recordings.RecordingsRow
+import com.solutions5060.aria.ui.security.AppLockRow
+import com.solutions5060.aria.ui.security.RequireEncryptionRow
 import com.solutions5060.aria.provisioning.DEFAULT_SIP_TRANSPORT
 import com.solutions5060.aria.provisioning.defaultSipPort
 import com.solutions5060.aria.security.SecurePrefs
@@ -83,10 +92,14 @@ private const val PREFS_NAME = "aria_prefs"
 @Composable
 fun SettingsScreen(
     onSignOut: () -> Unit = {},
+    onOpenForwarding: () -> Unit = {},
+    onOpenCallHandoff: () -> Unit = {},
+    onOpenRecordings: () -> Unit = {},
     onOpenTranscription: () -> Unit = {},
     onOpenTranscripts: () -> Unit = {},
-    /** The PBX-side Calling group (DND, forwarding, …); see CallingSection. */
-    callingSection: @Composable () -> Unit = {},
+    onOpenCodecs: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
+    selfService: SelfServiceViewModel = viewModel(),
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
@@ -257,6 +270,189 @@ fun SettingsScreen(
         connection.toRegistrationStatus()
     }
     val appearance by UiPreferences.appearance(context).collectAsState()
+    LaunchedEffect(Unit) { selfService.refresh() }
+    // Fixture mode shows no watch: it never touches the Data Layer.
+    val watch = if (fixture == null) rememberWatchSettingsState() else null
+    val holdForMeAvailable by HoldForMeCoordinator.available.collectAsState()
+    val groups = SettingsLayout.groups(
+        SettingsInputs(
+            signedIn = sipUsername.isNotEmpty(),
+            hasError = errorMessage != null,
+            watchShown = watch?.shown == true,
+            holdForMeAvailable = holdForMeAvailable,
+            wallpaperColorsSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+            hasDeviceId = deviceId != null,
+            hasExtensionId = extensionId != null,
+        ),
+    )
+
+    // One row of a group; which rows show, and in what order, is SettingsLayout.
+    @Composable
+    fun SettingsRowContent(row: SettingsRow) {
+        when (row) {
+            SettingsRow.PROFILE -> SectionCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                ) {
+                    Avatar(sipDisplayName.ifBlank { null }, key = sipUsername, size = 56.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                        Text(
+                            sipDisplayName.ifBlank { stringResource(R.string.ui_settings_no_account) },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        if (sipUsername.isNotEmpty()) {
+                            Text(
+                                stringResource(R.string.ui_settings_ext_domain, sipUsername, sipDomain),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            modifier = Modifier.padding(top = Spacing.xxs),
+                        ) {
+                            StatusDot(status)
+                            Text(
+                                stringResource(status.label),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            SettingsRow.LAST_ERROR -> AriaListItem(
+                headline = stringResource(R.string.ui_connection_last_error),
+                supporting = errorMessage.orEmpty(),
+                leading = {
+                    RowIcon(
+                        AriaIcons.Error,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        container = MaterialTheme.colorScheme.errorContainer,
+                    )
+                },
+            )
+            SettingsRow.SERVER -> AriaListItem(
+                headline = stringResource(R.string.ui_settings_server),
+                supporting = sipRegistrar.ifEmpty { sipDomain },
+                leading = { RowIcon(AriaIcons.Server) },
+            )
+            SettingsRow.CONNECT_OR_SCAN -> Row(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                modifier = Modifier.padding(top = Spacing.xs),
+            ) {
+                if (!isRegistered || errorMessage != null) {
+                    AriaButton(
+                        text = stringResource(if (isRegistered) R.string.ui_connection_reconnect else R.string.ui_settings_connect),
+                        onClick = { performLogin() },
+                        style = AriaButtonStyle.Standard,
+                        icon = AriaIcons.Sync,
+                        loading = isConnecting,
+                        enabled = sipUsername.isNotEmpty() && sipDomain.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                AriaButton(
+                    text = stringResource(if (sipUsername.isEmpty()) R.string.ui_settings_scan_qr else R.string.ui_settings_rescan_qr),
+                    onClick = { showQRScanner = true },
+                    style = AriaButtonStyle.Standard,
+                    icon = AriaIcons.QrScan,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            SettingsRow.DO_NOT_DISTURB -> DoNotDisturbRow(selfService)
+            SettingsRow.FORWARDING -> ForwardingRow(selfService, onOpenForwarding)
+            SettingsRow.CALL_HANDOFF -> CallHandoffRow(onOpen = onOpenCallHandoff)
+            SettingsRow.HOLD_GREETING -> HoldForMeRow()
+            SettingsRow.CALLER_VERIFICATION -> CallerVerificationRow()
+            SettingsRow.ADD_WATCH -> watch?.let { WatchSettingsRow(it.status) }
+            SettingsRow.APP_LOCK -> AppLockRow()
+            SettingsRow.REQUIRE_ENCRYPTION -> RequireEncryptionRow()
+            SettingsRow.RECORDINGS -> RecordingsRow(onOpen = onOpenRecordings)
+            SettingsRow.ON_DEVICE_TRANSCRIPTION -> AriaListItem(
+                headline = stringResource(R.string.ui_settings_on_device),
+                supporting = stringResource(R.string.ui_settings_on_device_desc),
+                leading = { RowIcon(AriaIcons.Transcribe) },
+                trailing = { AriaIcon(AriaIcons.ChevronRight, null) },
+                onClick = onOpenTranscription,
+                shape = RowShape.Pill,
+            )
+            SettingsRow.TRANSCRIPTS -> AriaListItem(
+                headline = stringResource(R.string.ui_settings_transcripts),
+                supporting = stringResource(R.string.ui_settings_transcripts_desc),
+                leading = { RowIcon(AriaIcons.Transcript) },
+                trailing = { AriaIcon(AriaIcons.ChevronRight, null) },
+                onClick = onOpenTranscripts,
+                shape = RowShape.Pill,
+            )
+            SettingsRow.THEME -> SectionCard {
+                Text(
+                    stringResource(R.string.ui_settings_theme),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(bottom = Spacing.sm),
+                )
+                ConnectedToggleGroup(
+                    options = listOf(
+                        ToggleOption(stringResource(R.string.ui_settings_theme_system)),
+                        ToggleOption(stringResource(R.string.ui_settings_theme_light)),
+                        ToggleOption(stringResource(R.string.ui_settings_theme_dark)),
+                    ),
+                    selectedIndex = appearance.themeMode.ordinal,
+                    onSelect = { UiPreferences.setThemeMode(context, ThemeMode.entries[it]) },
+                    fill = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            SettingsRow.LANGUAGE -> LanguagePicker()
+            SettingsRow.WALLPAPER_COLORS -> AriaSwitchRow(
+                headline = stringResource(R.string.ui_settings_wallpaper_colors),
+                supporting = stringResource(R.string.ui_settings_wallpaper_colors_desc),
+                checked = appearance.dynamicColor,
+                onCheckedChange = { UiPreferences.setDynamicColor(context, it) },
+                leading = { RowIcon(AriaIcons.Palette) },
+            )
+            SettingsRow.CODECS -> CodecsRow(onOpen = onOpenCodecs)
+            SettingsRow.TRANSPORT -> AriaListItem(
+                headline = stringResource(R.string.ui_connection_transport),
+                supporting = "${sipTransport.uppercase()} · $sipPort",
+                leading = { RowIcon(AriaIcons.Secure) },
+            )
+            SettingsRow.DIAGNOSTICS -> DiagnosticsRow(onOpen = onOpenDiagnostics)
+            SettingsRow.DEVICE_ID -> deviceId?.let { id ->
+                CopyableIdRow(stringResource(R.string.ui_settings_device_id), id, AriaIcons.Diagnostics)
+            }
+            SettingsRow.EXTENSION_ID -> extensionId?.let { id ->
+                CopyableIdRow(stringResource(R.string.ui_settings_extension_id), id, AriaIcons.Person)
+            }
+            SettingsRow.VERSION -> AriaListItem(
+                headline = stringResource(R.string.ui_settings_version),
+                supporting = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                leading = { RowIcon(AriaIcons.Info) },
+            )
+            SettingsRow.DEVELOPER -> AriaListItem(
+                headline = stringResource(R.string.ui_settings_developer),
+                supporting = "5060 Solutions",
+                leading = {
+                    Image(
+                        painterResource(R.drawable.ic_aria_logo),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(Sizes.avatar)
+                            .clip(AriaShapes.chip),
+                    )
+                },
+            )
+            SettingsRow.SIGN_OUT -> AriaButton(
+                text = stringResource(R.string.ui_settings_sign_out),
+                onClick = { showSignOutDialog = true },
+                style = AriaButtonStyle.Destructive,
+                icon = AriaIcons.Logout,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
 
     AriaScreen(title = stringResource(R.string.ui_tab_settings)) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
@@ -272,199 +468,23 @@ fun SettingsScreen(
                     .padding(bottom = Spacing.xxl),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sectionGap),
             ) {
-                // 1. Account
-                RowGroup(title = stringResource(R.string.ui_settings_account)) {
-                    SectionCard {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                for ((group, rows) in groups) {
+                    key(group) {
+                        // Sign out has no title, so no header: just the button.
+                        RowGroup(
+                            title = group.title?.let { stringResource(it) },
+                            modifier = Modifier.testTag(SettingsTags.group(group)),
                         ) {
-                            Avatar(sipDisplayName.ifBlank { null }, key = sipUsername, size = 56.dp)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                                Text(
-                                    sipDisplayName.ifBlank { stringResource(R.string.ui_settings_no_account) },
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                if (sipUsername.isNotEmpty()) {
-                                    Text(
-                                        stringResource(R.string.ui_settings_ext_domain, sipUsername, sipDomain),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                                    modifier = Modifier.padding(top = Spacing.xxs),
-                                ) {
-                                    StatusDot(status)
-                                    Text(
-                                        stringResource(status.label),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
+                            rows.forEach { row -> SettingsRowContent(row) }
                         }
                     }
-                    errorMessage?.let { error ->
-                        AriaListItem(
-                            headline = stringResource(R.string.ui_connection_last_error),
-                            supporting = error,
-                            leading = {
-                                RowIcon(
-                                    AriaIcons.Error,
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    container = MaterialTheme.colorScheme.errorContainer,
-                                )
-                            },
-                        )
-                    }
-                    if (sipUsername.isNotEmpty()) {
-                        AriaListItem(
-                            headline = stringResource(R.string.ui_settings_server),
-                            supporting = sipRegistrar.ifEmpty { sipDomain },
-                            leading = { RowIcon(AriaIcons.Server) },
-                        )
-                        AriaListItem(
-                            headline = stringResource(R.string.ui_connection_transport),
-                            supporting = "${sipTransport.uppercase()} · $sipPort",
-                            leading = { RowIcon(AriaIcons.Secure) },
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        modifier = Modifier.padding(top = Spacing.xs),
-                    ) {
-                        if (!isRegistered || errorMessage != null) {
-                            AriaButton(
-                                text = stringResource(if (isRegistered) R.string.ui_connection_reconnect else R.string.ui_settings_connect),
-                                onClick = { performLogin() },
-                                style = AriaButtonStyle.Standard,
-                                icon = AriaIcons.Sync,
-                                loading = isConnecting,
-                                enabled = sipUsername.isNotEmpty() && sipDomain.isNotEmpty(),
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        AriaButton(
-                            text = stringResource(if (sipUsername.isEmpty()) R.string.ui_settings_scan_qr else R.string.ui_settings_rescan_qr),
-                            onClick = { showQRScanner = true },
-                            style = AriaButtonStyle.Standard,
-                            icon = AriaIcons.QrScan,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-
-                // 2. Calling (PBX: DND, forwarding, …)
-                callingSection()
-
-                if (fixture == null) {
-                    WatchSettingsGroup(title = stringResource(R.string.ui_settings_watch))
-                }
-
-                // 4. Appearance
-                RowGroup(title = stringResource(R.string.ui_settings_appearance)) {
-                    SectionCard {
-                        Text(
-                            stringResource(R.string.ui_settings_theme),
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(bottom = Spacing.sm),
-                        )
-                        ConnectedToggleGroup(
-                            options = listOf(
-                                ToggleOption(stringResource(R.string.ui_settings_theme_system)),
-                                ToggleOption(stringResource(R.string.ui_settings_theme_light)),
-                                ToggleOption(stringResource(R.string.ui_settings_theme_dark)),
-                            ),
-                            selectedIndex = appearance.themeMode.ordinal,
-                            onSelect = { UiPreferences.setThemeMode(context, ThemeMode.entries[it]) },
-                            fill = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    LanguagePicker()
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        AriaSwitchRow(
-                            headline = stringResource(R.string.ui_settings_wallpaper_colors),
-                            supporting = stringResource(R.string.ui_settings_wallpaper_colors_desc),
-                            checked = appearance.dynamicColor,
-                            onCheckedChange = { UiPreferences.setDynamicColor(context, it) },
-                            leading = { RowIcon(AriaIcons.Palette) },
-                        )
-                    }
-                }
-
-                // 5. Transcription
-                RowGroup(title = stringResource(R.string.ui_settings_transcription)) {
-                    AriaListItem(
-                        headline = stringResource(R.string.ui_settings_on_device),
-                        supporting = stringResource(R.string.ui_settings_on_device_desc),
-                        leading = { RowIcon(AriaIcons.Transcribe) },
-                        trailing = { AriaIcon(AriaIcons.ChevronRight, null) },
-                        onClick = onOpenTranscription,
-                        shape = RowShape.Pill,
-                    )
-                    AriaListItem(
-                        headline = stringResource(R.string.ui_settings_transcripts),
-                        supporting = stringResource(R.string.ui_settings_transcripts_desc),
-                        leading = { RowIcon(AriaIcons.Transcript) },
-                        trailing = { AriaIcon(AriaIcons.ChevronRight, null) },
-                        onClick = onOpenTranscripts,
-                        shape = RowShape.Pill,
-                    )
-                }
-
-                // 6. Diagnostics
-                if (deviceId != null || extensionId != null) {
-                    RowGroup(title = stringResource(R.string.ui_settings_device)) {
-                        deviceId?.let { id ->
-                            CopyableIdRow(stringResource(R.string.ui_settings_device_id), id, AriaIcons.Diagnostics)
-                        }
-                        extensionId?.let { id ->
-                            CopyableIdRow(stringResource(R.string.ui_settings_extension_id), id, AriaIcons.Person)
-                        }
-                    }
-                }
-
-                // 7. About
-                RowGroup(title = stringResource(R.string.ui_settings_about)) {
-                    AriaListItem(
-                        headline = stringResource(R.string.ui_settings_version),
-                        supporting = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                        leading = { RowIcon(AriaIcons.Info) },
-                    )
-                    AriaListItem(
-                        headline = stringResource(R.string.ui_settings_developer),
-                        supporting = "5060 Solutions",
-                        leading = {
-                            Image(
-                                painterResource(R.drawable.ic_aria_logo),
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(Sizes.avatar)
-                                    .clip(AriaShapes.chip),
-                            )
-                        },
-                    )
-                }
-
-                if (sipUsername.isNotEmpty()) {
-                    AriaButton(
-                        text = stringResource(R.string.ui_settings_sign_out),
-                        onClick = { showSignOutDialog = true },
-                        style = AriaButtonStyle.Destructive,
-                        icon = AriaIcons.Logout,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
         }
     }
 }
 
-/** The widest the settings column gets; on a tablet it is centred rather than stretched. */
+/** The widest the settings column gets; on a tablet it is centered rather than stretched. */
 internal val SettingsMaxWidth = 640.dp
 
 /** An identifier row: shortened, tap to copy (clears from the clipboard after a minute). */

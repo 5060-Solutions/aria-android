@@ -53,6 +53,8 @@ import com.solutions5060.aria.ui.call.CallScreenTags
 import com.solutions5060.aria.ui.call.KeypadTags
 import com.solutions5060.aria.ui.forwarding.ForwardingTags
 import com.solutions5060.aria.ui.settings.CallingSectionTags
+import com.solutions5060.aria.ui.settings.SettingsGroup
+import com.solutions5060.aria.ui.settings.SettingsTags
 import com.solutions5060.aria.ui.setup.ManualSetupTags
 import org.hamcrest.Matchers.allOf
 import org.junit.After
@@ -205,6 +207,28 @@ class AriaUiTest {
         } finally {
             Intents.release()
         }
+    }
+
+    // ── Settings order ────────────────────────────────────────────────
+
+    @Test
+    fun settingsGroupsRunTopToBottomInOrder() {
+        launch("main", tab = "settings")
+        // The fixture has no watch: its group is left out, header and all.
+        compose.onNodeWithTag(SettingsTags.group(SettingsGroup.WATCH)).assertDoesNotExist()
+        compose.onNodeWithText(str(R.string.ui_settings_watch)).assertDoesNotExist()
+        val expected = SettingsGroup.entries - SettingsGroup.WATCH
+        // positionInRoot is unclipped, so groups below the fold still have a real top.
+        val tops = expected.map { group ->
+            compose.onNodeWithTag(SettingsTags.group(group)).fetchSemanticsNode().positionInRoot.y
+        }
+        assertEquals(tops.sorted(), tops)
+        // Codecs moved from Calling to Advanced; Sign out is last.
+        compose.onNode(
+            hasTestTag(CallingSectionTags.CODECS) and
+                hasAnyAncestor(hasTestTag(SettingsTags.group(SettingsGroup.ADVANCED))),
+        ).assertExists()
+        compose.onNodeWithText(str(R.string.ui_settings_sign_out)).performScrollTo().assertIsDisplayed()
     }
 
     // ── Do Not Disturb and forwarding ─────────────────────────────────

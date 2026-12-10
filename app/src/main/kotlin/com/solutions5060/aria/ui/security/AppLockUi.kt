@@ -1,6 +1,8 @@
 package com.solutions5060.aria.ui.security
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,7 +29,6 @@ import com.solutions5060.aria.security.AppLockAvailability
 import com.solutions5060.aria.ui.components.AriaSwitchRow
 import com.solutions5060.aria.ui.components.ConnectedToggleGroup
 import com.solutions5060.aria.ui.components.EmptyState
-import com.solutions5060.aria.ui.components.RowGroup
 import com.solutions5060.aria.ui.components.RowIcon
 import com.solutions5060.aria.ui.components.SectionCard
 import com.solutions5060.aria.ui.components.ToggleOption
@@ -88,22 +89,17 @@ internal fun AppLockGateContent(covered: Boolean, modifier: Modifier = Modifier,
     }
 }
 
-/**
- * Settings > Security: the app lock (off by default) and "Require
- * encryption" (off by default; desktop's default is best-effort encryption
- * too).
- */
+/** Settings > Security: the app lock (off by default) and, while it is on, how soon it locks. */
 @Composable
-fun SecuritySection() {
+fun AppLockRow() {
     val context = LocalContext.current
     val lock = remember { AppLock.get(context) }
     val scope = rememberCoroutineScope()
     var lockOn by remember { mutableStateOf(lock.isEnabled) }
     var timeout by remember { mutableIntStateOf(lock.timeoutSeconds) }
-    var requireEncryption by remember { mutableStateOf(RequireEncryption.isEnabled(context)) }
     val available = lock.availability() == AppLockAvailability.AVAILABLE
 
-    RowGroup(title = stringResource(R.string.settings_security)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.rowGap)) {
         AriaSwitchRow(
             headline = stringResource(R.string.app_lock_title),
             supporting = stringResource(if (available || lockOn) R.string.app_lock_desc else R.string.app_lock_unavailable),
@@ -142,16 +138,26 @@ fun SecuritySection() {
                 )
             }
         }
-        AriaSwitchRow(
-            headline = stringResource(R.string.require_encryption_title),
-            supporting = stringResource(R.string.require_encryption_desc),
-            checked = requireEncryption,
-            onCheckedChange = {
-                requireEncryption = it
-                RequireEncryption.setEnabled(context, it)
-            },
-            leading = { RowIcon(AriaIcons.Secure) },
-            modifier = Modifier.testTag(SecurityTags.REQUIRE_ENCRYPTION),
-        )
     }
+}
+
+/**
+ * Settings > Security: "Require encryption" (off by default; desktop's
+ * default is best-effort encryption too).
+ */
+@Composable
+fun RequireEncryptionRow() {
+    val context = LocalContext.current
+    var requireEncryption by remember { mutableStateOf(RequireEncryption.isEnabled(context)) }
+    AriaSwitchRow(
+        headline = stringResource(R.string.require_encryption_title),
+        supporting = stringResource(R.string.require_encryption_desc),
+        checked = requireEncryption,
+        onCheckedChange = {
+            requireEncryption = it
+            RequireEncryption.setEnabled(context, it)
+        },
+        leading = { RowIcon(AriaIcons.Secure) },
+        modifier = Modifier.testTag(SecurityTags.REQUIRE_ENCRYPTION),
+    )
 }

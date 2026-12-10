@@ -75,7 +75,6 @@
     <string name="codec_pcma_desc">Calidad telefónica estándar (internacional)</string>
     <string name="codec_g729_desc">Poco ancho de banda, menor calidad</string>
     <string name="call_dropped_connection_lost">Llamada cortada: se perdió la conexión</string>
-    <string name="diag_section">Diagnóstico</string>
     <string name="diag_title">Diagnóstico de conexión</string>
     <string name="diag_row_desc">Registro, gateway, red y calidad de llamada</string>
     <string name="diag_registration">Registro</string>
@@ -112,7 +111,8 @@
     <string name="diag_copy">Copiar diagnóstico</string>
     <string name="diag_copied">Diagnóstico copiado</string>
     <string name="diag_reconnect">Reconectar</string>
-    <string name="settings_audio_recording">Audio y grabación</string>
+    <string name="settings_recording_transcription">Grabación y transcripción</string>
+    <string name="settings_advanced">Avanzado</string>
     <string name="recordings_title">Grabaciones de llamadas</string>
     <string name="recordings_row_desc">Guardadas solo en este teléfono</string>
     <string name="recordings_empty_title">No hay grabaciones</string>

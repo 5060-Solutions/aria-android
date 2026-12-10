@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import com.solutions5060.aria.AppScope
 import com.solutions5060.aria.R
 import com.solutions5060.aria.ui.components.AriaSwitchRow
-import com.solutions5060.aria.ui.components.RowGroup
 import com.solutions5060.aria.watch.WatchPairError
 import com.solutions5060.aria.watch.WatchPairing
 import com.solutions5060.aria.watch.WatchPairingStatus
@@ -23,31 +22,38 @@ import com.solutions5060.aria.watch.WatchPresence
 import com.solutions5060.aria.watch.WatchSetupRules
 import kotlinx.coroutines.launch
 
+/** The live pairing state, and whether Settings shows its Watch group at all. */
+class WatchSettingsState(val shown: Boolean, val status: WatchPairingStatus)
+
 /**
- * The "Watch" group for the live app: reads the process-wide pairing controller.
- * Shown only while a watch with Aria is connected, a watch is paired, or one is
- * being set up.
+ * Follows the process-wide pairing controller and the connected watches. The
+ * Watch group shows only while a watch with Aria is connected, a watch is
+ * paired, or one is being set up ([WatchSetupRules.showSettings]).
  */
 @Composable
-fun WatchSettingsGroup(title: String) {
+fun rememberWatchSettingsState(): WatchSettingsState {
     val context = LocalContext.current
     val controller = remember { WatchPairing.controller(context) }
     val status by controller.status.collectAsState()
     val watches by WatchPresence.watches.collectAsState()
     LaunchedEffect(Unit) { controller.refresh() }
     DisposableEffect(Unit) { onDispose(WatchPresence.listen(context)) }
-    if (!WatchSetupRules.showSettings(watches, status)) return
-    RowGroup(title = title) {
-        WatchSection(
-            status = status,
-            onToggle = { on ->
-                // The app scope, so leaving Settings does not abandon a pairing in progress.
-                AppScope.scope.launch {
-                    if (on) WatchPairing.pairAndReport(context, null) else WatchPairing.unpairByUser(context)
-                }
-            },
-        )
-    }
+    return WatchSettingsState(WatchSetupRules.showSettings(watches, status), status)
+}
+
+/** "Add this watch", wired to pairing in the app scope. */
+@Composable
+fun WatchSettingsRow(status: WatchPairingStatus) {
+    val context = LocalContext.current
+    WatchSection(
+        status = status,
+        onToggle = { on ->
+            // The app scope, so leaving Settings does not abandon a pairing in progress.
+            AppScope.scope.launch {
+                if (on) WatchPairing.pairAndReport(context, null) else WatchPairing.unpairByUser(context)
+            }
+        },
+    )
 }
 
 /** One switch, "Add this watch". Whether to show it at all is [WatchSetupRules.showSettings]. */
