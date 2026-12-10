@@ -488,14 +488,21 @@ private fun MainApp(
             val holdAvailable by com.solutions5060.aria.hold.HoldForMeCoordinator.available.collectAsState()
             val holdWaits by com.solutions5060.aria.hold.HoldForMeCoordinator.waits.collectAsState()
             val holdNotice by com.solutions5060.aria.hold.HoldForMeCoordinator.notice.collectAsState()
+            // "Use Aria on your watch?" sits at the top of the home (keypad) screen only.
+            val watchCard = if (fixture == null && currentRoute == "dialer") {
+                com.solutions5060.aria.ui.settings.rememberWatchSetupCard().value
+            } else {
+                null
+            }
             val bannersShown = moveShown.isNotEmpty() ||
-                (holdAvailable && holdWaits.values.any { it.isOpen }) || holdNotice != null
+                (holdAvailable && holdWaits.values.any { it.isOpen }) || holdNotice != null || watchCard != null
             androidx.compose.foundation.layout.Column(
                 if (bannersShown) Modifier.statusBarsPadding() else Modifier,
             ) {
                 com.solutions5060.aria.ui.move.CallMoveBanner()
                 com.solutions5060.aria.ui.hold.HoldWaitCards()
                 com.solutions5060.aria.ui.hold.HoldNoticeBanner(onCallAgain = { placeCall(it) })
+                watchCard?.let { com.solutions5060.aria.ui.settings.WatchSetupCardBanner(it) }
             }
             val moveSnackbar = com.solutions5060.aria.ui.components.LocalSnackbarHostState.current
             val moveTexts = com.solutions5060.aria.move.MoveMessage.entries.associateWith { stringResource(moveMessageRes(it)) }

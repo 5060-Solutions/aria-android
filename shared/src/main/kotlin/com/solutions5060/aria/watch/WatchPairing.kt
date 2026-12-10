@@ -18,6 +18,37 @@ object WatchPaths {
 
     /** Message, watch to phone: a [WatchPairingState] with paired = false. */
     const val WATCH_SIGNED_OUT = "/aria/watch-signed-out"
+
+    /** Message, watch to phone, empty: an unpaired watch asks the phone to offer setup. */
+    const val SETUP_REQUEST = "/aria/setup-request"
+
+    /** Message, phone to watch: a [WatchSetupAnswer] to [SETUP_REQUEST]. */
+    const val SETUP_REQUEST_RESULT = "/aria/setup-request-result"
+}
+
+/**
+ * The phone's answer to a watch's setup request. The phone never pairs on a
+ * request: it only offers setup, and the user taps on the phone.
+ */
+enum class WatchSetupAnswer(val wire: String) {
+    /** The phone posted "Set up Aria on your watch?". */
+    NOTIFIED("notified"),
+
+    /** The phone could not ask (signed out, or notifications off): open Aria on the phone. */
+    OPEN_PHONE("open_phone"),
+    ;
+
+    /** `{"answer":"<wire>"}` in UTF-8. */
+    fun toBytes(): ByteArray = JSONObject().put("answer", wire).toString().toByteArray(Charsets.UTF_8)
+
+    companion object {
+        fun fromBytes(bytes: ByteArray): WatchSetupAnswer? = try {
+            val wire = JSONObject(String(bytes, Charsets.UTF_8)).optString("answer")
+            entries.firstOrNull { it.wire == wire }
+        } catch (_: org.json.JSONException) {
+            null
+        }
+    }
 }
 
 private fun JSONObject.optNonBlank(key: String): String? =

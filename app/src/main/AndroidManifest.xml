@@ -193,6 +193,11 @@
             android:name=".hold.HoldWaitActionReceiver"
             android:exported="false" />
 
+        <!-- "Set up Aria on your watch?" notification's Set up action -->
+        <receiver
+            android:name=".watch.WatchSetupActionReceiver"
+            android:exported="false" />
+
     </application>
 
 </manifest>

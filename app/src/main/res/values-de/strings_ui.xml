@@ -281,4 +281,16 @@
     <string name="ui_settings_watch_failed_sign_in">Die Uhr konnte sich nicht anmelden. Versuchen Sie es erneut.</string>
     <string name="ui_settings_watch_failed_network">Ihre Uhr ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut.</string>
     <string name="ui_settings_watch_failed_push">Die Uhr kann gerade keine Anrufe empfangen. Versuchen Sie es später erneut.</string>
+    <string name="watch_setup_card_title">Aria auf Ihrer %1$s verwenden?</string>
+    <string name="watch_setup_card_title_generic">Aria auf Ihrer Uhr verwenden?</string>
+    <string name="watch_setup_card_body">Anrufe, Mailbox und Nachrichten am Handgelenk.</string>
+    <string name="watch_setup_set_up">Einrichten</string>
+    <string name="watch_setup_not_now">Nicht jetzt</string>
+    <string name="watch_setup_try_again">Erneut versuchen</string>
+    <string name="watch_setup_notification_title">Aria auf Ihrer Uhr einrichten?</string>
+    <string name="watch_setup_notification_body">Ihre %1$s möchte Aria verwenden. Tippen Sie auf Einrichten, um sie mit dem Konto dieses Telefons anzumelden.</string>
+    <string name="watch_setup_notification_body_generic">Ihre Uhr möchte Aria verwenden. Tippen Sie auf Einrichten, um sie mit dem Konto dieses Telefons anzumelden.</string>
+    <string name="watch_setup_failed_title">Ihre Uhr konnte nicht eingerichtet werden</string>
+    <string name="watch_setup_channel">Einrichtung der Uhr</string>
+    <string name="watch_setup_channel_desc">Wenn Ihre Uhr Aria verwenden möchte</string>
 </resources>

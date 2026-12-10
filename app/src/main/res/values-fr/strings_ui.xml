@@ -283,4 +283,16 @@
     <string name="ui_settings_watch_failed_sign_in">La montre n\'a pas pu se connecter. Réessayez.</string>
     <string name="ui_settings_watch_failed_network">Impossible de joindre votre montre. Vérifiez qu\'elle est connectée et réessayez.</string>
     <string name="ui_settings_watch_failed_push">La montre ne peut pas recevoir d\'appels pour le moment. Réessayez plus tard.</string>
+    <string name="watch_setup_card_title">Utiliser Aria sur votre %1$s ?</string>
+    <string name="watch_setup_card_title_generic">Utiliser Aria sur votre montre ?</string>
+    <string name="watch_setup_card_body">Appels, messagerie vocale et messages à votre poignet.</string>
+    <string name="watch_setup_set_up">Configurer</string>
+    <string name="watch_setup_not_now">Pas maintenant</string>
+    <string name="watch_setup_try_again">Réessayer</string>
+    <string name="watch_setup_notification_title">Configurer Aria sur votre montre ?</string>
+    <string name="watch_setup_notification_body">Votre %1$s souhaite utiliser Aria. Touchez Configurer pour la connecter avec le compte de ce téléphone.</string>
+    <string name="watch_setup_notification_body_generic">Votre montre souhaite utiliser Aria. Touchez Configurer pour la connecter avec le compte de ce téléphone.</string>
+    <string name="watch_setup_failed_title">Impossible de configurer votre montre</string>
+    <string name="watch_setup_channel">Configuration de la montre</string>
+    <string name="watch_setup_channel_desc">Quand votre montre souhaite utiliser Aria</string>
 </resources>

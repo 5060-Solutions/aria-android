@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A connected watch that has Aria installed. */
@@ -99,11 +101,33 @@ class WatchPairingController(
         }
     }
 
-    /** Sends the account to the watch and waits for its answer, up to the timeout. */
-    suspend fun pair() {
-        val node = nodeOrNull()
+    private val pairLock = Mutex()
+
+    /**
+     * Sends the account to the watch and waits for its answer, up to the timeout.
+     * [nodeId] picks the watch (the one a card or a setup request named); without
+     * it, the nearest watch with Aria. A call while a pairing is running waits for
+     * that one and returns without pairing again (a card tap and a notification
+     * tap at the same time pair once).
+     */
+    suspend fun pair(nodeId: String? = null) {
+        if (!pairLock.tryLock()) {
+            pairLock.withLock { }
+            return
+        }
+        try {
+            pairLocked(nodeId)
+        } finally {
+            pairLock.unlock()
+        }
+    }
+
+    private suspend fun pairLocked(nodeId: String?) {
+        val node = if (nodeId == null) nodeOrNull() else reachableOrNull(nodeId)
         if (node == null) {
-            _status.value = WatchPairingStatus.NoWatch
+            // A named watch that went out of reach is a failure the user can retry; with
+            // no watch named, there is simply no watch.
+            _status.value = if (nodeId == null) WatchPairingStatus.NoWatch else WatchPairingStatus.Failed(WatchPairError.NETWORK)
             return
         }
         val generation = WatchPairingRules.nextGeneration(store.generation, clock())
@@ -247,6 +271,13 @@ class WatchPairingController(
         store.nodeId = null
         store.paired = false
         _status.value = WatchPairingStatus.Off
+    }
+
+    private suspend fun reachableOrNull(nodeId: String): WatchNode? = try {
+        link.reachableNodes().firstOrNull { it.id == nodeId }
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        null
     }
 
     private suspend fun nodeOrNull(): WatchNode? = try {

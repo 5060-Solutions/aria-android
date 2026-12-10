@@ -108,6 +108,48 @@ object WatchPairing {
         }
     }
 
+    /**
+     * Pairs the watch with [nodeId] (the nearest watch when null) and, once paired,
+     * tells the PBX it is connected. Returns how the pairing ended.
+     */
+    suspend fun pairAndReport(context: Context, nodeId: String?): WatchPairingStatus {
+        val appContext = context.applicationContext
+        val controller = controller(appContext)
+        controller.pair(nodeId)
+        val result = controller.status.value
+        // Paired just now: the watch is connected, so tell the PBX.
+        if (result is WatchPairingStatus.Paired) connectedSync(appContext).onLink(true)
+        return result
+    }
+
+    @Volatile
+    private var offerInstance: WatchSetupOffer? = null
+
+    /** The home card's state and buttons. */
+    fun setupOffer(context: Context): WatchSetupOffer {
+        val appContext = context.applicationContext
+        return offerInstance ?: synchronized(this) {
+            offerInstance ?: WatchSetupOffer(
+                watches = WatchPresence.watches,
+                status = controller(appContext).status,
+                dismissals = PrefsWatchSetupDismissals(appContext),
+                pair = { nodeId -> pairAndReport(appContext, nodeId) },
+            ).also { offerInstance = it }
+        }
+    }
+
+    /** A watch's setup request and the notification's action. */
+    fun setupRequests(context: Context): WatchSetupRequests {
+        val appContext = context.applicationContext
+        return WatchSetupRequests(
+            link = GmsWatchLink(appContext),
+            signedIn = { currentAccountId(appContext) != null },
+            canNotify = { AndroidWatchSetupNotifier.canNotify(appContext) },
+            notifier = AndroidWatchSetupNotifier(appContext),
+            pair = { nodeId -> pairAndReport(appContext, nodeId) },
+        )
+    }
+
     @Volatile
     private var syncInstance: WatchConnectedSync? = null
 

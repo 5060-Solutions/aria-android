@@ -6,7 +6,7 @@ import com.google.android.gms.wearable.WearableListenerService
 import com.solutions5060.aria.AppScope
 import kotlinx.coroutines.launch
 
-/** Receives the watch's answers (the pair result, a watch-side sign-out) and whether the watch is connected. */
+/** Receives the watch's answers (the pair result, a watch-side sign-out, a setup request) and whether the watch is connected. */
 class PhoneWearListenerService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         val controller = WatchPairing.controller(this)
@@ -15,6 +15,12 @@ class PhoneWearListenerService : WearableListenerService() {
                 controller.onPairResult(WatchPairResult.fromBytes(event.data) ?: return)
             WatchPaths.WATCH_SIGNED_OUT ->
                 controller.onWatchSignedOut(WatchPairingState.fromBytes(event.data) ?: return)
+            // An unpaired watch asks to be set up: offer it in a notification, never pair here.
+            WatchPaths.SETUP_REQUEST -> {
+                val app = applicationContext
+                val nodeId = event.sourceNodeId
+                AppScope.scope.launch { WatchPairing.setupRequests(app).onSetupRequest(nodeId) }
+            }
         }
     }
 
@@ -23,5 +29,6 @@ class PhoneWearListenerService : WearableListenerService() {
         val app = applicationContext
         val connected = pairedWatchReachable(PrefsWatchPairingStore(app).nodeId, info.nodes.map { it.id })
         AppScope.scope.launch { WatchPairing.connectedSync(app).onLinkEvent(connected) }
+        AppScope.scope.launch { WatchPresence.refresh(app) }
     }
 }
