@@ -10,13 +10,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.solutions5060.aria.R
 import com.solutions5060.aria.call.CallerVerificationSetting
 import com.solutions5060.aria.ui.components.AriaIcon
 import com.solutions5060.aria.ui.components.AriaListItem
 import com.solutions5060.aria.ui.components.AriaSwitchRow
-import com.solutions5060.aria.ui.components.RowGroup
 import com.solutions5060.aria.ui.components.RowIcon
 import com.solutions5060.aria.ui.components.RowShape
 import com.solutions5060.aria.ui.forwarding.SelfServiceViewModel
@@ -39,58 +37,53 @@ private fun codecSummary(): String {
         .joinToString(", ") { com.solutions5060.aria.call.CodecPreferences.label(it) }
 }
 
-/**
- * The "Calling" settings group (DESIGN.md §5 Settings 2): Do Not Disturb
- * (PBX-side, so it applies to every device on the extension) and the way
- * into call forwarding. Further rows (codecs, …) are passed in [more].
- */
+/** Do Not Disturb: PBX-side, so it applies to every device on the extension. */
 @Composable
-fun CallingSection(
-    onOpenForwarding: () -> Unit,
-    onOpenCodecs: (() -> Unit)? = null,
-    vm: SelfServiceViewModel = viewModel(),
-    more: @Composable () -> Unit = {},
-) {
+fun DoNotDisturbRow(vm: SelfServiceViewModel) {
     val state by vm.state.collectAsState()
-    LaunchedEffect(Unit) { vm.refresh() }
-    RowGroup(title = stringResource(R.string.settings_calling)) {
-        AriaSwitchRow(
-            headline = stringResource(R.string.settings_dnd),
-            supporting = stringResource(R.string.settings_dnd_desc),
-            checked = state.doNotDisturb == true,
-            enabled = state.doNotDisturb != null,
-            onCheckedChange = { vm.setDoNotDisturb(it) },
-            leading = { RowIcon(AriaIcons.Dnd) },
-            modifier = Modifier.testTag(CallingSectionTags.DND),
-        )
-        AriaListItem(
-            headline = stringResource(R.string.forwarding_title),
-            supporting = stringResource(if (state.forwardingOn) R.string.settings_forwarding_on else R.string.settings_forwarding_off),
-            leading = { RowIcon(AriaIcons.Forwarding) },
-            trailing = { AriaIcon(AriaIcons.ChevronRight, contentDescription = null) },
-            onClick = onOpenForwarding,
-            shape = RowShape.Pill,
-            modifier = Modifier.testTag(CallingSectionTags.FORWARDING),
-        )
-        if (onOpenCodecs != null) {
-            AriaListItem(
-                headline = stringResource(R.string.codecs_title),
-                supporting = codecSummary(),
-                leading = { RowIcon(AriaIcons.Codecs) },
-                trailing = { AriaIcon(AriaIcons.ChevronRight, contentDescription = null) },
-                onClick = onOpenCodecs,
-                shape = RowShape.Pill,
-                modifier = Modifier.testTag(CallingSectionTags.CODECS),
-            )
-        }
-        CallerVerificationRow()
-        more()
-    }
+    AriaSwitchRow(
+        headline = stringResource(R.string.settings_dnd),
+        supporting = stringResource(R.string.settings_dnd_desc),
+        checked = state.doNotDisturb == true,
+        enabled = state.doNotDisturb != null,
+        onCheckedChange = { vm.setDoNotDisturb(it) },
+        leading = { RowIcon(AriaIcons.Dnd) },
+        modifier = Modifier.testTag(CallingSectionTags.DND),
+    )
+}
+
+/** The way into call forwarding, with whether it is on. */
+@Composable
+fun ForwardingRow(vm: SelfServiceViewModel, onOpen: () -> Unit) {
+    val state by vm.state.collectAsState()
+    AriaListItem(
+        headline = stringResource(R.string.forwarding_title),
+        supporting = stringResource(if (state.forwardingOn) R.string.settings_forwarding_on else R.string.settings_forwarding_off),
+        leading = { RowIcon(AriaIcons.Forwarding) },
+        trailing = { AriaIcon(AriaIcons.ChevronRight, contentDescription = null) },
+        onClick = onOpen,
+        shape = RowShape.Pill,
+        modifier = Modifier.testTag(CallingSectionTags.FORWARDING),
+    )
+}
+
+/** The way into [CodecsScreen], with the enabled codecs in order. */
+@Composable
+fun CodecsRow(onOpen: () -> Unit) {
+    AriaListItem(
+        headline = stringResource(R.string.codecs_title),
+        supporting = codecSummary(),
+        leading = { RowIcon(AriaIcons.Codecs) },
+        trailing = { AriaIcon(AriaIcons.ChevronRight, contentDescription = null) },
+        onClick = onOpen,
+        shape = RowShape.Pill,
+        modifier = Modifier.testTag(CallingSectionTags.CODECS),
+    )
 }
 
 /** "Show caller verification": off until the user opts in (see [CallerVerificationSetting]). */
 @Composable
-private fun CallerVerificationRow() {
+fun CallerVerificationRow() {
     val context = androidx.compose.ui.platform.LocalContext.current
     var on by remember { mutableStateOf(CallerVerificationSetting.isEnabled(context)) }
     AriaSwitchRow(

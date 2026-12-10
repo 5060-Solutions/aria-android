@@ -185,7 +185,6 @@
     <string name="ui_settings_sign_out">Cerrar sesión</string>
     <string name="ui_settings_sign_out_title">¿Cerrar sesión?</string>
     <string name="ui_settings_sign_out_body">Tendrás que escanear un código QR o abrir un enlace de configuración para volver a conectarte. Se borra el historial de llamadas de este teléfono.</string>
-    <string name="ui_settings_device">Dispositivo</string>
     <string name="ui_settings_missing_fields">Faltan datos de la cuenta. Escanea un código QR para configurarla.</string>
     <string name="ui_onboarding_welcome">Bienvenido a Aria</string>
     <string name="ui_onboarding_tagline">Tu teléfono de empresa, en tu móvil. Llamadas, buzón de voz y transferencias desde tu extensión de Aria.</string>

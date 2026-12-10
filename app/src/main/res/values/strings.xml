@@ -108,7 +108,6 @@
     <string name="call_dropped_connection_lost">Call dropped — connection lost</string>
 
     <!-- Diagnostics -->
-    <string name="diag_section">Diagnostics</string>
     <string name="diag_title">Connection diagnostics</string>
     <string name="diag_row_desc">Registration, gateway, network and call quality</string>
     <string name="diag_registration">Registration</string>
@@ -148,7 +147,8 @@
     <string name="diag_none" translatable="false">—</string>
 
     <!-- Recordings -->
-    <string name="settings_audio_recording">Audio &amp; recording</string>
+    <string name="settings_recording_transcription">Recording &amp; transcription</string>
+    <string name="settings_advanced">Advanced</string>
     <string name="recordings_title">Call recordings</string>
     <string name="recordings_row_desc">Stored only on this phone</string>
     <string name="recordings_empty_title">No recordings</string>

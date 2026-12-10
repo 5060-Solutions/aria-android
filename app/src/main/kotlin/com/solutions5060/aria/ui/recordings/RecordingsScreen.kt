@@ -189,18 +189,16 @@ fun RecordingsScreen(onBack: () -> Unit) {
     }
 }
 
-/** Settings > Audio & recording (DESIGN.md §5 Settings 3): the way into [RecordingsScreen]. */
+/** Settings > Recording & transcription: the way into [RecordingsScreen]. */
 @Composable
-fun RecordingsSection(onOpen: () -> Unit) {
-    com.solutions5060.aria.ui.components.RowGroup(stringResource(R.string.settings_audio_recording)) {
-        AriaListItem(
-            headline = stringResource(R.string.recordings_title),
-            supporting = stringResource(R.string.recordings_row_desc),
-            leading = { com.solutions5060.aria.ui.components.RowIcon(AriaIcons.Recordings) },
-            trailing = { AriaIcon(AriaIcons.ChevronRight, contentDescription = null) },
-            onClick = onOpen,
-            shape = com.solutions5060.aria.ui.components.RowShape.Pill,
-            modifier = Modifier.testTag(RecordingsTags.ROW),
-        )
-    }
+fun RecordingsRow(onOpen: () -> Unit) {
+    AriaListItem(
+        headline = stringResource(R.string.recordings_title),
+        supporting = stringResource(R.string.recordings_row_desc),
+        leading = { com.solutions5060.aria.ui.components.RowIcon(AriaIcons.Recordings) },
+        trailing = { AriaIcon(AriaIcons.ChevronRight, contentDescription = null) },
+        onClick = onOpen,
+        shape = com.solutions5060.aria.ui.components.RowShape.Pill,
+        modifier = Modifier.testTag(RecordingsTags.ROW),
+    )
 }

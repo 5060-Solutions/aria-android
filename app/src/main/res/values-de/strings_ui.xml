@@ -185,7 +185,6 @@
     <string name="ui_settings_sign_out">Abmelden</string>
     <string name="ui_settings_sign_out_title">Abmelden?</string>
     <string name="ui_settings_sign_out_body">Zum erneuten Verbinden musst du einen QR-Code scannen oder einen Einrichtungslink öffnen. Der Anrufverlauf auf diesem Telefon wird gelöscht.</string>
-    <string name="ui_settings_device">Gerät</string>
     <string name="ui_settings_missing_fields">Kontodaten fehlen. Scanne einen QR-Code zum Einrichten.</string>
     <string name="ui_onboarding_welcome">Willkommen bei Aria</string>
     <string name="ui_onboarding_tagline">Dein Geschäftstelefon auf deinem Handy. Anrufe, Mailbox und Weiterleitungen über deine Aria-Nebenstelle.</string>

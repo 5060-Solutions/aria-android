@@ -219,7 +219,6 @@
     <string name="ui_settings_sign_out">Sign out</string>
     <string name="ui_settings_sign_out_title">Sign out?</string>
     <string name="ui_settings_sign_out_body">You\'ll need to scan a QR code or open a setup link again to reconnect. Call history on this phone is cleared.</string>
-    <string name="ui_settings_device">Device</string>
     <string name="ui_settings_missing_fields">Missing account details. Scan a QR code to set up.</string>
 
     <!-- Onboarding -->

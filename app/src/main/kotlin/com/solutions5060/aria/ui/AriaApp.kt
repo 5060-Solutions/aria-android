@@ -57,7 +57,6 @@ import com.solutions5060.aria.ui.connection.ConnectionViewModel
 import com.solutions5060.aria.pbx.SelfServiceState
 import com.solutions5060.aria.ui.forwarding.ForwardingScreen
 import com.solutions5060.aria.ui.forwarding.SelfServiceViewModel
-import com.solutions5060.aria.ui.settings.CallingSection
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.solutions5060.aria.ui.call.ManagedCallScreen
 import com.solutions5060.aria.ui.shell.AriaShell
@@ -589,33 +588,13 @@ private fun MainApp(
                 composable("settings") {
                     SettingsScreen(
                         onSignOut = onSignOut,
+                        onOpenForwarding = { navController.navigate("forwarding") },
+                        onOpenCallHandoff = { navController.navigate("call-handoff") },
+                        onOpenRecordings = { navController.navigate("recordings") },
                         onOpenTranscription = { navController.navigate("transcription") },
                         onOpenTranscripts = { navController.navigate("transcripts") },
-                        callingSection = {
-                            androidx.compose.foundation.layout.Column(
-                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
-                                    com.solutions5060.aria.ui.theme.Spacing.sectionGap,
-                                ),
-                            ) {
-                                CallingSection(
-                                    onOpenForwarding = { navController.navigate("forwarding") },
-                                    onOpenCodecs = { navController.navigate("codecs") },
-                                    more = {
-                                        com.solutions5060.aria.ui.settings.CallHandoffRow(
-                                            onOpen = { navController.navigate("call-handoff") },
-                                        )
-                                        com.solutions5060.aria.ui.settings.HoldForMeRow()
-                                    },
-                                )
-                                com.solutions5060.aria.ui.recordings.RecordingsSection(
-                                    onOpen = { navController.navigate("recordings") },
-                                )
-                                com.solutions5060.aria.ui.security.SecuritySection()
-                                com.solutions5060.aria.ui.connection.DiagnosticsSection(
-                                    onOpen = { navController.navigate("diagnostics") },
-                                )
-                            }
-                        },
+                        onOpenCodecs = { navController.navigate("codecs") },
+                        onOpenDiagnostics = { navController.navigate("diagnostics") },
                     )
                 }
                 composable("recordings") {

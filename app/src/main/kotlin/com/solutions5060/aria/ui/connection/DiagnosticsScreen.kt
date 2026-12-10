@@ -201,20 +201,18 @@ private fun copy(context: Context, text: String) {
         ?.setPrimaryClip(ClipData.newPlainText("Aria diagnostics", text))
 }
 
-/** Settings > Diagnostics (DESIGN.md §5 Settings 6): the way into [DiagnosticsScreen]. */
+/** Settings > Advanced: the way into [DiagnosticsScreen]. */
 @Composable
-fun DiagnosticsSection(onOpen: () -> Unit) {
-    RowGroup(stringResource(R.string.diag_section)) {
-        AriaListItem(
-            headline = stringResource(R.string.diag_title),
-            supporting = stringResource(R.string.diag_row_desc),
-            leading = { com.solutions5060.aria.ui.components.RowIcon(AriaIcons.Diagnostics) },
-            trailing = { AriaIcon(AriaIcons.ChevronRight, contentDescription = null) },
-            onClick = onOpen,
-            shape = com.solutions5060.aria.ui.components.RowShape.Pill,
-            modifier = Modifier.testTag(DiagnosticsTags.ROW),
-        )
-    }
+fun DiagnosticsRow(onOpen: () -> Unit) {
+    AriaListItem(
+        headline = stringResource(R.string.diag_title),
+        supporting = stringResource(R.string.diag_row_desc),
+        leading = { com.solutions5060.aria.ui.components.RowIcon(AriaIcons.Diagnostics) },
+        trailing = { AriaIcon(AriaIcons.ChevronRight, contentDescription = null) },
+        onClick = onOpen,
+        shape = com.solutions5060.aria.ui.components.RowShape.Pill,
+        modifier = Modifier.testTag(DiagnosticsTags.ROW),
+    )
 }
 
 /** Network transport names as people know them. */
