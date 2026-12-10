@@ -16,6 +16,10 @@ class WearManifestTest {
     )
 
     @Test
+    fun receivesThePhonesSetupAnswer() =
+        assertTrue(manifest.contains("android:path=\"/aria/setup-request-result\""))
+
+    @Test
     fun declaresTheWatchCapability() =
         assertTrue(File("src/main/res/values/wear.xml").readText().contains("<item>aria_wear_app</item>"))
 

@@ -49,6 +49,18 @@ class WatchSetupAsker(
     suspend fun ask() {
         if (_state.value == SetupAsk.SENDING) return
         _state.value = SetupAsk.SENDING
+        try {
+            askOnce()
+        } finally {
+            // Canceled mid-wait (the screen went away): leave the button usable again.
+            if (_state.value == SetupAsk.SENDING) {
+                waiting = null
+                _state.value = SetupAsk.IDLE
+            }
+        }
+    }
+
+    private suspend fun askOnce() {
         val node = try {
             phoneNode()
         } catch (e: Exception) {

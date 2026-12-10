@@ -88,10 +88,12 @@ class WatchSetupRequests(
     private val notifier: WatchSetupNotifier,
     /** Pairs the watch with this node id and returns how it ended. */
     private val pair: suspend (nodeId: String) -> WatchPairingStatus,
+    /** Whether a pairing is running now; a request then leaves its progress notification alone. */
+    private val pairing: () -> Boolean = { false },
 ) {
     suspend fun onSetupRequest(nodeId: String) {
         val answer = if (signedIn() && canNotify()) {
-            notifier.offer(nodeFor(nodeId))
+            if (!pairing()) notifier.offer(nodeFor(nodeId))
             WatchSetupAnswer.NOTIFIED
         } else {
             WatchSetupAnswer.OPEN_PHONE
@@ -108,10 +110,18 @@ class WatchSetupRequests(
     suspend fun onSetUpTapped(nodeId: String, displayName: String) {
         val watch = WatchNode(nodeId, displayName)
         notifier.settingUp(watch)
-        when (val result = pair(nodeId)) {
-            is WatchPairingStatus.Paired -> notifier.cancel()
-            is WatchPairingStatus.Failed -> notifier.failed(watch, result.error)
-            else -> notifier.failed(watch, WatchPairError.NETWORK)
+        var settled = false
+        try {
+            when (val result = pair(nodeId)) {
+                // Off: the user turned the watch off (or signed out) while it was being set up.
+                is WatchPairingStatus.Paired, WatchPairingStatus.Off -> notifier.cancel()
+                is WatchPairingStatus.Failed -> notifier.failed(watch, result.error)
+                else -> notifier.failed(watch, WatchPairError.NETWORK)
+            }
+            settled = true
+        } finally {
+            // Never leave "Setting up your watch…" behind.
+            if (!settled) notifier.cancel()
         }
     }
 

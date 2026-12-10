@@ -41,6 +41,8 @@ class WatchSetupRequestsTest {
     private var canNotify = true
     private val pairCalls = mutableListOf<String>()
     private var pairOutcome: WatchPairingStatus = WatchPairingStatus.Paired("Pixel Watch 3")
+    private var pairFails = false
+    private var pairing = false
 
     private val requests = WatchSetupRequests(
         link = link,
@@ -49,8 +51,10 @@ class WatchSetupRequestsTest {
         notifier = notifier,
         pair = { nodeId ->
             pairCalls += nodeId
+            if (pairFails) throw IllegalStateException("boom")
             pairOutcome
         },
+        pairing = { pairing },
     )
 
     private fun answers() = link.sent.map { (node, path, bytes) -> Triple(node, path, WatchSetupAnswer.fromBytes(bytes)) }
@@ -105,5 +109,27 @@ class WatchSetupRequestsTest {
         pairOutcome = WatchPairingStatus.NoWatch
         requests.onSetUpTapped(pixel.id, pixel.displayName)
         assertEquals(listOf("setting-up:node-pixel", "failed:node-pixel:NETWORK"), notifier.events)
+    }
+
+    @Test fun aRequestDuringAPairingLeavesItsProgressAlone() = runTest {
+        pairing = true
+        requests.onSetupRequest(pixel.id)
+        assertTrue(notifier.events.isEmpty())
+        assertEquals(WatchSetupAnswer.NOTIFIED, answers().single().third)
+    }
+
+    @Test fun turnedOffWhileSettingUpClearsTheNotification() = runTest {
+        pairOutcome = WatchPairingStatus.Off
+        requests.onSetUpTapped(pixel.id, pixel.displayName)
+        assertEquals(listOf("setting-up:node-pixel", "cancel"), notifier.events)
+    }
+
+    @Test fun anErrorNeverLeavesTheProgressNotification() = runTest {
+        pairFails = true
+        try {
+            requests.onSetUpTapped(pixel.id, pixel.displayName)
+        } catch (_: IllegalStateException) {
+        }
+        assertEquals(listOf("setting-up:node-pixel", "cancel"), notifier.events)
     }
 }

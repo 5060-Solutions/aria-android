@@ -115,11 +115,28 @@ object WatchPairing {
     suspend fun pairAndReport(context: Context, nodeId: String?): WatchPairingStatus {
         val appContext = context.applicationContext
         val controller = controller(appContext)
-        controller.pair(nodeId)
+        val ran = controller.pair(nodeId)
         val result = controller.status.value
-        // Paired just now: the watch is connected, so tell the PBX.
-        if (result is WatchPairingStatus.Paired) connectedSync(appContext).onLink(true)
+        // Joined another tap's pairing: that one reports, and it may have been for another watch.
+        if (!ran) {
+            val sameWatch = nodeId == null || controller.pairedNodeId == nodeId
+            return if (result is WatchPairingStatus.Paired && !sameWatch) WatchPairingStatus.Failed(WatchPairError.NETWORK) else result
+        }
+        if (result is WatchPairingStatus.Paired) {
+            // A setup offer still posted is moot now, whichever way the watch was paired.
+            AndroidWatchSetupNotifier(appContext).cancel()
+            // Paired just now: the watch is connected, so tell the PBX.
+            connectedSync(appContext).onLink(true)
+        }
         return result
+    }
+
+    /** The user turned the watch off in Settings: do not offer that watch again on the home screen. */
+    suspend fun unpairByUser(context: Context) {
+        val appContext = context.applicationContext
+        val controller = controller(appContext)
+        controller.pairedNodeId?.let { setupOffer(appContext).notNow(it) }
+        controller.unpair()
     }
 
     @Volatile
@@ -147,6 +164,7 @@ object WatchPairing {
             canNotify = { AndroidWatchSetupNotifier.canNotify(appContext) },
             notifier = AndroidWatchSetupNotifier(appContext),
             pair = { nodeId -> pairAndReport(appContext, nodeId) },
+            pairing = { controller(appContext).status.value == WatchPairingStatus.Pairing },
         )
     }
 
@@ -215,6 +233,8 @@ object WatchPairing {
             .getString("api_url", "")?.ifEmpty { null }
         val urn = runCatching { CallMoveCoordinator.sipInstance(appContext) }.getOrNull()
         val accountId = currentAccountId(appContext)
+        // A setup offer cannot be answered once signed out.
+        AndroidWatchSetupNotifier(appContext).cancel()
         AppScope.scope.launch {
             controller.unpair(
                 announce = { deviceId ->

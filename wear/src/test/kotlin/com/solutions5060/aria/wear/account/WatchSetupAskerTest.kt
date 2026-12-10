@@ -89,4 +89,18 @@ class WatchSetupAskerTest {
         asker.onAnswer(WatchSetupAnswer.NOTIFIED)
         first.join()
     }
+
+    @Test fun leavingTheScreenMidWaitLetsTheWatchAskAgain() = runTest {
+        val job = launch { asker.ask() }
+        runCurrent()
+        job.cancel()
+        job.join()
+        assertEquals(SetupAsk.IDLE, asker.state.value)
+        val again = launch { asker.ask() }
+        runCurrent()
+        assertEquals(2, sent.size)
+        asker.onAnswer(WatchSetupAnswer.NOTIFIED)
+        again.join()
+        assertEquals(SetupAsk.CHECK_PHONE, asker.state.value)
+    }
 }

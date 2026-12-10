@@ -43,7 +43,7 @@ fun WatchSettingsGroup(title: String) {
             onToggle = { on ->
                 // The app scope, so leaving Settings does not abandon a pairing in progress.
                 AppScope.scope.launch {
-                    if (on) WatchPairing.pairAndReport(context, null) else controller.unpair()
+                    if (on) WatchPairing.pairAndReport(context, null) else WatchPairing.unpairByUser(context)
                 }
             },
         )

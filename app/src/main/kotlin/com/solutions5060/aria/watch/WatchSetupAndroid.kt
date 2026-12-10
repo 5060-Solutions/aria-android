@@ -1,6 +1,7 @@
 package com.solutions5060.aria.watch
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -97,8 +98,7 @@ class AndroidWatchSetupNotifier(context: Context) : WatchSetupNotifier {
         post(
             builder()
                 .setContentText(text.getString(R.string.ui_settings_watch_pairing))
-                .setProgress(0, 0, true)
-                .setOngoing(true),
+                .setProgress(0, 0, true),
         )
     }
 
@@ -131,9 +131,16 @@ class AndroidWatchSetupNotifier(context: Context) : WatchSetupNotifier {
             Intent(appContext, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        // The lock screen shows only the title, not the watch's name.
+        val public = NotificationCompat.Builder(appContext, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_phone)
+            .setContentTitle(text.getString(R.string.watch_setup_notification_title))
+            .build()
         return NotificationCompat.Builder(appContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_phone)
             .setContentTitle(text.getString(R.string.watch_setup_notification_title))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(public)
             .setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setOnlyAlertOnce(true)
@@ -203,6 +210,17 @@ class WatchSetupActionReceiver : BroadcastReceiver() {
         val nodeId = intent.getStringExtra(AndroidWatchSetupNotifier.EXTRA_NODE_ID) ?: return
         val name = intent.getStringExtra(AndroidWatchSetupNotifier.EXTRA_NODE_NAME).orEmpty()
         val appContext = context.applicationContext
+        // Pairing hands the account to the watch: never from a locked phone. Android 12+
+        // asks for the unlock before this runs; older versions are checked here, and the
+        // app opens instead, where the home card sets the watch up after the unlock.
+        if (context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == true) {
+            runCatching {
+                context.startActivity(
+                    Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+            return
+        }
         // The app scope, not goAsync: pairing waits up to a minute for the watch, longer than a
         // receiver may hold on. The notification carries the progress and the result.
         AppScope.scope.launch { WatchPairing.setupRequests(appContext).onSetUpTapped(nodeId, name) }
