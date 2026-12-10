@@ -3,6 +3,11 @@
     <string name="wear_app_name">Aria</string>
     <string name="wear_pair_from_phone_title">Configúralo en tu teléfono</string>
     <string name="wear_pair_from_phone_body">Abre Aria en tu teléfono, ve a Ajustes &gt; Reloj y activa Añadir este reloj.</string>
+    <string name="wear_setup_request">Configurar</string>
+    <string name="wear_setup_sending">Preguntando a tu teléfono…</string>
+    <string name="wear_setup_check_phone">Mira tu teléfono para terminar.</string>
+    <string name="wear_setup_open_phone">Abre Aria en tu teléfono para terminar.</string>
+    <string name="wear_setup_no_phone">No se pudo conectar con tu teléfono. Asegúrate de que esté cerca.</string>
     <string name="wear_channel_incoming">Llamadas entrantes</string>
     <string name="wear_channel_ongoing">Llamada en curso</string>
     <string name="wear_channel_messages">Mensajes</string>

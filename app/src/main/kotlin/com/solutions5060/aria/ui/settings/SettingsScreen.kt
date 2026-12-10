@@ -361,9 +361,7 @@ fun SettingsScreen(
                 callingSection()
 
                 if (fixture == null) {
-                    RowGroup(title = stringResource(R.string.ui_settings_watch)) {
-                        WatchSettingsRow()
-                    }
+                    WatchSettingsGroup(title = stringResource(R.string.ui_settings_watch))
                 }
 
                 // 4. Appearance

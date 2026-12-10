@@ -8,7 +8,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A connected watch that has Aria installed. */
@@ -99,13 +103,43 @@ class WatchPairingController(
         }
     }
 
-    /** Sends the account to the watch and waits for its answer, up to the timeout. */
-    suspend fun pair() {
-        val node = nodeOrNull()
+    private val pairLock = Mutex()
+
+    /**
+     * Sends the account to the watch and waits for its answer, up to the timeout.
+     * [nodeId] picks the watch (the one a card or a setup request named); without
+     * it, the nearest watch with Aria. A call while a pairing is running waits for
+     * that one and returns without pairing again (a card tap and a notification
+     * tap at the same time pair once). A watch that is already paired (the same
+     * one after its data was cleared, or another) is unpaired first, so its PBX
+     * device is removed rather than left behind. Returns false when this call only
+     * joined another pairing.
+     */
+    suspend fun pair(nodeId: String? = null): Boolean {
+        if (!pairLock.tryLock()) {
+            pairLock.withLock { }
+            return false
+        }
+        try {
+            pairLocked(nodeId)
+        } finally {
+            pairLock.unlock()
+        }
+        return true
+    }
+
+    /** The node id of the paired watch, or null. */
+    val pairedNodeId: String? get() = if (store.paired) store.nodeId else null
+
+    private suspend fun pairLocked(nodeId: String?) {
+        val node = if (nodeId == null) nodeOrNull() else reachableOrNull(nodeId)
         if (node == null) {
-            _status.value = WatchPairingStatus.NoWatch
+            // A named watch that went out of reach is a failure the user can retry; with
+            // no watch named, there is simply no watch.
+            _status.value = if (nodeId == null) WatchPairingStatus.NoWatch else WatchPairingStatus.Failed(WatchPairError.NETWORK)
             return
         }
+        if (store.paired || store.deviceId != null) unpair()
         val generation = WatchPairingRules.nextGeneration(store.generation, clock())
         val payload = account(generation)
         if (payload == null) {
@@ -123,7 +157,14 @@ class WatchPairingController(
             finishFailed(waiting, WatchPairError.NETWORK)
             return
         }
-        val result = withTimeoutOrNull(pairTimeoutMillis) { waiting.result.await() }
+        val result = try {
+            withTimeoutOrNull(pairTimeoutMillis) { waiting.result.await() }
+        } catch (e: CancellationException) {
+            // unpair() canceled this pairing (Settings switch, sign-out) and has already
+            // cleaned up; only a cancel of the caller itself goes on up.
+            currentCoroutineContext().ensureActive()
+            return
+        }
         if (pending === waiting) pending = null
         when {
             result == null -> finishFailed(waiting, WatchPairError.NETWORK)
@@ -247,6 +288,13 @@ class WatchPairingController(
         store.nodeId = null
         store.paired = false
         _status.value = WatchPairingStatus.Off
+    }
+
+    private suspend fun reachableOrNull(nodeId: String): WatchNode? = try {
+        link.reachableNodes().firstOrNull { it.id == nodeId }
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        null
     }
 
     private suspend fun nodeOrNull(): WatchNode? = try {

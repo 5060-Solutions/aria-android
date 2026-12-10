@@ -26,7 +26,10 @@ private class FakeWatchLink(var node: WatchNode? = WatchNode("n1", "Pixel Watch"
 
     override suspend fun watchNode(): WatchNode? = node
 
-    override suspend fun reachableNodes(): List<WatchNode> = listOfNotNull(node)
+    /** More reachable watches after [node]. */
+    var others = listOf<WatchNode>()
+
+    override suspend fun reachableNodes(): List<WatchNode> = listOfNotNull(node) + others
 
     override suspend fun send(nodeId: String, path: String, bytes: ByteArray) {
         if (sendFails) throw java.io.IOException("out of reach")
@@ -354,5 +357,80 @@ class WatchPairingControllerTest {
         val c = controller()
         c.onWatchSignedOut(WatchPairingState(8, false))
         assertTrue(store.paired)
+    }
+
+    @Test fun pairWithANodeIdPairsThatWatch() = runTest {
+        link.others = listOf(WatchNode("n2", "Galaxy Watch7"))
+        val c = controller()
+        val job = launch { c.pair("n2") }
+        runCurrent()
+        assertEquals("n2", link.sent.single().nodeId)
+        c.onPairResult(WatchPairResult(store.generation, "dev-w", null))
+        job.join()
+        assertEquals("n2", store.nodeId)
+        assertEquals("Galaxy Watch7", store.watchName)
+        assertEquals(WatchPairingStatus.Paired("Galaxy Watch7"), c.status.value)
+    }
+
+    @Test fun pairWithANodeIdOutOfReachFails() = runTest {
+        val c = controller()
+        c.pair("gone")
+        assertTrue(link.sent.isEmpty())
+        assertEquals(WatchPairingStatus.Failed(WatchPairError.NETWORK), c.status.value)
+    }
+
+    @Test fun aSecondTapWhilePairingJoinsTheFirst() = runTest {
+        val c = controller()
+        val first = launch { c.pair("n1") }
+        runCurrent()
+        val second = launch { c.pair("n1") }
+        runCurrent()
+        assertEquals(1, link.sent.size)
+        c.onPairResult(WatchPairResult(store.generation, "dev-w", null))
+        first.join()
+        second.join()
+        assertEquals(1, link.sent.size)
+        assertEquals(WatchPairingStatus.Paired("Pixel Watch"), c.status.value)
+    }
+
+    @Test fun pairingWhilePairedRemovesTheOldDeviceFirst() = runTest {
+        store.paired = true
+        store.deviceId = "dev-old"
+        store.nodeId = "n1"
+        val c = controller()
+        val job = launch { c.pair("n1") }
+        runCurrent()
+        assertEquals(listOf("dev-old"), unregistered)
+        assertFalse(link.states.first().paired)
+        c.onPairResult(WatchPairResult(store.generation, "dev-new", null))
+        job.join()
+        assertEquals("dev-new", store.deviceId)
+        assertEquals(WatchPairingStatus.Paired("Pixel Watch"), c.status.value)
+    }
+
+    @Test fun turningOffDuringPairingEndsItQuietly() = runTest {
+        val c = controller()
+        val job = launch { c.pair("n1") }
+        runCurrent()
+        c.unpair()
+        job.join()
+        assertFalse(job.isCancelled)
+        assertEquals(WatchPairingStatus.Off, c.status.value)
+        assertFalse(store.paired)
+    }
+
+    @Test fun aJoinedPairReportsThatItDidNotRun() = runTest {
+        val c = controller()
+        var firstRan: Boolean? = null
+        var secondRan: Boolean? = null
+        val first = launch { firstRan = c.pair("n1") }
+        runCurrent()
+        val second = launch { secondRan = c.pair("n1") }
+        runCurrent()
+        c.onPairResult(WatchPairResult(store.generation, "dev-w", null))
+        first.join()
+        second.join()
+        assertEquals(true, firstRan)
+        assertEquals(false, secondRan)
     }
 }

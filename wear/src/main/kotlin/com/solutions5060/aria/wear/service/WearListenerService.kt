@@ -7,16 +7,22 @@ import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 import com.solutions5060.aria.watch.WatchPaths
 import com.solutions5060.aria.watch.WatchPairResult
+import com.solutions5060.aria.watch.WatchSetupAnswer
+import com.solutions5060.aria.wear.account.WatchSetup
 import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchPairingHandler
 import com.solutions5060.aria.wear.account.WatchRegistration
 import com.solutions5060.aria.wear.status.WatchStatus
 import kotlinx.coroutines.runBlocking
 
-/** Receives the phone's pair message and its pairing state. Callbacks run off the main thread. */
+/** Receives the phone's pair message, its pairing state and its setup answer. Callbacks run off the main thread. */
 class WearListenerService : WearableListenerService() {
 
     override fun onMessageReceived(event: MessageEvent) {
+        if (event.path == WatchPaths.SETUP_REQUEST_RESULT) {
+            WatchSetupAnswer.fromBytes(event.data)?.let { WatchSetup.asker(this).onAnswer(it) }
+            return
+        }
         if (event.path != WatchPaths.PAIR) return
         handler { result -> reply(event.sourceNodeId, result) }.onPair(event.data)
         WatchStatus.refresh(this)

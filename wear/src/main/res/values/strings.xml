@@ -3,6 +3,11 @@
     <string name="wear_app_name">Aria</string>
     <string name="wear_pair_from_phone_title">Set up on your phone</string>
     <string name="wear_pair_from_phone_body">Open Aria on your phone, go to Settings &gt; Watch, and turn on Add this watch.</string>
+    <string name="wear_setup_request">Set up</string>
+    <string name="wear_setup_sending">Asking your phone…</string>
+    <string name="wear_setup_check_phone">Check your phone to finish.</string>
+    <string name="wear_setup_open_phone">Open Aria on your phone to finish.</string>
+    <string name="wear_setup_no_phone">Couldn\'t reach your phone. Make sure it\'s nearby.</string>
     <string name="wear_channel_incoming">Incoming calls</string>
     <string name="wear_channel_ongoing">Ongoing call</string>
     <string name="wear_channel_messages">Messages</string>

@@ -283,4 +283,16 @@
     <string name="ui_settings_watch_failed_sign_in">El reloj no pudo iniciar sesión. Inténtalo de nuevo.</string>
     <string name="ui_settings_watch_failed_network">No se pudo conectar con tu reloj. Comprueba que esté conectado e inténtalo de nuevo.</string>
     <string name="ui_settings_watch_failed_push">El reloj no puede recibir llamadas en este momento. Inténtalo más tarde.</string>
+    <string name="watch_setup_card_title">¿Usar Aria en %1$s?</string>
+    <string name="watch_setup_card_title_generic">¿Usar Aria en tu reloj?</string>
+    <string name="watch_setup_card_body">Llamadas, buzón de voz y mensajes en tu muñeca.</string>
+    <string name="watch_setup_set_up">Configurar</string>
+    <string name="watch_setup_not_now">Ahora no</string>
+    <string name="watch_setup_try_again">Reintentar</string>
+    <string name="watch_setup_notification_title">¿Configurar Aria en tu reloj?</string>
+    <string name="watch_setup_notification_body">%1$s quiere usar Aria. Toca Configurar para iniciar sesión en el reloj con la cuenta de este teléfono.</string>
+    <string name="watch_setup_notification_body_generic">Tu reloj quiere usar Aria. Toca Configurar para iniciar sesión en el reloj con la cuenta de este teléfono.</string>
+    <string name="watch_setup_failed_title">No se pudo configurar tu reloj</string>
+    <string name="watch_setup_channel">Configuración del reloj</string>
+    <string name="watch_setup_channel_desc">Cuando tu reloj quiere usar Aria</string>
 </resources>

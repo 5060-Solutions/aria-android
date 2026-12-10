@@ -1,9 +1,16 @@
 package com.solutions5060.aria.wear.ui
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.remember
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ScreenScaffold
+import com.solutions5060.aria.wear.account.SetupAsk
+import com.solutions5060.aria.wear.account.WatchSetup
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -338,18 +345,49 @@ private fun placeholderArguments(route: String) =
 
 @Composable
 private fun PairFromPhoneScreen() {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = stringResource(R.string.wear_pair_from_phone_title),
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.wear_pair_from_phone_body),
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-            )
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val asker = remember { WatchSetup.asker(context) }
+    val ask by asker.state.collectAsStateWithLifecycle()
+    val listState = rememberScalingLazyListState()
+    ScreenScaffold(scrollState = listState) {
+        ScalingLazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item {
+                Text(
+                    text = stringResource(R.string.wear_pair_from_phone_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            item {
+                // Sends a request only: the phone asks the user, and pairing waits for their tap there.
+                Button(
+                    onClick = { scope.launch { asker.ask() } },
+                    enabled = ask != SetupAsk.SENDING,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.wear_setup_request), maxLines = 1) }
+            }
+            item {
+                Text(
+                    text = stringResource(setupAskText(ask)),
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
+}
+
+private fun setupAskText(ask: SetupAsk): Int = when (ask) {
+    SetupAsk.IDLE -> R.string.wear_pair_from_phone_body
+    SetupAsk.SENDING -> R.string.wear_setup_sending
+    SetupAsk.CHECK_PHONE -> R.string.wear_setup_check_phone
+    SetupAsk.OPEN_PHONE -> R.string.wear_setup_open_phone
+    SetupAsk.NO_PHONE -> R.string.wear_setup_no_phone
 }

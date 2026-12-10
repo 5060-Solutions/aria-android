@@ -108,6 +108,66 @@ object WatchPairing {
         }
     }
 
+    /**
+     * Pairs the watch with [nodeId] (the nearest watch when null) and, once paired,
+     * tells the PBX it is connected. Returns how the pairing ended.
+     */
+    suspend fun pairAndReport(context: Context, nodeId: String?): WatchPairingStatus {
+        val appContext = context.applicationContext
+        val controller = controller(appContext)
+        val ran = controller.pair(nodeId)
+        val result = controller.status.value
+        // Joined another tap's pairing: that one reports, and it may have been for another watch.
+        if (!ran) {
+            val sameWatch = nodeId == null || controller.pairedNodeId == nodeId
+            return if (result is WatchPairingStatus.Paired && !sameWatch) WatchPairingStatus.Failed(WatchPairError.NETWORK) else result
+        }
+        if (result is WatchPairingStatus.Paired) {
+            // A setup offer still posted is moot now, whichever way the watch was paired.
+            AndroidWatchSetupNotifier(appContext).cancel()
+            // Paired just now: the watch is connected, so tell the PBX.
+            connectedSync(appContext).onLink(true)
+        }
+        return result
+    }
+
+    /** The user turned the watch off in Settings: do not offer that watch again on the home screen. */
+    suspend fun unpairByUser(context: Context) {
+        val appContext = context.applicationContext
+        val controller = controller(appContext)
+        controller.pairedNodeId?.let { setupOffer(appContext).notNow(it) }
+        controller.unpair()
+    }
+
+    @Volatile
+    private var offerInstance: WatchSetupOffer? = null
+
+    /** The home card's state and buttons. */
+    fun setupOffer(context: Context): WatchSetupOffer {
+        val appContext = context.applicationContext
+        return offerInstance ?: synchronized(this) {
+            offerInstance ?: WatchSetupOffer(
+                watches = WatchPresence.watches,
+                status = controller(appContext).status,
+                dismissals = PrefsWatchSetupDismissals(appContext),
+                pair = { nodeId -> pairAndReport(appContext, nodeId) },
+            ).also { offerInstance = it }
+        }
+    }
+
+    /** A watch's setup request and the notification's action. */
+    fun setupRequests(context: Context): WatchSetupRequests {
+        val appContext = context.applicationContext
+        return WatchSetupRequests(
+            link = GmsWatchLink(appContext),
+            signedIn = { currentAccountId(appContext) != null },
+            canNotify = { AndroidWatchSetupNotifier.canNotify(appContext) },
+            notifier = AndroidWatchSetupNotifier(appContext),
+            pair = { nodeId -> pairAndReport(appContext, nodeId) },
+            pairing = { controller(appContext).status.value == WatchPairingStatus.Pairing },
+        )
+    }
+
     @Volatile
     private var syncInstance: WatchConnectedSync? = null
 
@@ -173,6 +233,8 @@ object WatchPairing {
             .getString("api_url", "")?.ifEmpty { null }
         val urn = runCatching { CallMoveCoordinator.sipInstance(appContext) }.getOrNull()
         val accountId = currentAccountId(appContext)
+        // A setup offer cannot be answered once signed out.
+        AndroidWatchSetupNotifier(appContext).cancel()
         AppScope.scope.launch {
             controller.unpair(
                 announce = { deviceId ->
