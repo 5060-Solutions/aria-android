@@ -20,6 +20,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.onLongClick
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,7 +121,45 @@ fun AriaEdgeButton(
     onClick: () -> Unit,
     danger: Boolean = false,
     modifier: Modifier = Modifier,
+    /** A long press (held [LONG_PRESS_MS]); the click that ends it is then ignored. */
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
+    val interactions = remember { MutableInteractionSource() }
+    val currentLongClick by rememberUpdatedState(onLongClick)
+    var longFired by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    if (onLongClick != null) {
+        LaunchedEffect(interactions) {
+            var pending: Job? = null
+            interactions.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> {
+                        longFired = false
+                        pending?.cancel()
+                        pending = launch {
+                            delay(LONG_PRESS_MS)
+                            longFired = true
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            currentLongClick?.invoke()
+                        }
+                    }
+                    is PressInteraction.Release, is PressInteraction.Cancel -> pending?.cancel()
+                }
+            }
+        }
+    }
+    val longAction = onLongClick
+    val longModifier = if (longAction != null) {
+        Modifier.semantics {
+            this.onLongClick(label = onLongClickLabel) {
+                longAction()
+                true
+            }
+        }
+    } else {
+        Modifier
+    }
     val colors = if (danger) {
         ButtonDefaults.buttonColors(
             containerColor = AriaWearColors.CallRed,
@@ -116,7 +168,14 @@ fun AriaEdgeButton(
     } else {
         ButtonDefaults.buttonColors()
     }
-    EdgeButton(onClick = onClick, modifier = modifier, colors = colors) {
+    EdgeButton(
+        onClick = {
+            if (longFired) longFired = false else onClick()
+        },
+        modifier = modifier.then(longModifier),
+        colors = colors,
+        interactionSource = interactions,
+    ) {
         if (danger) {
             Icon(icon ?: Icons.Filled.CallEnd, contentDescription = text, modifier = Modifier.size(26.dp))
         } else {
@@ -128,6 +187,9 @@ fun AriaEdgeButton(
         }
     }
 }
+
+/** How long the edge button is held before it counts as a long press. */
+private const val LONG_PRESS_MS = 500L
 
 /** Round avatar with the caller's [Initials], or a person icon when there is no usable name. */
 @Composable
@@ -249,6 +311,7 @@ fun RoundIconButton(
     size: Dp = 52.dp,
     style: RoundStyle = RoundStyle.Tonal,
     checked: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val scheme = MaterialTheme.colorScheme
     val (container, content) = when {
@@ -258,10 +321,17 @@ fun RoundIconButton(
     }
     IconButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier
             .size(size)
             .semantics { this.selected = checked },
-        colors = IconButtonDefaults.iconButtonColors(containerColor = container, contentColor = content),
+        colors = IconButtonDefaults.iconButtonColors(
+            containerColor = container,
+            contentColor = content,
+            // A disabled control (before the call is answered) stays legible on black.
+            disabledContainerColor = scheme.surfaceContainerLow,
+            disabledContentColor = scheme.outline,
+        ),
     ) {
         Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(24.dp))
     }

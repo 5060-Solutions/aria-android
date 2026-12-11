@@ -68,7 +68,6 @@
     <string name="wear_hold">Mettre en attente</string>
     <string name="wear_resume">Reprendre</string>
     <string name="wear_keypad">Clavier</string>
-    <string name="wear_move">Déplacer</string>
     <string name="wear_moved_to">Déplacé vers %1$s</string>
     <string name="wear_move_not_movable">Cet appel ne peut pas être déplacé pour le moment.</string>
     <string name="wear_move_target_unavailable">Cet appareil n\'est pas disponible.</string>
@@ -169,4 +168,25 @@
     <string name="wear_language_footer">Modifiez la langue du téléphone dans Aria, sur le téléphone.</string>
     <string name="wear_tile_last_missed">%1$s · %2$s</string>
     <string name="wear_language_watch_value">Langue de la montre (%1$s)</string>
+    <string name="wear_moving_call_from">Appel transféré depuis %1$s</string>
+    <string name="wear_another_device">un autre appareil</string>
+    <string name="wear_already_in">En cours depuis %1$s</string>
+    <string name="wear_take_call">Prendre l’appel</string>
+    <string name="wear_moved_from">Transféré depuis %1$s</string>
+    <string name="wear_more">Plus</string>
+    <string name="wear_move_to_device">Transférer vers %1$s</string>
+    <string name="wear_move_nearby_one_tap">À proximité · une touche</string>
+    <string name="wear_move_to_other">Transférer vers…</string>
+    <string name="wear_audio">Audio</string>
+    <string name="wear_audio_watch_speaker">Haut-parleur de la montre</string>
+    <string name="wear_audio_earbuds">Écouteurs</string>
+    <string name="wear_audio_none">Aucune sortie audio</string>
+    <string name="wear_moving_here">Transfert ici…</string>
+    <string name="wear_moving_here_from">depuis %1$s</string>
+    <string name="wear_moving_here_failed">Impossible de transférer l’appel ici.</string>
+    <string name="wear_try_again">Réessayer</string>
+    <string name="wear_close">Fermer</string>
+    <string name="wear_last_used">Dernier utilisé</string>
+    <string name="wear_nearby">À proximité</string>
+    <string name="wear_volume_level">Volume %1$d %%</string>
 </resources>

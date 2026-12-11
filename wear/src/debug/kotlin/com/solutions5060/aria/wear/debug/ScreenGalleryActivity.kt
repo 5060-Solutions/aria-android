@@ -1,6 +1,7 @@
 package com.solutions5060.aria.wear.debug
 
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -14,7 +15,16 @@ import com.solutions5060.aria.originate.OriginateState
 import com.solutions5060.aria.pbx.CallForward
 import com.solutions5060.aria.pbx.ForwardType
 import com.solutions5060.aria.voicemail.VoicemailMessage
+import com.solutions5060.aria.move.MoveDevice
+import com.solutions5060.aria.watch.WatchCallTake
+import com.solutions5060.aria.wear.call.InCallActions
+import com.solutions5060.aria.wear.call.InCallPane
+import com.solutions5060.aria.wear.call.InCallScreen
 import com.solutions5060.aria.wear.call.IncomingCallScreen
+import com.solutions5060.aria.wear.call.MoveOutcome
+import com.solutions5060.aria.wear.call.MovingHereScreen
+import com.solutions5060.aria.wear.call.WatchEndReason
+import com.solutions5060.aria.wear.number.NumberScreen
 import com.solutions5060.aria.wear.call.TalkOn
 import com.solutions5060.aria.wear.call.TalkOnContent
 import com.solutions5060.aria.wear.call.TalkOnOption
@@ -62,19 +72,85 @@ class ScreenGalleryActivity : ComponentActivity() {
         val screen = intent?.getStringExtra(EXTRA_SCREEN) ?: "home"
         setContent {
             WearTheme {
-                if (screen == "incoming") {
-                    // The ring is drawn by the call activity, outside the app scaffold.
-                    IncomingCallScreen(call = RINGING, onAnswer = {}, onDecline = {})
-                } else {
-                    AppScaffold { Screen(screen) }
-                }
+                // The call screens are drawn by the call activity, outside the app scaffold.
+                if (screen in CALL_SCREENS) CallScreen(screen) else AppScaffold { Screen(screen) }
             }
         }
     }
 
     @Composable
+    private fun CallScreen(screen: String) {
+        val active = WatchCall(
+            key = "k2",
+            callId = "c2",
+            callToken = null,
+            remote = "+13035550142",
+            remoteName = "Alexandra Montgomery-Smith",
+            direction = WatchCallDirection.INCOMING,
+            phase = WatchCallPhase.Active,
+            connectedAtElapsed = SystemClock.elapsedRealtime() - 87_000L,
+        )
+        val inCall: @Composable (WatchCall, InCallPane, Float?) -> Unit = { call, pane, volume ->
+            InCallScreen(
+                call = call,
+                offer = null,
+                movedTo = null,
+                connecting = false,
+                onTalkElsewhere = {},
+                onClose = {},
+                actions = GalleryActions,
+                initialPane = pane,
+                initialVolume = volume,
+            )
+        }
+        when (screen) {
+            "incoming_moving" -> IncomingCallScreen(
+                call = RINGING.copy(movingFrom = "Pixel 9 Pro", originalStartMillis = System.currentTimeMillis() - 87_000L),
+                onAnswer = {},
+                onDecline = {},
+            )
+            "incall" -> inCall(active, InCallPane.CONTROLS, null)
+            "incall_muted" -> inCall(active.copy(muted = true), InCallPane.CONTROLS, null)
+            "incall_volume" -> inCall(active, InCallPane.CONTROLS, 0.6f)
+            "incall_more" -> inCall(active, InCallPane.MORE, null)
+            "incall_moved" -> inCall(
+                active.copy(movingFrom = "Pixel 9 Pro", movedHere = true, originalStartMillis = System.currentTimeMillis() - 87_000L),
+                InCallPane.CONTROLS,
+                null,
+            )
+            "dtmf" -> inCall(active, InCallPane.KEYPAD, null)
+            "ended" -> inCall(active.copy(phase = WatchCallPhase.Ended(WatchEndReason.REMOTE_HUNG_UP)), InCallPane.CONTROLS, null)
+            "moving_here" -> MovingHereScreen(take = TAKE, failed = false, onTryAgain = {}, onClose = {})
+            "moving_here_failed" -> MovingHereScreen(take = TAKE, failed = true, onTryAgain = {}, onClose = {})
+            else -> IncomingCallScreen(call = RINGING, onAnswer = {}, onDecline = {})
+        }
+    }
+
+    /** Stands in for the call: a nearby phone and a desk phone to move to, and nothing sent. */
+    private object GalleryActions : InCallActions {
+        override fun setMuted(muted: Boolean) = Unit
+        override fun setHold(on: Boolean) = Unit
+        override fun sendDtmf(digit: Char) = Unit
+        override fun hangup() = Unit
+        override fun adjustVolume(direction: Int): Float? = null
+        override fun audioOutput(): AudioOutput = AudioOutput.SPEAKER
+        override suspend fun moveTargets(): List<MoveDevice> = listOf(
+            MoveDevice("r1", "Pixel 9 Pro", null, null, online = true, canPlaceCalls = true, nearby = true),
+            MoveDevice("r2", "Desk phone", "Yealink SIP-T54W", null, online = true, canPlaceCalls = true),
+        )
+        override suspend fun moveTo(device: MoveDevice): MoveOutcome = MoveOutcome.Moved(device.label)
+    }
+
+    @Composable
     private fun Screen(screen: String) {
         when (screen) {
+            "number" -> NumberScreen(
+                number = "+13035550142",
+                name = "Alexandra Montgomery-Smith",
+                onCall = {},
+                onQuickCall = {},
+                onMessage = {},
+            )
             "keypad" -> KeypadScreen(onCall = {}, onQuickCall = {})
             "talkon" -> TalkOnContent(
                 destination = "+13035550142",
@@ -86,6 +162,11 @@ class ScreenGalleryActivity : ComponentActivity() {
                 note = null,
                 noteLabel = "",
                 failed = null,
+                lastUsed = TalkOn.Watch,
+                devices = listOf(
+                    MoveDevice("r1", "Pixel 9 Pro", null, null, online = true, canPlaceCalls = true, nearby = true),
+                    MoveDevice("r2", "Desk phone", "Yealink SIP-T54W", null, online = false, canPlaceCalls = true),
+                ),
                 onPick = {},
             )
             "talkon_failed" -> TalkOnContent(
@@ -196,6 +277,19 @@ class ScreenGalleryActivity : ComponentActivity() {
 
     private companion object {
         const val EXTRA_SCREEN = "screen"
+
+        val CALL_SCREENS = setOf(
+            "incoming", "incoming_moving", "incall", "incall_muted", "incall_volume", "incall_more",
+            "incall_moved", "dtmf", "ended", "moving_here", "moving_here_failed",
+        )
+
+        val TAKE = WatchCallTake(
+            callId = "c9",
+            remoteNumber = "+13035550142",
+            name = "Alexandra Montgomery-Smith",
+            startedAtMillis = null,
+            fromLabel = "Pixel 9 Pro",
+        )
 
         val HOME = HomeState(
             WatchLineStatus.READY,

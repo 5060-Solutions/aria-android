@@ -68,7 +68,6 @@
     <string name="wear_hold">Retener</string>
     <string name="wear_resume">Reanudar</string>
     <string name="wear_keypad">Teclado</string>
-    <string name="wear_move">Mover</string>
     <string name="wear_moved_to">Movida a %1$s</string>
     <string name="wear_move_not_movable">Esta llamada no se puede mover ahora.</string>
     <string name="wear_move_target_unavailable">Ese dispositivo no está disponible.</string>
@@ -169,4 +168,25 @@
     <string name="wear_language_footer">Cambie el idioma del teléfono en Aria, en el teléfono.</string>
     <string name="wear_tile_last_missed">%1$s · %2$s</string>
     <string name="wear_language_watch_value">Idioma del reloj (%1$s)</string>
+    <string name="wear_moving_call_from">Llamada movida desde %1$s</string>
+    <string name="wear_another_device">otro dispositivo</string>
+    <string name="wear_already_in">En curso desde hace %1$s</string>
+    <string name="wear_take_call">Tomar llamada</string>
+    <string name="wear_moved_from">Movida desde %1$s</string>
+    <string name="wear_more">Más</string>
+    <string name="wear_move_to_device">Mover a %1$s</string>
+    <string name="wear_move_nearby_one_tap">Cerca · un toque</string>
+    <string name="wear_move_to_other">Mover a…</string>
+    <string name="wear_audio">Audio</string>
+    <string name="wear_audio_watch_speaker">Altavoz del reloj</string>
+    <string name="wear_audio_earbuds">Auriculares</string>
+    <string name="wear_audio_none">Sin salida de audio</string>
+    <string name="wear_moving_here">Moviendo aquí…</string>
+    <string name="wear_moving_here_from">desde %1$s</string>
+    <string name="wear_moving_here_failed">No se pudo mover la llamada aquí.</string>
+    <string name="wear_try_again">Reintentar</string>
+    <string name="wear_close">Cerrar</string>
+    <string name="wear_last_used">Último usado</string>
+    <string name="wear_nearby">Cerca</string>
+    <string name="wear_volume_level">Volumen %1$d %%</string>
 </resources>

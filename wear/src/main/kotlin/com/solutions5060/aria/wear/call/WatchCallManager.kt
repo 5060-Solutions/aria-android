@@ -434,10 +434,21 @@ object WatchCallManager {
         engineCall("dtmf") { it.sendDtmf(callId, digit.toString()) }
     }
 
-    /** One volume step on the call stream, with the system's volume shown. */
-    fun adjustVolume(context: Context, direction: Int) {
-        val audio = context.getSystemService(AudioManager::class.java) ?: return
-        audio.adjustStreamVolume(AudioManager.STREAM_VOICE_CALL, direction, AudioManager.FLAG_SHOW_UI)
+    /**
+     * One volume step on the call stream, without the system's volume panel (the call screen
+     * draws its own arc). Returns the new level as a fraction of the range, or null without audio.
+     */
+    fun adjustVolume(context: Context, direction: Int): Float? {
+        val audio = context.getSystemService(AudioManager::class.java) ?: return null
+        audio.adjustStreamVolume(AudioManager.STREAM_VOICE_CALL, direction, 0)
+        return callVolume(context)
+    }
+
+    /** The call stream's volume as a fraction of its range, or null without audio. */
+    fun callVolume(context: Context): Float? {
+        val audio = context.getSystemService(AudioManager::class.java) ?: return null
+        val stream = AudioManager.STREAM_VOICE_CALL
+        return VolumeLevel.fraction(audio.getStreamVolume(stream), audio.getStreamMinVolume(stream), audio.getStreamMaxVolume(stream))
     }
 
     private fun engineCall(what: String, block: (AriaMobileEngine) -> Unit) {

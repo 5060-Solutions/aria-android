@@ -11,13 +11,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.solutions5060.aria.wear.WearMainActivity
 import com.solutions5060.aria.wear.ui.theme.WearTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * The call on the watch: the full-screen ring, then the in-call controls,
- * then why the call ended. Shown over the lock screen. Asks for the
+ * then why the call ended; or "Moving here…" while the watch pulls a call to itself. Shown over the lock screen. Asks for the
  * microphone when a call needs it; a refusal ends the call with that reason.
  */
 class WatchCallActivity : ComponentActivity() {
@@ -39,20 +41,38 @@ class WatchCallActivity : ComponentActivity() {
                 val needsMicrophone by WatchCallManager.needsMicrophone.collectAsStateWithLifecycle()
                 val movedTo by WatchCallManager.movedTo.collectAsStateWithLifecycle()
                 val waitingForRefer by WatchCallManager.waitingForRefer.collectAsStateWithLifecycle()
+                val pulling by WatchCallManager.pulling.collectAsStateWithLifecycle()
 
                 LaunchedEffect(needsMicrophone) {
                     if (needsMicrophone) microphone.launch(Manifest.permission.RECORD_AUDIO)
                 }
                 val current = call
+                val pull = pulling
                 val ended = current == null || (!current.isLive && !waitingForRefer)
-                // An ended call closes by itself, unless it offers the user's other devices.
-                LaunchedEffect(ended, offer) {
-                    if (ended && offer == null) {
-                        delay(if (current == null) 0L else ENDED_SHOWN_MS)
+                // "Moving here…" (or its failure) holds the screen until the call arrives or the
+                // user closes it.
+                val showPull = pull != null && (current == null || !current.isLive)
+                // An ended call closes by itself, unless it offers the user's other devices. With
+                // no call at all, a short grace lets a "Move here" that opened this screen set
+                // its progress first.
+                LaunchedEffect(ended, offer, showPull) {
+                    if (ended && offer == null && !showPull) {
+                        delay(if (current == null) PULL_GRACE_MS else ENDED_SHOWN_MS)
                         finish()
                     }
                 }
                 when {
+                    showPull && pull != null -> MovingHereScreen(
+                        take = pull.take,
+                        failed = pull.failed,
+                        onTryAgain = {
+                            lifecycleScope.launch { WatchCallManager.pullHere(this@WatchCallActivity, pull.take) }
+                        },
+                        onClose = {
+                            WatchCallManager.clearPull()
+                            finish()
+                        },
+                    )
                     current == null -> Unit
                     current.phase == WatchCallPhase.Ringing -> IncomingCallScreen(
                         call = current,
@@ -94,6 +114,7 @@ class WatchCallActivity : ComponentActivity() {
     companion object {
         const val ACTION_ANSWER = "com.solutions5060.aria.wear.action.ANSWER"
         private const val ENDED_SHOWN_MS = 2_000L
+        private const val PULL_GRACE_MS = 500L
 
         fun intent(context: Context, action: String? = null): Intent =
             Intent(context, WatchCallActivity::class.java)

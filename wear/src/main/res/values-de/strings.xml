@@ -68,7 +68,6 @@
     <string name="wear_hold">Halten</string>
     <string name="wear_resume">Fortsetzen</string>
     <string name="wear_keypad">Tastatur</string>
-    <string name="wear_move">Verschieben</string>
     <string name="wear_moved_to">Verschoben auf %1$s</string>
     <string name="wear_move_not_movable">Dieser Anruf kann gerade nicht verschoben werden.</string>
     <string name="wear_move_target_unavailable">Dieses Gerät ist nicht verfügbar.</string>
@@ -168,4 +167,25 @@
     <string name="wear_language_footer">Ändern Sie die Sprache des Telefons in Aria auf dem Telefon.</string>
     <string name="wear_tile_last_missed">%1$s · %2$s</string>
     <string name="wear_language_watch_value">Sprache der Uhr (%1$s)</string>
+    <string name="wear_moving_call_from">Anruf von %1$s wird verschoben</string>
+    <string name="wear_another_device">einem anderen Gerät</string>
+    <string name="wear_already_in">Läuft seit %1$s</string>
+    <string name="wear_take_call">Anruf übernehmen</string>
+    <string name="wear_moved_from">Verschoben von %1$s</string>
+    <string name="wear_more">Mehr</string>
+    <string name="wear_move_to_device">Auf %1$s verschieben</string>
+    <string name="wear_move_nearby_one_tap">In der Nähe · ein Tippen</string>
+    <string name="wear_move_to_other">Verschieben auf…</string>
+    <string name="wear_audio">Audio</string>
+    <string name="wear_audio_watch_speaker">Lautsprecher der Uhr</string>
+    <string name="wear_audio_earbuds">Kopfhörer</string>
+    <string name="wear_audio_none">Keine Audioausgabe</string>
+    <string name="wear_moving_here">Wird hierher verschoben…</string>
+    <string name="wear_moving_here_from">von %1$s</string>
+    <string name="wear_moving_here_failed">Der Anruf konnte nicht hierher verschoben werden.</string>
+    <string name="wear_try_again">Erneut versuchen</string>
+    <string name="wear_close">Schließen</string>
+    <string name="wear_last_used">Zuletzt verwendet</string>
+    <string name="wear_nearby">In der Nähe</string>
+    <string name="wear_volume_level">Lautstärke %1$d %%</string>
 </resources>
