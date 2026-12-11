@@ -142,8 +142,5 @@
         <item quantity="many">Mensajes de voz: %1$d, llamadas perdidas: %2$d</item>
         <item quantity="other">Mensajes de voz: %1$d, llamadas perdidas: %2$d</item>
     </plurals>
-    <string name="wear_home_company">Empresa</string>
-    <string name="wear_company_empty">Todavía no hay nadie</string>
-    <string name="wear_company_groups">Grupos</string>
-    <string name="wear_company_extension">Ext. %1$s</string>
+    <string name="wear_shortcut_badge_description">%1$s, %2$d nuevos</string>
 </resources>
