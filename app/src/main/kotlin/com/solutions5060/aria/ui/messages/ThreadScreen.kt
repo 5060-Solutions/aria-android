@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -126,7 +127,9 @@ fun ThreadScreen(didId: String, number: String, onBack: (() -> Unit)?, onCall: (
             runCatching { ContactsSource.match(number, ContactsSource.load(context))?.name }.getOrNull()
         }
     }
-    val title = contactName ?: PhoneFormat.display(number)
+    val directory by com.solutions5060.aria.directory.CompanyDirectory.state.collectAsState()
+    val company = remember(number, directory) { com.solutions5060.aria.directory.CompanyDirectory.match(context, number) }
+    val title = com.solutions5060.aria.directory.CallerLabel.name(contactName, company, null, PhoneFormat.display(number))
 
     fun reload() {
         if (repository == null) return

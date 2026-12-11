@@ -5,10 +5,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
+import androidx.core.graphics.drawable.IconCompat
 import com.solutions5060.aria.AriaApplication
 import com.solutions5060.aria.R
 
@@ -35,7 +37,16 @@ object IncomingCallNotifier {
      * already on another call: the alert sounds once instead of insistently,
      * and the app does not ring over the call in progress.
      */
-    fun show(context: Context, recordKey: String, callerName: String, callToken: String, waiting: Boolean = false, verification: String? = null) {
+    fun show(
+        context: Context,
+        recordKey: String,
+        callerName: String,
+        callToken: String,
+        waiting: Boolean = false,
+        verification: String? = null,
+        /** The caller's company directory photo, when it is already on the device. */
+        photo: Bitmap? = null,
+    ) {
         val fullScreen = activityIntent(context, ACTION_SHOW_INCOMING, callToken, requestCode = 0)
         val answer = activityIntent(context, ACTION_ANSWER, callToken, requestCode = 1)
         val decline = PendingIntent.getBroadcast(
@@ -48,7 +59,11 @@ object IncomingCallNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val caller = Person.Builder().setName(callerName).setImportant(true).build()
+        val caller = Person.Builder()
+            .setName(callerName)
+            .setIcon(photo?.let { IconCompat.createWithBitmap(it) })
+            .setImportant(true)
+            .build()
         val notification = NotificationCompat.Builder(context, AriaApplication.CHANNEL_INCOMING_CALL)
             .setSmallIcon(R.drawable.ic_phone)
             .setContentTitle(context.getString(if (waiting) R.string.notif_call_waiting else R.string.notif_incoming_call))

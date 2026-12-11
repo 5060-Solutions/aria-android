@@ -844,6 +844,11 @@ private fun CallerAvatar(call: CallUiState, animate: Boolean) {
             name = if (call.inConference) null else call.displayName,
             key = call.remoteUri,
             size = Sizes.avatarLarge,
+            // A colleague's directory photo, unless a personal contact named the caller.
+            photo = com.solutions5060.aria.ui.components.rememberDirectoryPhoto(
+                call.company?.takeIf { !call.inConference && call.contactName.isNullOrBlank() },
+                com.solutions5060.aria.directory.DirectoryRepository.MEDIUM,
+            ),
         )
     }
 }

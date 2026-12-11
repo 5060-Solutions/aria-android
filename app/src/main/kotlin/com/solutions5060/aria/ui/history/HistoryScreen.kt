@@ -105,6 +105,8 @@ fun HistoryScreen(onCall: (String) -> Unit) {
             runCatching { com.solutions5060.aria.ui.contacts.ContactsSource.load(context) }.getOrDefault(emptyList())
         }
     }
+    // Colleagues' names and photos; the rows match again when the directory changes.
+    val directory by com.solutions5060.aria.directory.CompanyDirectory.state.collectAsState()
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.All) }
     var info by remember { mutableStateOf<CallHistoryEntry?>(null) }
     val zone = remember { ZoneId.systemDefault() }
@@ -189,9 +191,16 @@ fun HistoryScreen(onCall: (String) -> Unit) {
                             DayHeader(day.date, today)
                         }
                         items(day.entries, key = { it.id }) { entry ->
+                            val company = remember(entry.remoteUri, directory) {
+                                com.solutions5060.aria.directory.CompanyDirectory.match(context, entry.remoteUri)
+                            }
+                            val contactName = remember(entry.dialNumber, contacts) {
+                                com.solutions5060.aria.ui.contacts.ContactsSource.match(entry.dialNumber, contacts)?.name
+                            }
                             SwipeableHistoryRow(
                                 entry = entry,
-                                name = nameFor(entry, contacts),
+                                name = nameFor(entry, contacts, company),
+                                photo = com.solutions5060.aria.directory.CallerLabel.photoOf(contactName, company),
                                 onCall = { onCall(entry.dialNumber) },
                                 onDelete = { delete(entry) },
                                 onInfo = { info = entry },
@@ -277,6 +286,7 @@ internal fun directionLabel(entry: CallHistoryEntry): String = stringResource(
 private fun SwipeableHistoryRow(
     entry: CallHistoryEntry,
     name: String,
+    photo: com.solutions5060.aria.directory.DirectoryEntry?,
     onCall: () -> Unit,
     onDelete: () -> Unit,
     onInfo: () -> Unit,
@@ -335,7 +345,7 @@ private fun SwipeableHistoryRow(
             }
         },
     ) {
-        HistoryRow(entry, name, onCall, onInfo, selected)
+        HistoryRow(entry, name, photo, onCall, onInfo, selected)
     }
 }
 
@@ -351,7 +361,14 @@ internal fun historySupporting(summary: String, time: String, rowWidth: Dp): Str
     if (rowWidth < InlineTimeRowWidth) "$summary · $time" else summary
 
 @Composable
-private fun HistoryRow(entry: CallHistoryEntry, name: String, onCall: () -> Unit, onInfo: () -> Unit, selected: Boolean) {
+private fun HistoryRow(
+    entry: CallHistoryEntry,
+    name: String,
+    photo: com.solutions5060.aria.directory.DirectoryEntry?,
+    onCall: () -> Unit,
+    onInfo: () -> Unit,
+    selected: Boolean,
+) {
     val context = LocalContext.current
     val (icon, tint) = directionIcon(entry)
     val missed = entry.missed || entry.rejected
@@ -380,7 +397,14 @@ private fun HistoryRow(entry: CallHistoryEntry, name: String, onCall: () -> Unit
             supportingIcon = icon,
             supportingIconTint = tint,
             supportingIconDescription = directionLabel(entry),
-            leading = { Avatar(name, key = entry.remoteUri, flag = flag) },
+            leading = {
+                Avatar(
+                    name,
+                    key = entry.remoteUri,
+                    flag = flag.takeIf { photo == null },
+                    photo = com.solutions5060.aria.ui.components.rememberDirectoryPhoto(photo),
+                )
+            },
             trailing = {
                 if (!inlineTime) {
                     Text(
@@ -406,8 +430,14 @@ private fun HistoryRow(entry: CallHistoryEntry, name: String, onCall: () -> Unit
     }
 }
 
-/** The PBX's name, else the address book's, else the number formatted for reading. */
-internal fun nameFor(entry: CallHistoryEntry, contacts: List<com.solutions5060.aria.ui.contacts.Contact>): String =
-    entry.remoteName
-        ?: com.solutions5060.aria.ui.contacts.ContactsSource.match(entry.dialNumber, contacts)?.name
-        ?: com.solutions5060.aria.ui.components.PhoneFormat.display(entry.dialNumber)
+/** The address book's name, else the company directory's, else the PBX's, else the number formatted for reading. */
+internal fun nameFor(
+    entry: CallHistoryEntry,
+    contacts: List<com.solutions5060.aria.ui.contacts.Contact>,
+    company: com.solutions5060.aria.directory.DirectoryEntry? = null,
+): String = com.solutions5060.aria.directory.CallerLabel.name(
+    contact = com.solutions5060.aria.ui.contacts.ContactsSource.match(entry.dialNumber, contacts)?.name,
+    company = company,
+    network = entry.remoteName,
+    number = com.solutions5060.aria.ui.components.PhoneFormat.display(entry.dialNumber),
+)

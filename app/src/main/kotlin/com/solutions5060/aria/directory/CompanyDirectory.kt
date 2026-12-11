@@ -1,0 +1,121 @@
+package com.solutions5060.aria.directory
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Log
+import com.solutions5060.aria.AppScope
+import com.solutions5060.aria.messaging.EventSocket
+import com.solutions5060.aria.pbx.DialCountry
+import com.solutions5060.aria.pbx.StoredPbxAuth
+import com.solutions5060.aria.service.PbxApiClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * The company directory of the signed-in account: caller ID names and photos for calls, history and
+ * messages, and the Company tab of Contacts. Read from the encrypted copy on the device at once, then
+ * refreshed whenever the app comes to the foreground and on every `directory.changed` event of the
+ * app's one event socket while it is there ([run]). A PBX without the directory shows none of it.
+ */
+object CompanyDirectory {
+
+    private const val TAG = "CompanyDirectory"
+
+    private val _state = MutableStateFlow(DirectoryState())
+
+    /** The directory of the current account; empty and unavailable when signed out or unsupported. */
+    val state: StateFlow<DirectoryState> = _state.asStateFlow()
+
+    @Volatile
+    private var current: Pair<String, DirectoryRepository>? = null
+    private var mirror: Job? = null
+
+    /** The repository for the saved account, or null when no PBX is configured. */
+    fun repository(context: Context): DirectoryRepository? {
+        val app = context.applicationContext
+        val auth = StoredPbxAuth(app)
+        val url = runCatching { auth.apiUrl() }.getOrNull() ?: return null
+        current?.takeIf { it.first == url }?.let { return it.second }
+        return synchronized(this) {
+            current?.takeIf { it.first == url }?.second ?: DirectoryRepository(
+                api = { PbxApiClient(url) },
+                auth = auth,
+                store = EncryptedDirectoryStore(app),
+                country = { DialCountry.state.value },
+            ).also { repo ->
+                current = url to repo
+                _state.value = repo.state.value
+                mirror?.cancel()
+                mirror = AppScope.scope.launch { repo.state.collect { _state.value = it } }
+            }
+        }
+    }
+
+    /** The directory entry [remote] belongs to; memory and disk only, safe on the main thread. */
+    fun match(context: Context, remote: String): DirectoryEntry? = try {
+        repository(context)?.match(remote)
+    } catch (e: Exception) {
+        Log.w(TAG, "Match failed: ${e.javaClass.simpleName}")
+        null
+    }
+
+    /** Refreshes now, then on every change event until cancelled (collected while the app is started). */
+    suspend fun run(context: Context) {
+        val app = context.applicationContext
+        refresh(app)
+        EventSocket.texts(app).mapNotNull { DirectoryJson.changedEvent(it) }.collect { version ->
+            if (repository(app)?.isNewVersion(version) == true) refresh(app)
+        }
+    }
+
+    /** One refresh; failures (offline) keep the copy on the device and are only logged. */
+    suspend fun refresh(context: Context) {
+        withContext(Dispatchers.IO) {
+            try {
+                repository(context)?.refresh()
+            } catch (e: Exception) {
+                Log.d(TAG, "Refresh failed: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** [entry]'s photo in [size] px if it is already on the device, decoded; never touches the network. */
+    fun cachedBitmap(context: Context, entry: DirectoryEntry, size: Int): Bitmap? = try {
+        repository(context)?.cachedPhoto(entry, size)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** [entry]'s photo in [size] px, fetched when it is not on the device. Blocks; call it off the main thread. */
+    fun bitmap(context: Context, entry: DirectoryEntry, size: Int): Bitmap? = try {
+        repository(context)?.photo(entry, size)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+    } catch (e: Exception) {
+        Log.d(TAG, "Photo failed: ${e.javaClass.simpleName}")
+        null
+    }
+
+    /** Fetches [entry]'s photo in the background, so the next [cachedBitmap] has it. */
+    fun prefetch(context: Context, entry: DirectoryEntry, size: Int) {
+        if (entry.photo == null) return
+        val app = context.applicationContext
+        AppScope.scope.launch { bitmap(app, entry, size) }
+    }
+
+    /** Forgets the directory and its photos (sign-out). */
+    fun clear(context: Context) {
+        synchronized(this) {
+            mirror?.cancel()
+            mirror = null
+            current?.second?.clear() ?: EncryptedDirectoryStore(context.applicationContext).clear()
+            current = null
+            _state.value = DirectoryState()
+        }
+    }
+}

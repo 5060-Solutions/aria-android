@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_tab_personal">Persönlich</string>
+    <string name="contacts_tab_company">Unternehmen</string>
+    <string name="company_search">Im Unternehmen suchen</string>
+    <string name="company_people">Personen</string>
+    <string name="company_groups">Gruppen</string>
+    <string name="company_empty">Noch niemand eingetragen</string>
+    <string name="company_empty_body">Die Durchwahlen Ihres Unternehmens erscheinen hier, sobald Ihr Administrator sie anlegt.</string>
+    <string name="company_extension">Durchwahl %1$s</string>
+    <string name="company_kind_ring_group">Rufgruppe</string>
+    <string name="company_kind_queue">Warteschlange</string>
+    <string name="company_kind_conference">Konferenz</string>
+    <string name="company_direct_number">Direkte Nummer</string>
+    <string name="company_message_name">Nachricht an %1$s</string>
+    <string name="company_no_texting">Sie haben keine Nummer zum Senden von Textnachrichten.</string>
+    <string name="company_show_details">Details anzeigen</string>
+    <string name="directory_your_photo">Ihr Foto</string>
+    <string name="directory_your_photo_desc">Wird Ihren Kollegen neben Ihrem Namen angezeigt</string>
+    <string name="directory_photo_choose">Auswählen</string>
+    <string name="directory_photo_change">Ändern</string>
+    <string name="directory_photo_remove">Entfernen</string>
+    <string name="directory_photo_err_not_image">Diese Datei ist kein Foto, das Aria verwenden kann.</string>
+    <string name="directory_photo_err_too_large">Dieses Foto ist zu groß. Bitte wählen Sie ein kleineres.</string>
+    <string name="directory_photo_err_failed">Ihr Foto konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut.</string>
+</resources>

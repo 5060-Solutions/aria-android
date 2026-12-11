@@ -20,6 +20,7 @@ import com.solutions5060.aria.service.NetworkMonitor
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.launch
 import uniffi.aria_mobile.initRuntime
 import uniffi.aria_mobile.shutdownRuntime
 
@@ -43,6 +44,8 @@ class AriaApplication : Application() {
         super.onCreate()
         com.solutions5060.aria.pbx.DialCountry.init(this)
         Txt.install(this)
+        // The directory's copy on the device, read off the main thread before a call needs a name from it.
+        AppScope.scope.launch { com.solutions5060.aria.directory.CompanyDirectory.repository(this@AriaApplication) }
 
         // Migrate any legacy plaintext secrets into encrypted storage before
         // anything reads credentials.

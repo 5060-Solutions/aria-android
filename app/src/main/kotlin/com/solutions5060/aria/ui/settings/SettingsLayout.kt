@@ -12,7 +12,7 @@ import com.solutions5060.aria.R
  * never shows a header with nothing under it, can be unit tested.
  */
 enum class SettingsGroup {
-    /** Who you are, the server, Connect and the QR code. */
+    /** Who you are (and your directory photo), the server, Connect and the QR code. */
     ACCOUNT,
 
     /** Do Not Disturb, forwarding, moving calls, Hold for me, caller verification. */
@@ -43,6 +43,7 @@ enum class SettingsGroup {
 /** One row (or one self-contained block of rows) in a [SettingsGroup]. */
 enum class SettingsRow {
     PROFILE,
+    YOUR_PHOTO,
     LAST_ERROR,
     SERVER,
     CONNECT_OR_SCAN,
@@ -81,6 +82,8 @@ data class SettingsInputs(
     val wallpaperColorsSupported: Boolean = true,
     val hasDeviceId: Boolean = false,
     val hasExtensionId: Boolean = false,
+    /** The PBX serves the company directory, so the user's photo can be set. */
+    val directoryAvailable: Boolean = false,
 )
 
 object SettingsLayout {
@@ -90,6 +93,7 @@ object SettingsLayout {
         when (group) {
             SettingsGroup.ACCOUNT -> {
                 add(SettingsRow.PROFILE)
+                if (inputs.signedIn && inputs.directoryAvailable) add(SettingsRow.YOUR_PHOTO)
                 if (inputs.hasError) add(SettingsRow.LAST_ERROR)
                 if (inputs.signedIn) add(SettingsRow.SERVER)
                 add(SettingsRow.CONNECT_OR_SCAN)

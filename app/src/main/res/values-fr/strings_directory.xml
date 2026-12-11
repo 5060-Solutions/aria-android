@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_tab_personal">Personnels</string>
+    <string name="contacts_tab_company">Entreprise</string>
+    <string name="company_search">Rechercher dans l\'entreprise</string>
+    <string name="company_people">Personnes</string>
+    <string name="company_groups">Groupes</string>
+    <string name="company_empty">Personne pour l\'instant</string>
+    <string name="company_empty_body">Les postes de votre entreprise apparaîtront ici dès que votre administrateur les aura ajoutés.</string>
+    <string name="company_extension">Poste %1$s</string>
+    <string name="company_kind_ring_group">Groupe d\'appel</string>
+    <string name="company_kind_queue">File d\'attente</string>
+    <string name="company_kind_conference">Conférence</string>
+    <string name="company_direct_number">Numéro direct</string>
+    <string name="company_message_name">Envoyer un message à %1$s</string>
+    <string name="company_no_texting">Vous n\'avez aucun numéro pour envoyer des SMS.</string>
+    <string name="company_show_details">Afficher les détails</string>
+    <string name="directory_your_photo">Votre photo</string>
+    <string name="directory_your_photo_desc">Visible par vos collègues à côté de votre nom</string>
+    <string name="directory_photo_choose">Choisir</string>
+    <string name="directory_photo_change">Modifier</string>
+    <string name="directory_photo_remove">Supprimer</string>
+    <string name="directory_photo_err_not_image">Ce fichier n\'est pas une photo utilisable par Aria.</string>
+    <string name="directory_photo_err_too_large">Cette photo est trop volumineuse. Choisissez-en une plus petite.</string>
+    <string name="directory_photo_err_failed">Impossible de mettre à jour votre photo. Réessayez.</string>
+</resources>

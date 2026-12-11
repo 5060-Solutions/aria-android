@@ -84,6 +84,8 @@ data class CallUiState(
     val recording: Boolean = false,
     /** The name of the matching phone contact, if contacts access was granted. */
     val contactName: String? = null,
+    /** The company directory's entry for the far party (an extension or one of its numbers), if any. */
+    val company: com.solutions5060.aria.directory.DirectoryEntry? = null,
     /** The negotiated codec by its SDP name ("PCMU", "PCMA", "opus", "G729"); null before media. */
     val codec: String? = null,
     /** The device a call that is being moved here comes from, when it rings for the user to decide. */
@@ -108,9 +110,10 @@ data class CallUiState(
      */
     val originateTo: String? = null,
 ) {
-    /** The contact's name, else the name the network sent, else the user part of the URI. */
+    /** The contact's name, else the company directory's, else the name the network sent, else the user part of the URI. */
     val displayName: String
         get() = contactName?.takeIf { it.isNotBlank() }
+            ?: company?.displayName?.takeIf { it.isNotBlank() }
             ?: remoteName?.takeIf { it.isNotBlank() }
             ?: remoteUri.removePrefix("sip:").substringBefore("@")
 }
@@ -249,6 +252,7 @@ object CallManager {
         /** The WAV the core is writing for this call, until it is sealed. */
         var recordingFile: java.io.File? = null
         var contactName: String? = null
+        var company: com.solutions5060.aria.directory.DirectoryEntry? = null
         var codec: String? = null
         var movingFrom: String? = null
         var movedTo: String? = null
@@ -670,6 +674,7 @@ object CallManager {
         // makeCallWithId runs (it then never dials).
         rec.callId = newOutgoingCallId()
         rec.contactName = ContactNames.nameFor(appContext, sipUri)
+        rec.company = com.solutions5060.aria.directory.CompanyDirectory.match(appContext, sipUri)
         records[rec.key] = rec
         _error.value = null
         publishAll()
@@ -937,6 +942,8 @@ object CallManager {
         if (token.isNotEmpty()) rec.callId = "incoming-$token"
         // Before the incoming-call notification is posted, so it shows the name.
         rec.contactName = ContactNames.nameFor(appContext, callerUri)
+        // The originate ring comes from the PBX, not from a colleague.
+        if (rec.originateTo == null) rec.company = com.solutions5060.aria.directory.CompanyDirectory.match(appContext, callerUri)
         // The PBX's own display text for this ring is not the far party's name: the far party is the number
         // being called, which the title shows as "Your call to …".
         rec.originateTo?.let { rec.remoteName = com.solutions5060.aria.originate.OriginateCall.shownNumber(it) }
@@ -970,9 +977,18 @@ object CallManager {
                 )
             }
         val badge = CallerVerificationSetting.badgeToShow(CallerVerificationSetting.isEnabled(appContext), rec.callerVerification)
+        // A colleague's photo, when it is on the device already; a personal contact's name wins over it.
+        val company = rec.company?.takeIf { rec.contactName.isNullOrBlank() }
+        val photo = company?.let {
+            com.solutions5060.aria.directory.CompanyDirectory.cachedBitmap(appContext, it, com.solutions5060.aria.directory.DirectoryRepository.MEDIUM)
+        }
+        if (company != null && photo == null) {
+            com.solutions5060.aria.directory.CompanyDirectory.prefetch(appContext, company, com.solutions5060.aria.directory.DirectoryRepository.MEDIUM)
+        }
         IncomingCallNotifier.show(
             appContext, rec.key, label ?: rec.displayName(), rec.callToken ?: "", waiting,
             verification = badge?.let { CallerBadges.label(it) },
+            photo = photo,
         )
     }
 
@@ -1666,7 +1682,7 @@ object CallManager {
         // The originate leg is plumbing: no row, answered or not. The outgoing call it leads to is recorded on its own.
         if (OriginateCall.recordsHistory(rec.originateTo != null)) {
             recordHistory(
-                rec.remoteUri, rec.contactName ?: rec.remoteName, rec.direction,
+                rec.remoteUri, rec.contactName ?: rec.company?.displayName ?: rec.remoteName, rec.direction,
                 rec.startedAtMillis, durationSeconds, reason, rec.callerVerification,
             )
         }
@@ -1800,6 +1816,7 @@ object CallManager {
         inConference = inConference,
         recording = recording,
         contactName = contactName,
+        company = company,
         codec = codec,
         movingFrom = movingFrom,
         movedTo = movedTo,

@@ -25,11 +25,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,8 +75,18 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ContactsScreen(onCall: (String) -> Unit) {
+fun ContactsScreen(
+    onCall: (String) -> Unit,
+    /** Opens a text conversation with a number; null hides the message buttons of the Company tab. */
+    onMessage: ((String) -> Unit)? = null,
+) {
     val context = LocalContext.current
+    // The Company tab, offered only when the PBX serves a directory.
+    val companyModel = androidx.lifecycle.viewmodel.compose.viewModel {
+        CompanyViewModel(com.solutions5060.aria.directory.CompanyDirectory.state)
+    }
+    val company by companyModel.state.collectAsState()
+    var companyTab by rememberSaveable { mutableStateOf(false) }
     var hasPermission by remember { mutableStateOf(ContactsSource.hasPermission(context)) }
     var askedOnce by rememberSaveable { mutableStateOf(false) }
     var denied by rememberSaveable { mutableStateOf(false) }
@@ -213,7 +226,7 @@ fun ContactsScreen(onCall: (String) -> Unit) {
         }
     }
 
-    AriaScreen(title = stringResource(R.string.ui_tab_contacts)) { padding ->
+    val personalPane: @Composable () -> Unit = {
         if (twoPane && hasPermission) {
             ListDetail(
                 list = { listPane(PaddingValues()) },
@@ -227,21 +240,52 @@ fun ContactsScreen(onCall: (String) -> Unit) {
                         }
                     }
                 },
-                modifier = Modifier.padding(padding),
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
-            listPane(padding)
+            listPane(PaddingValues())
+        }
+    }
+
+    AriaScreen(title = stringResource(R.string.ui_tab_contacts)) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (company.available) {
+                SecondaryTabRow(selectedTabIndex = if (companyTab) 1 else 0, modifier = Modifier.padding(bottom = Spacing.sm)) {
+                    Tab(
+                        selected = !companyTab,
+                        onClick = { companyTab = false },
+                        text = { Text(stringResource(R.string.contacts_tab_personal)) },
+                    )
+                    Tab(
+                        selected = companyTab,
+                        onClick = { companyTab = true },
+                        text = { Text(stringResource(R.string.contacts_tab_company)) },
+                    )
+                }
+            }
+            Box(Modifier.weight(1f)) {
+                if (company.available && companyTab) {
+                    CompanyPane(company, onSearch = companyModel::search, onCall = onCall, onMessage = onMessage)
+                } else {
+                    personalPane()
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = stringResource(R.string.ui_contacts_search),
+) {
     TextField(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier.fillMaxWidth(),
-        placeholder = { Text(stringResource(R.string.ui_contacts_search)) },
+        placeholder = { Text(placeholder) },
         leadingIcon = { AriaIcon(AriaIcons.Search, null) },
         trailingIcon = if (query.isNotEmpty()) {
             {
