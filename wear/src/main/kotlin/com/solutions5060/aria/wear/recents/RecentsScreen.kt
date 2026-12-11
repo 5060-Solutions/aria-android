@@ -1,5 +1,8 @@
 package com.solutions5060.aria.wear.recents
 
+import com.solutions5060.aria.wear.directory.WatchDirectory
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -84,8 +87,8 @@ private fun RecentRow(call: RecentCall, onOpenNumber: (String, String?) -> Unit)
     AriaListRow(
         title = label,
         subtitle = subtitle,
-        onClick = { if (dialable != null) onOpenNumber(dialable, call.name) },
-        leading = { ListAvatar(name = call.name, number = call.number) },
+        onClick = { if (dialable != null) onOpenNumber(dialable, name) },
+        leading = { ListAvatar(name = name, number = call.number, colleague = company) },
         // The direction icon sits before the time; the row's subtitle is plain text, so the icon
         // goes in the trailing slot where a glance still finds it.
         trailing = {

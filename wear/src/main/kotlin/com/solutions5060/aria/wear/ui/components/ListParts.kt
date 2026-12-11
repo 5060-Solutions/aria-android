@@ -1,5 +1,9 @@
 package com.solutions5060.aria.wear.ui.components
 
+import com.solutions5060.aria.wear.directory.rememberWatchPhoto
+import com.solutions5060.aria.directory.DirectoryEntry
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -25,8 +29,12 @@ import androidx.wear.compose.material3.Text
  * neutral "#" disc when all there is is a number. A contact photo can replace this slot.
  */
 @Composable
-fun ListAvatar(name: String?, number: String, size: Dp = 32.dp) {
-    if (Initials.of(name, number) != null) {
+fun ListAvatar(name: String?, number: String, size: Dp = 32.dp, colleague: DirectoryEntry? = null) {
+    // A colleague's directory photo when there is one, else initials, else "#".
+    val photo = rememberWatchPhoto(colleague)
+    if (photo != null) {
+        Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(CircleShape))
+    } else if (Initials.of(name, number) != null) {
         InitialsAvatar(name = name, number = number, size = size, emphasized = true)
     } else {
         val scheme = MaterialTheme.colorScheme

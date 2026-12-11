@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Voicemail
 import androidx.compose.foundation.layout.PaddingValues
@@ -52,7 +53,13 @@ private val NotReadyGray = Color(0xFF8A938C)
  * (with its state), Settings, and Keypad as the screen's edge button. Sign out lives in Settings.
  */
 @Composable
-fun HomeScreen(state: HomeState, onOpen: (route: String) -> Unit, onMoveHere: () -> Unit) {
+fun HomeScreen(
+    state: HomeState,
+    onOpen: (route: String) -> Unit,
+    onMoveHere: () -> Unit,
+    /** Offer the Company list: the PBX serves a directory. */
+    company: Boolean = false,
+) {
     LaunchedEffect(state.status) {
         if (state.status == WatchLineStatus.NEEDS_PAIRING || state.status == WatchLineStatus.UNPAIRED) {
             onOpen(Routes.PAIR_FROM_PHONE)
@@ -90,6 +97,17 @@ fun HomeScreen(state: HomeState, onOpen: (route: String) -> Unit, onMoveHere: ()
                 BadgedShortcut(Icons.Filled.Message, stringResource(R.string.wear_home_messages), state.glance.unreadMessages) {
                     onOpen(Routes.MESSAGES)
                 }
+            }
+        }
+        // The company directory, when the PBX serves one.
+        if (company) {
+            item {
+                AriaListRow(
+                    title = stringResource(R.string.wear_home_company),
+                    subtitle = null,
+                    onClick = { onOpen(Routes.COMPANY) },
+                    leading = { RowIcon(Icons.Filled.Groups) },
+                )
             }
         }
         item {

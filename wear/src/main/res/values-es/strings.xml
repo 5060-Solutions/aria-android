@@ -193,4 +193,8 @@
     <string name="wear_dnd_on_summary">Las llamadas van al buzón de voz</string>
     <string name="wear_forward_off">Desactivado</string>
     <string name="wear_moving_call">Llamada movida</string>
+    <string name="wear_company_empty">Todavía no hay nadie</string>
+    <string name="wear_company_extension">Ext. %1$s</string>
+    <string name="wear_company_groups">Grupos</string>
+    <string name="wear_home_company">Empresa</string>
 </resources>

@@ -1,5 +1,9 @@
 package com.solutions5060.aria.wear.call
 
+import com.solutions5060.aria.wear.directory.rememberWatchPhoto
+import com.solutions5060.aria.directory.DirectoryEntry
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -88,15 +92,29 @@ fun CallSubline(text: String, color: Color = MaterialTheme.colorScheme.onSurface
 
 /** The caller's initials; [ringed] adds the green ring of the incoming call, [moving] the move badge. */
 @Composable
-fun CallAvatar(name: String?, number: String, size: Dp, ringed: Boolean = false, moving: Boolean = false) {
+fun CallAvatar(
+    name: String?,
+    number: String,
+    size: Dp,
+    ringed: Boolean = false,
+    moving: Boolean = false,
+    /** A colleague from the company directory: their photo replaces the initials when there is one. */
+    colleague: DirectoryEntry? = null,
+) {
     val scheme = MaterialTheme.colorScheme
+    val photo = rememberWatchPhoto(colleague)
+    val face: @Composable (Dp) -> Unit = { faceSize ->
+        if (photo != null) {
+            Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(faceSize).clip(CircleShape))
+        } else {
+            InitialsAvatar(name = name, number = number, size = faceSize, emphasized = true)
+        }
+    }
     Box {
         if (ringed) {
-            Box(Modifier.border(2.dp, scheme.primary, CircleShape).padding(3.dp)) {
-                InitialsAvatar(name = name, number = number, size = size - 10.dp, emphasized = true)
-            }
+            Box(Modifier.border(2.dp, scheme.primary, CircleShape).padding(3.dp)) { face(size - 10.dp) }
         } else {
-            InitialsAvatar(name = name, number = number, size = size, emphasized = true)
+            face(size)
         }
         if (moving) {
             Box(

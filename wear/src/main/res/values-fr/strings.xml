@@ -193,4 +193,8 @@
     <string name="wear_dnd_on_summary">Les appels vont à la messagerie</string>
     <string name="wear_forward_off">Désactivé</string>
     <string name="wear_moving_call">Appel transféré</string>
+    <string name="wear_company_empty">Personne pour l\'instant</string>
+    <string name="wear_company_extension">Poste %1$s</string>
+    <string name="wear_company_groups">Groupes</string>
+    <string name="wear_home_company">Entreprise</string>
 </resources>

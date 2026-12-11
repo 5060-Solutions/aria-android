@@ -6,6 +6,7 @@ import com.solutions5060.aria.pbx.RemovalReauth
 import com.solutions5060.aria.wear.call.WatchCallManager
 import com.solutions5060.aria.wear.service.WatchSignOut
 import com.solutions5060.aria.wear.settings.WatchLanguage
+import kotlinx.coroutines.launch
 import uniffi.aria_mobile.initRuntime
 
 class WearApplication : Application() {

@@ -58,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -988,6 +989,9 @@ object CallScreenTags {
     const val CALLER_VERIFICATION = "call_caller_verification"
     const val NOT_ENCRYPTED = "call_not_encrypted"
     const val MOVING = "call_moving"
+
+    /** The capsule's quality bars, which open the stats sheet. */
+    const val QUALITY = "call_quality"
     const val MOVE_TO_WATCH = "call_move_to_watch"
 }
 

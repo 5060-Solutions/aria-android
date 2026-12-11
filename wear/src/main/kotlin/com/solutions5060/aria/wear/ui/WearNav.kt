@@ -190,6 +190,7 @@ fun WearNav(
                             WatchCallManager.startPull(context, take)
                         }
                     },
+                    company = com.solutions5060.aria.wear.directory.WatchDirectory.state.collectAsStateWithLifecycle().value.available,
                 )
             }
             composable(Routes.SETTINGS) {
@@ -203,7 +204,6 @@ fun WearNav(
                 SettingsRoute(
                     onOpenLanguage = { navController.navigate(Routes.LANGUAGE) },
                     onSignOut = { scope.launch { WatchSignOut.signOut(context) } },
-                    company = com.solutions5060.aria.wear.directory.WatchDirectory.state.collectAsStateWithLifecycle().value.available,
                 )
             }
             composable(Routes.COMPANY) {

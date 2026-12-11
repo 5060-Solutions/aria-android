@@ -192,4 +192,8 @@
     <string name="wear_dnd_on_summary">Calls go to voicemail</string>
     <string name="wear_forward_off">Off</string>
     <string name="wear_moving_call">Moving call</string>
+    <string name="wear_company_empty">No one is listed yet</string>
+    <string name="wear_company_extension">Ext. %1$s</string>
+    <string name="wear_company_groups">Groups</string>
+    <string name="wear_home_company">Company</string>
 </resources>

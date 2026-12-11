@@ -1,5 +1,6 @@
 package com.solutions5060.aria.wear.call
 
+import com.solutions5060.aria.wear.directory.WatchDirectory
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -36,9 +37,10 @@ import com.solutions5060.aria.wear.ui.components.RoundStyle
 import kotlinx.coroutines.delay
 
 /**
- * The ring: curved "Incoming call", the caller's initials, name (two lines at most, never
- * clipped) and number, then round Decline (red) and Answer (green). A move of one of the user's
- * calls rings as "Moving call from <device>", says how long the call has run, and offers
+ * The ring: curved "Incoming call", the caller's initials (or a colleague's directory photo),
+ * name (two lines at most, never clipped) and number, then round Decline (red) and Answer
+ * (green). A move of one of the user's calls rings as "Moving call" with the device it comes
+ * from below the name, says how long the call has run, and offers
  * "Take call" (with a watch) instead of Answer.
  */
 @Composable
@@ -71,12 +73,17 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
                 // On a 41 mm round the moving ring's extra line (the device) needs the avatar's room,
                 // so the name keeps its two lines.
                 if (!(moving && side < SMALL_SCREEN)) {
+                    // A colleague's directory photo and name (never on the originate ring, which is the user's own call).
+                    val colleague = remember(call.remote, call.originate) {
+                        if (call.originate == null) WatchDirectory.match(context, call.remote) else null
+                    }
                     CallAvatar(
-                        name = call.remoteName,
+                        name = colleague?.displayName ?: call.remoteName,
                         number = call.remote,
                         size = if (side < SMALL_SCREEN) 34.dp else 40.dp,
                         ringed = !moving,
                         moving = moving,
+                        colleague = colleague,
                     )
                     Spacer(Modifier.height(4.dp))
                 }
@@ -85,7 +92,7 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
                 if (moving) CallSubline(stringResource(R.string.wear_moving_here_from, from), color = scheme.primary)
                 when {
                     moving && start != null -> CallSubline(stringResource(R.string.wear_already_in, runningFor(start)))
-                    call.remoteName != null && call.originate == null -> CallSubline(PhoneFormat.display(call.remote))
+                    call.originate == null && IncomingCallNotification.title(context, call) != PhoneFormat.display(call.remote) -> CallSubline(PhoneFormat.display(call.remote))
                 }
             }
             Spacer(Modifier.height(6.dp))

@@ -1,8 +1,10 @@
 package com.solutions5060.aria.wear.directory
 
+import com.solutions5060.aria.wear.ui.components.ListAvatar
+import com.solutions5060.aria.wear.ui.components.AriaListRow
+import com.solutions5060.aria.wear.ui.components.AriaScreen
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,16 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ListHeader
-import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import com.solutions5060.aria.directory.CompanySearchWatch
 import com.solutions5060.aria.directory.DirectoryEntry
@@ -41,37 +37,21 @@ fun CompanyScreen(onOpenNumber: (number: String, name: String?) -> Unit) {
         }
         return
     }
-    val listState = rememberScalingLazyListState()
-    ScreenScaffold(scrollState = listState) {
-        ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
-            item { ListHeader { Text(stringResource(R.string.wear_home_company)) } }
-            items(people, key = { it.extensionId }) { CompanyRow(it, onOpenNumber) }
-            if (groups.isNotEmpty()) {
-                item { ListHeader { Text(stringResource(R.string.wear_company_groups)) } }
-                items(groups, key = { it.extensionId }) { CompanyRow(it, onOpenNumber) }
-            }
+    AriaScreen(title = stringResource(R.string.wear_home_company)) {
+        items(people, key = { it.extensionId }) { CompanyRow(it, onOpenNumber) }
+        if (groups.isNotEmpty()) {
+            item { ListHeader { Text(stringResource(R.string.wear_company_groups)) } }
+            items(groups, key = { it.extensionId }) { CompanyRow(it, onOpenNumber) }
         }
     }
 }
 
 @Composable
 private fun CompanyRow(entry: DirectoryEntry, onOpenNumber: (String, String?) -> Unit) {
-    Button(
+    AriaListRow(
+        title = entry.displayName,
+        subtitle = listOfNotNull(stringResource(R.string.wear_company_extension, entry.number), entry.title).joinToString(" · "),
         onClick = { onOpenNumber(entry.number, entry.displayName) },
-        modifier = Modifier.fillMaxWidth(),
-        icon = if (entry.photo != null) {
-            { DirectoryAvatar(entry, size = 24.dp) }
-        } else {
-            null
-        },
-        label = { Text(entry.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        secondaryLabel = {
-            Text(
-                listOfNotNull(stringResource(R.string.wear_company_extension, entry.number), entry.title).joinToString(" · "),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
+        leading = { ListAvatar(name = entry.displayName, number = entry.number, colleague = entry) },
     )
 }

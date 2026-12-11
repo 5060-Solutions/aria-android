@@ -192,4 +192,8 @@
     <string name="wear_dnd_on_summary">Anrufe gehen an die Mailbox</string>
     <string name="wear_forward_off">Aus</string>
     <string name="wear_moving_call">Anruf wird verschoben</string>
+    <string name="wear_company_empty">Noch niemand eingetragen</string>
+    <string name="wear_company_extension">Durchwahl %1$s</string>
+    <string name="wear_company_groups">Gruppen</string>
+    <string name="wear_home_company">Unternehmen</string>
 </resources>
