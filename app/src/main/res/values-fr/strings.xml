@@ -239,4 +239,13 @@
     <string name="ui_pane_call_title">Choisissez un appel</string>
     <string name="ui_pane_call_body">Choisissez un appel dans la liste pour en voir les détails ici.</string>
     <string name="notif_hang_up">Raccrocher</string>
+
+    <!-- Store updates (updates/StoreUpdates.kt) -->
+    <string name="update_available_title">Une nouvelle version d\'Aria est disponible</string>
+    <string name="update_action">Mettre à jour</string>
+    <string name="update_restart_message">Redémarrez pour mettre à jour</string>
+    <string name="update_restart_action">Redémarrer</string>
+    <string name="update_required_title">Mise à jour requise</string>
+    <string name="update_required_body">Cette version d\'Aria n\'est plus prise en charge. Mettez-la à jour depuis Google Play pour continuer à utiliser Aria.</string>
+    <string name="update_required_emergency">Appel d\'urgence</string>
 </resources>

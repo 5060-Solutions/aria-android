@@ -200,6 +200,9 @@ dependencies {
     // HTTP client for PBX API
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
+    // Google Play In-App Updates: the update banner and "Update required" (updates/StoreUpdates.kt)
+    implementation(libs.play.app.update.ktx)
+
     // JSON parsing
     implementation("org.json:json:20260814")
 

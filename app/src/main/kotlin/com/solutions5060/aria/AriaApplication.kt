@@ -90,6 +90,8 @@ class AriaApplication : Application() {
         com.solutions5060.aria.proximity.ProximityMonitor.start(this)
         // Tells the PBX whether the paired watch is connected (nothing without a paired watch).
         com.solutions5060.aria.watch.WatchPairing.syncConnection(this)
+        // Store updates and the minimum version (release builds only).
+        com.solutions5060.aria.updates.StoreUpdates.init(this)
 
         // Back in the foreground: build the engine if there is none (started
         // offline, or a push-only process), or confirm the registration.
@@ -98,6 +100,8 @@ class AriaApplication : Application() {
                 com.solutions5060.aria.security.AppLock.get(this@AriaApplication).onForeground()
                 if (com.solutions5060.aria.fixtures.Fixtures.active) return
                 GatewayConnection.onForeground(this@AriaApplication)
+                // At most once a day: app-versions.json and Google Play.
+                com.solutions5060.aria.updates.StoreUpdates.onForeground()
                 // DND / forwarding may have been changed from another device or the portal.
                 if (EngineManager.savedCredentials(this@AriaApplication) != null) {
                     SelfServiceState.refresh(this@AriaApplication)

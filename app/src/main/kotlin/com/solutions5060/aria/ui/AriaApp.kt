@@ -184,6 +184,21 @@ fun AriaApp() {
         return
     }
 
+    // Signed out, there is no call to protect: a version below the minimum
+    // updates before setting up (signed in, MainApp keeps calls working first).
+    val setupUpdates = com.solutions5060.aria.ui.updates.collectUpdateState()
+    val startSetupUpdate = com.solutions5060.aria.ui.updates.rememberStoreUpdate()
+    val callNow by CallManager.state.collectAsState()
+    if (phase == AppPhase.SETUP && com.solutions5060.aria.updates.UpdatePolicy.showRequiredScreen(
+            com.solutions5060.aria.updates.StoreUpdates.installedVersionCode,
+            setupUpdates,
+            callActive = callNow != null,
+        )
+    ) {
+        com.solutions5060.aria.ui.updates.UpdateRequiredScreen(setupUpdates, onUpdate = { startSetupUpdate(true) })
+        return
+    }
+
     when (phase) {
         AppPhase.SETUP -> {
             if (manualSetup) {
@@ -305,6 +320,34 @@ private fun MainApp(
     }
     val call by CallManager.state.collectAsState()
     val callSetupError by CallManager.error.collectAsState()
+
+    // Store updates: the banner, the restart snackbar and "Update required" (updates/StoreUpdates).
+    val updates = com.solutions5060.aria.ui.updates.collectUpdateState()
+    val installedVersionCode = com.solutions5060.aria.updates.StoreUpdates.installedVersionCode
+    val startStoreUpdate = com.solutions5060.aria.ui.updates.rememberStoreUpdate()
+    val restartText = stringResource(R.string.update_restart_message)
+    val restartAction = stringResource(R.string.update_restart_action)
+    // Installing restarts the app, so the snackbar is only offered with no call, and goes away when one starts.
+    // Long rather than indefinite, so it never holds up the app's other snackbars; it comes back on each resume.
+    var resumes by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        resumes++
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(updates.downloaded, call == null, resumes) {
+        if (!updates.downloaded || call != null) return@LaunchedEffect
+        val result = snackbar.showSnackbar(
+            restartText,
+            actionLabel = restartAction,
+            withDismissAction = true,
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed &&
+            com.solutions5060.aria.updates.UpdatePolicy.canRestartNow(callActive = CallManager.state.value != null)
+        ) {
+            com.solutions5060.aria.updates.StoreUpdates.completeUpdate()
+        }
+    }
 
     // Re-initialize the engine on cold start if we have saved credentials
     LaunchedEffect(Unit) {
@@ -475,6 +518,10 @@ private fun MainApp(
     val activeCall = call
     if (activeCall != null) {
         ManagedCallScreen(activeCall)
+    } else if (com.solutions5060.aria.updates.UpdatePolicy.showRequiredScreen(installedVersionCode, updates, callActive = false)) {
+        // Below the published minimum. The engine keeps running underneath, so a
+        // call still rings and the call screen above replaces this one.
+        com.solutions5060.aria.ui.updates.UpdateRequiredScreen(updates, onUpdate = { startStoreUpdate(true) })
     } else {
         AriaShell(
             currentRoute = currentRoute,
@@ -502,7 +549,8 @@ private fun MainApp(
             } else {
                 null
             }
-            val bannersShown = moveShown.isNotEmpty() ||
+            val updateBanner = com.solutions5060.aria.updates.UpdatePolicy.showBanner(installedVersionCode, updates)
+            val bannersShown = updateBanner || moveShown.isNotEmpty() ||
                 (holdAvailable && holdWaits.values.any { it.isOpen }) || holdNotice != null || watchCard != null
             androidx.compose.foundation.layout.Column(
                 if (bannersShown) Modifier.statusBarsPadding() else Modifier,
@@ -511,6 +559,12 @@ private fun MainApp(
                 com.solutions5060.aria.ui.hold.HoldWaitCards()
                 com.solutions5060.aria.ui.hold.HoldNoticeBanner(onCallAgain = { placeCall(it) })
                 watchCard?.let { com.solutions5060.aria.ui.settings.WatchSetupCardBanner(it) }
+                if (updateBanner) {
+                    com.solutions5060.aria.ui.updates.UpdateBanner(
+                        onUpdate = { startStoreUpdate(false) },
+                        onDismiss = com.solutions5060.aria.updates.StoreUpdates::dismissBanner,
+                    )
+                }
             }
             val moveSnackbar = com.solutions5060.aria.ui.components.LocalSnackbarHostState.current
             val moveTexts = com.solutions5060.aria.move.MoveMessage.entries.associateWith { stringResource(moveMessageRes(it)) }
