@@ -141,4 +141,8 @@
         <item quantity="one">%1$d voicemail, %2$d missed call</item>
         <item quantity="other">%1$d voicemail, %2$d missed calls</item>
     </plurals>
+    <string name="wear_home_company">Company</string>
+    <string name="wear_company_empty">No one is listed yet</string>
+    <string name="wear_company_groups">Groups</string>
+    <string name="wear_company_extension">Ext. %1$s</string>
 </resources>

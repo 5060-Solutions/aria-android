@@ -175,3 +175,11 @@ class DirectoryIndex(people: List<DirectoryEntry>, private val country: String) 
         }
     }
 }
+
+/** The watch's Company list: people then groups, each by name. */
+object CompanySearchWatch {
+    fun split(entries: List<DirectoryEntry>): Pair<List<DirectoryEntry>, List<DirectoryEntry>> {
+        val sorted = entries.sortedWith(compareBy<DirectoryEntry> { it.displayName.lowercase() }.thenBy { it.number })
+        return sorted.filter { !it.kind.isGroup } to sorted.filter { it.kind.isGroup }
+    }
+}

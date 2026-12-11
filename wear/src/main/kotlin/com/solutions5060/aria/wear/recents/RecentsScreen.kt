@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -25,6 +27,8 @@ import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.wear.R
+import com.solutions5060.aria.wear.directory.DirectoryAvatar
+import com.solutions5060.aria.wear.directory.WatchDirectory
 
 @Composable
 fun RecentsScreen(onOpenNumber: (number: String, name: String?) -> Unit) {
@@ -58,8 +62,13 @@ fun RecentsScreen(onOpenNumber: (number: String, name: String?) -> Unit) {
 @Composable
 private fun RecentRow(call: RecentCall, onOpenNumber: (String, String?) -> Unit) {
     val dialable = call.dialable
+    val context = LocalContext.current
+    val directory by WatchDirectory.state.collectAsStateWithLifecycle()
+    // A colleague by the company directory's name and photo.
+    val company = remember(call.number, directory) { WatchDirectory.match(context, call.number) }
+    val name = company?.displayName ?: call.name
     val label = when {
-        !call.name.isNullOrEmpty() -> call.name
+        !name.isNullOrEmpty() -> name
         dialable == null -> stringResource(R.string.wear_unknown_caller)
         else -> PhoneFormat.display(call.number)
     }
@@ -69,9 +78,14 @@ private fun RecentRow(call: RecentCall, onOpenNumber: (String, String?) -> Unit)
         else -> stringResource(R.string.wear_recents_outgoing)
     }
     Button(
-        onClick = { if (dialable != null) onOpenNumber(dialable, call.name) },
+        onClick = { if (dialable != null) onOpenNumber(dialable, name) },
         enabled = dialable != null,
         modifier = Modifier.fillMaxWidth(),
+        icon = if (company?.photo != null) {
+            { DirectoryAvatar(company, size = 24.dp) }
+        } else {
+            null
+        },
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         secondaryLabel = {
             Text(

@@ -136,6 +136,7 @@ object WatchSignOut {
     fun wipe(context: Context) {
         val appContext = context.applicationContext
         WatchAccountStore(appContext).wipe()
+        com.solutions5060.aria.wear.directory.WatchDirectory.clear(appContext)
         WatchEngine.reset()
         appContext.getSystemService(NotificationManager::class.java)?.cancelAll()
         // The glance lives in the prefs file the wipe cleared; the tile and complication must not keep the old counts.

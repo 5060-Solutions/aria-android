@@ -15,6 +15,7 @@ class SettingsLayoutTest {
         wallpaperColorsSupported = true,
         hasDeviceId = true,
         hasExtensionId = true,
+        directoryAvailable = true,
     )
 
     private val signedOut = SettingsInputs(signedIn = false)

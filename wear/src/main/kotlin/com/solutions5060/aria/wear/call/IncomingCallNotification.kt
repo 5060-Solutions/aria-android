@@ -10,10 +10,12 @@ import android.content.pm.PackageManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
+import androidx.core.graphics.drawable.IconCompat
 import androidx.core.content.ContextCompat
 import com.solutions5060.aria.originate.OriginateCall
 import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.wear.R
+import com.solutions5060.aria.wear.directory.WatchDirectory
 import com.solutions5060.aria.wear.WatchNotifications
 import com.solutions5060.aria.wear.WearMainActivity
 import java.util.concurrent.atomic.AtomicInteger
@@ -33,10 +35,17 @@ object IncomingCallNotification {
     private const val REQUEST_DECLINE = 3
     private const val REQUEST_MISSED = 4
 
-    /** What the ring shows as the caller: "Your call to …" for an originate ring. */
+    /**
+     * What the ring shows as the caller: "Your call to …" for an originate ring, else the company
+     * directory's name for a colleague, else the name the network sent, else the number.
+     */
     fun title(context: Context, call: WatchCall): String = call.originate?.let {
         context.getString(R.string.wear_your_call_to, OriginateCall.shownNumber(it.to))
-    } ?: call.remoteName ?: PhoneFormat.display(call.remote).ifBlank { context.getString(R.string.wear_unknown_caller) }
+    } ?: companyName(context, call.remote)
+        ?: call.remoteName ?: PhoneFormat.display(call.remote).ifBlank { context.getString(R.string.wear_unknown_caller) }
+
+    private fun companyName(context: Context, remote: String): String? =
+        WatchDirectory.match(context, remote)?.displayName?.takeIf { it.isNotBlank() }
 
     /**
      * Posted even without POST_NOTIFICATIONS: a self-managed call's CallStyle ring is
@@ -44,7 +53,14 @@ object IncomingCallNotification {
      */
     fun show(context: Context, call: WatchCall) {
         val name = title(context, call)
-        val person = Person.Builder().setName(name).setImportant(true).build()
+        // A colleague's photo, when the watch has it already.
+        val photo = WatchDirectory.match(context, call.remote)?.takeIf { call.originate == null }
+            ?.let { WatchDirectory.cachedBitmap(context, it) }
+        val person = Person.Builder()
+            .setName(name)
+            .setIcon(photo?.let { IconCompat.createWithBitmap(it) })
+            .setImportant(true)
+            .build()
         val screen = PendingIntent.getActivity(
             context, REQUEST_SHOW, WatchCallActivity.intent(context), FLAGS,
         )
@@ -89,7 +105,7 @@ object IncomingCallNotification {
             Intent(context, WearMainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             FLAGS,
         )
-        val who = remoteName ?: PhoneFormat.display(remote).ifBlank { context.getString(R.string.wear_unknown_caller) }
+        val who = companyName(context, remote) ?: remoteName ?: PhoneFormat.display(remote).ifBlank { context.getString(R.string.wear_unknown_caller) }
         val notification = NotificationCompat.Builder(context, WatchNotifications.CHANNEL_MISSED)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(context.getString(R.string.wear_missed_call))

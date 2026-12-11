@@ -65,4 +65,10 @@ class DirectoryIndexTest {
         assertNull(DirectoryJson.changedEvent("""{"type":"sms_received"}"""))
         assertNull(DirectoryJson.changedEvent("not json"))
     }
+
+    @Test fun theWatchListsPeopleThenGroupsByName() {
+        val (persons, groups) = CompanySearchWatch.split(people.reversed())
+        assertEquals(listOf("Dana Ruiz", "Sam Lee"), persons.map { it.displayName })
+        assertEquals(listOf("Support line"), groups.map { it.displayName })
+    }
 }
