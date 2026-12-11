@@ -469,7 +469,8 @@ object FixtureData {
 
     /**
      * The live stats of a fixture [call]: a healthy call, or for
-     * `in-call-poor-audio` one losing packets with unsteady, thin audio.
+     * `in-call-poor-audio` one losing packets with unsteady, thin audio on a
+     * phone too busy to send on time.
      * Round trip is null as on a real phone (no RTCP).
      */
     fun callStats(scene: FixtureScene, call: CallUiState): CallStats {
@@ -492,6 +493,9 @@ object FixtureData {
             sentPerSecond = 50.0, // The core keeps sending silence frames on hold.
             receivedPerSecond = if (held) 0.0 else 49.9,
             micGaps = 3u,
+            lateSends = 0u,
+            cpuPercent = 6.5,
+            heavyLoad = false,
             msSinceLastPacket = 18u,
             rttMs = null,
             remoteAddress = "203.0.113.24:31204",
@@ -510,6 +514,9 @@ object FixtureData {
                 sentPerSecond = 41.0,
                 receivedPerSecond = 45.6,
                 micGaps = 2_260u,
+                lateSends = 214u,
+                cpuPercent = 87.0,
+                heavyLoad = true,
                 mos = 2.9,
                 quality = CallQuality.POOR,
             )
@@ -520,6 +527,9 @@ object FixtureData {
 
     /** Mic gaps over the last few seconds: a dropping-out mic in `in-call-poor-audio`, none elsewhere. */
     fun recentMicGaps(scene: FixtureScene): ULong = if (scene == FixtureScene.IN_CALL_POOR_AUDIO) 40u else 0u
+
+    /** A cool phone with Battery Saver off in every scene: no hot or Battery Saver hints in screenshots. */
+    val deviceConditions = com.solutions5060.aria.ui.call.DeviceConditions(thermalStatus = 0, batterySaver = false)
 
     fun calls(scene: FixtureScene, nowElapsed: Long): List<CallUiState> {
         val amelia = CallUiState(

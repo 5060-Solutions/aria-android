@@ -168,10 +168,17 @@ class FixturesTest {
             com.solutions5060.aria.ui.call.StatsHint.MIC_GAPS in
                 com.solutions5060.aria.ui.call.CallStatsModel.hints(poor, FixtureData.recentMicGaps(FixtureScene.IN_CALL_POOR_AUDIO)),
         )
+        // A phone too busy to send on time; the phone itself is cool, with Battery Saver off.
+        assertTrue(poor.heavyLoad)
+        assertEquals(
+            listOf(com.solutions5060.aria.ui.call.StatsHint.HEAVY_LOAD),
+            com.solutions5060.aria.ui.call.CallStatsModel.hints(poor, device = FixtureData.deviceConditions)
+                .filter { it.id in setOf("heavy_load", "device_hot", "battery_saver") },
+        )
         // The other call scenes are healthy, and nothing on a real phone measures the round trip.
         val good = FixtureData.callStats(FixtureScene.IN_CALL, set(FixtureScene.IN_CALL).calls.single())
         assertEquals(uniffi.aria_mobile.CallQuality.GOOD, good.quality)
-        assertEquals(emptyList<Any>(), com.solutions5060.aria.ui.call.CallStatsModel.hints(good, FixtureData.recentMicGaps(FixtureScene.IN_CALL)))
+        assertEquals(emptyList<Any>(), com.solutions5060.aria.ui.call.CallStatsModel.hints(good, FixtureData.recentMicGaps(FixtureScene.IN_CALL), FixtureData.deviceConditions))
         assertNull(good.rttMs)
         val unencrypted = FixtureData.callStats(FixtureScene.IN_CALL_UNENCRYPTED, set(FixtureScene.IN_CALL_UNENCRYPTED).calls.single())
         assertEquals(false, unencrypted.encrypted)

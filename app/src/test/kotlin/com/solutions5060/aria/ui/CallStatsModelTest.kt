@@ -3,6 +3,8 @@ package com.solutions5060.aria.ui
 import com.solutions5060.aria.service.NetTransport
 import com.solutions5060.aria.service.NetworkSnapshot
 import com.solutions5060.aria.ui.call.CallStatsModel
+import com.solutions5060.aria.ui.call.DeviceConditions
+import com.solutions5060.aria.ui.call.HeavyLoadHold
 import com.solutions5060.aria.ui.call.MicGapWindow
 import com.solutions5060.aria.ui.call.NetworkKind
 import com.solutions5060.aria.ui.call.StatsHint
@@ -28,6 +30,9 @@ object CallStatsFixtures {
         sentPerSecond: Double? = 50.0,
         receivedPerSecond: Double? = 50.0,
         micGaps: ULong = 0u,
+        lateSends: ULong = 0u,
+        cpuPercent: Double? = 8.0,
+        heavyLoad: Boolean = false,
         msSinceLastPacket: ULong? = 20u,
         rtt: Double? = null,
         mos: Double? = 4.4,
@@ -49,6 +54,9 @@ object CallStatsFixtures {
         sentPerSecond = sentPerSecond,
         receivedPerSecond = receivedPerSecond,
         micGaps = micGaps,
+        lateSends = lateSends,
+        cpuPercent = cpuPercent,
+        heavyLoad = heavyLoad,
         msSinceLastPacket = msSinceLastPacket,
         rttMs = rtt,
         remoteAddress = "203.0.113.24:31204",
@@ -126,7 +134,10 @@ class CallStatsModelTest {
     @Test
     fun hintIdsAreStable() {
         assertEquals(
-            listOf("no_audio", "high_loss", "unsteady", "poor_quality", "slow_send", "mic_gaps", "audio_paused", "not_encrypted"),
+            listOf(
+                "no_audio", "high_loss", "unsteady", "poor_quality", "slow_send", "mic_gaps", "audio_paused", "not_encrypted",
+                "heavy_load", "device_hot", "battery_saver",
+            ),
             StatsHint.entries.map { it.id },
         )
     }
@@ -145,6 +156,21 @@ class CallStatsModelTest {
         assertFalse(StatsHint.MIC_GAPS in CallStatsModel.hints(s(), recentMicGaps = 4u))
         assertTrue(StatsHint.MIC_GAPS in CallStatsModel.hints(s(), recentMicGaps = 5u))
         assertFalse(StatsHint.MIC_GAPS in CallStatsModel.hints(s(onHold = true), recentMicGaps = 50u))
+    }
+
+    @Test
+    fun heavyLoadHoldsOnForFiveSecondsAfterTheLastBusyRead() {
+        val h = HeavyLoadHold()
+        assertFalse(h.add(0, false))
+        assertTrue(h.add(1_000, true))
+        // The core's flag drops between reads: still busy.
+        assertTrue(h.add(2_000, false))
+        assertTrue(h.add(5_999, false))
+        assertFalse(h.add(6_000, false))
+        // Busy again restarts the hold.
+        assertTrue(h.add(7_000, true))
+        assertTrue(h.add(11_000, false))
+        assertFalse(h.add(12_000, false))
     }
 
     @Test
@@ -189,18 +215,64 @@ class CallStatsModelTest {
 
     @Test
     fun hintsComeMostSeriousFirst() {
-        val all = s(
+        val all = CallStatsFixtures.stats(
             encrypted = false,
             recentLoss = 9.0,
             jitter = 80.0,
             sentPerSecond = 20.0,
             msSinceLastPacket = 5_000u,
+            heavyLoad = true,
         )
         // Poor quality is only the fallback for a Poor rating nothing else explains,
         // and no audio (none ever) and a pause (after audio flowed) exclude each other.
         assertEquals(
             StatsHint.entries - StatsHint.POOR_QUALITY - StatsHint.NO_AUDIO,
-            CallStatsModel.hints(all, recentMicGaps = 20u),
+            CallStatsModel.hints(all, recentMicGaps = 20u, device = DeviceConditions(thermalStatus = 4, batterySaver = true)),
+        )
+    }
+
+    @Test
+    fun heavyLoadHintFollowsTheCoreWhileLive() {
+        assertFalse(StatsHint.HEAVY_LOAD in CallStatsModel.hints(CallStatsFixtures.stats(lateSends = 40u)))
+        assertEquals(listOf(StatsHint.HEAVY_LOAD), CallStatsModel.hints(CallStatsFixtures.stats(lateSends = 40u, heavyLoad = true)))
+        // On hold no audio flows, so a busy phone cannot break it up.
+        val held = CallStatsFixtures.stats(onHold = true, heavyLoad = true, quality = CallQuality.UNKNOWN, mos = null)
+        assertEquals(emptyList<StatsHint>(), CallStatsModel.hints(held))
+        // The row still says how busy the phone is, but only warns with the hint.
+        assertTrue(CallStatsModel.warns(StatsRow.DEVICE_LOAD, CallStatsFixtures.stats(heavyLoad = true)))
+        assertFalse(CallStatsModel.warns(StatsRow.DEVICE_LOAD, held))
+    }
+
+    @Test
+    fun aHotPhoneWarnsFromSevereThermalStatus() {
+        val hot = { status: Int? -> CallStatsModel.hints(s(), device = DeviceConditions(thermalStatus = status)) }
+        assertEquals(emptyList<StatsHint>(), hot(null))
+        assertEquals(emptyList<StatsHint>(), hot(0))
+        assertEquals(emptyList<StatsHint>(), hot(2)) // moderate
+        assertEquals(listOf(StatsHint.DEVICE_HOT), hot(3)) // severe
+        assertEquals(listOf(StatsHint.DEVICE_HOT), hot(6)) // shutdown
+        assertTrue(CallStatsModel.warns(StatsRow.DEVICE_LOAD, s(), device = DeviceConditions(thermalStatus = 3)))
+    }
+
+    @Test
+    fun batterySaverIsANoteNotAWarning() {
+        val saver = DeviceConditions(batterySaver = true)
+        assertEquals(listOf(StatsHint.BATTERY_SAVER), CallStatsModel.hints(s(), device = saver))
+        assertEquals(emptyList<StatsHint>(), CallStatsModel.hints(s(), device = DeviceConditions(batterySaver = false)))
+        StatsRow.entries.forEach { assertFalse(it.name, CallStatsModel.warns(it, s(), device = saver)) }
+    }
+
+    @Test
+    fun deviceConditionsNeverChangeTheRating() {
+        val device = DeviceConditions(thermalStatus = 5, batterySaver = true)
+        val busy = CallStatsFixtures.stats(heavyLoad = true, lateSends = 300u, cpuPercent = 140.0)
+        assertEquals(com.solutions5060.aria.ui.call.CallQuality.Good, com.solutions5060.aria.ui.call.CallQuality.of(busy))
+        assertFalse(CallStatsModel.warns(StatsRow.QUALITY, busy, device = device))
+        // A Poor rating is still explained by the core's own figures, not by the phone.
+        val poor = CallStatsFixtures.stats(quality = CallQuality.POOR, mos = 3.4, recentLoss = 1.5, heavyLoad = true)
+        assertEquals(
+            listOf(StatsHint.POOR_QUALITY, StatsHint.HEAVY_LOAD, StatsHint.DEVICE_HOT, StatsHint.BATTERY_SAVER),
+            CallStatsModel.hints(poor, device = device),
         )
     }
 
@@ -239,6 +311,7 @@ class CallStatsModelTest {
         val bad = s(quality = CallQuality.POOR, encrypted = false, recentLoss = 5.0, jitter = 40.0, sentPerSecond = 30.0)
         listOf(StatsRow.QUALITY, StatsRow.ENCRYPTED, StatsRow.LOSS_IN, StatsRow.JITTER, StatsRow.PACKET_RATE, StatsRow.MIC_GAPS)
             .forEach { assertTrue(it.name, CallStatsModel.warns(it, bad, recentMicGaps = 9u)) }
+        assertFalse(CallStatsModel.warns(StatsRow.DEVICE_LOAD, bad, recentMicGaps = 9u))
         listOf(StatsRow.LOSS_OUT, StatsRow.ROUND_TRIP, StatsRow.NETWORK, StatsRow.MEDIA_SERVER, StatsRow.DURATION, StatsRow.CODEC)
             .forEach { assertFalse(it.name, CallStatsModel.warns(it, bad, recentMicGaps = 9u)) }
         StatsRow.entries.forEach { assertFalse(it.name, CallStatsModel.warns(it, s())) }
@@ -252,6 +325,8 @@ class CallStatsModelTest {
         assertEquals("4.3", CallStatsModel.mos(4.31, Locale.US))
         assertEquals("50", CallStatsModel.rate(49.8, Locale.US))
         assertEquals("6,120", CallStatsModel.count(6_120u, Locale.US))
+        assertEquals("35", CallStatsModel.cpu(34.6, Locale.US))
+        assertEquals("140", CallStatsModel.cpu(140.2, Locale.GERMANY))
         assertEquals("6.120", CallStatsModel.count(6_120u, Locale.GERMANY))
     }
 
@@ -278,8 +353,19 @@ class CallStatsModelTest {
     @Test
     fun snapshotHasEveryRowWithRawNumbers() {
         val text = CallStatsModel.snapshot(
-            stats = CallStatsFixtures.stats(recentLoss = 2.5, loss = 1.25, jitter = 31.0, mos = 3.71, quality = CallQuality.FAIR, micGaps = 7u),
+            stats = CallStatsFixtures.stats(
+                recentLoss = 2.5,
+                loss = 1.25,
+                jitter = 31.0,
+                mos = 3.71,
+                quality = CallQuality.FAIR,
+                micGaps = 7u,
+                lateSends = 42u,
+                cpuPercent = 61.2,
+                heavyLoad = true,
+            ),
             recentMicGaps = 2u,
+            device = DeviceConditions(thermalStatus = 3, batterySaver = true),
             network = NetworkKind.CELLULAR,
             durationSeconds = 754,
             takenAt = "2026-12-11T10:15:30-07:00",
@@ -302,11 +388,14 @@ class CallStatsModelTest {
             "Packets per second: sent 50.0, received 50.0",
             "Mic gaps: 7 silent frames of 1000 sent; last 5 s: 2",
             "Last packet: 20 ms ago",
+            "Device load: busy; late sends 42; app CPU 61.2% of one core",
+            "Thermal status: 3 (severe or worse)",
+            "Battery Saver: on",
             "Round trip: not measured (no RTCP)",
             "Network: Cellular",
             "Media server: 203.0.113.24:31204 (local port 40112)",
             "Call duration: 12:34",
-            "Warnings: high_loss, unsteady",
+            "Warnings: high_loss, unsteady, heavy_load, device_hot, battery_saver",
         ).forEach { assertTrue("missing: $it\n$text", text.lines().contains(it)) }
     }
 
@@ -320,8 +409,10 @@ class CallStatsModelTest {
                 mos = null,
                 quality = CallQuality.UNKNOWN,
                 rtt = 48.0,
+                cpuPercent = null,
             ),
             recentMicGaps = null,
+            device = DeviceConditions.UNKNOWN,
             network = NetworkKind.WIFI,
             durationSeconds = 0,
             takenAt = "t",
@@ -333,6 +424,9 @@ class CallStatsModelTest {
         assertTrue(text, text.contains("Last packet: none yet"))
         assertTrue(text, text.contains("Round trip: 48.0 ms"))
         assertTrue(text, text.contains("last 5 s: measuring"))
+        assertTrue(text, text.contains("Device load: normal; late sends 0; app CPU not measured\n"))
+        assertTrue(text, text.contains("Thermal status: not known\n"))
+        assertTrue(text, text.contains("Battery Saver: not known\n"))
         assertTrue(text, text.endsWith("Warnings: none"))
     }
 }

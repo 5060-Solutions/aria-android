@@ -43,4 +43,12 @@
     <string name="call_stats_hint_mic_gaps">L\'audio du micro se coupe</string>
     <string name="call_stats_hint_audio_paused">Aucun son de l\'interlocuteur depuis quelques secondes. Il est peut-être silencieux, en sourdine ou a mis l\'appel en attente.</string>
     <string name="call_stats_hint_not_encrypted">L\'appel n\'est pas chiffré</string>
+    <string name="call_stats_row_device_load">Charge de l\'appareil</string>
+    <string name="call_stats_device_busy">Élevée</string>
+    <string name="call_stats_device_normal">Normale</string>
+    <string name="call_stats_device_load_value">%1$s, %2$s envois en retard, processeur de l\'app %3$s %%</string>
+    <string name="call_stats_device_load_value_no_cpu">%1$s, %2$s envois en retard, processeur de l\'app non mesuré</string>
+    <string name="call_stats_hint_heavy_load">Votre téléphone est très sollicité : l\'audio peut se couper</string>
+    <string name="call_stats_hint_device_hot">Votre téléphone chauffe et peut ralentir : l\'audio peut en souffrir</string>
+    <string name="call_stats_hint_battery_saver">L\'économiseur de batterie est activé : il peut affecter l\'audio des appels</string>
 </resources>

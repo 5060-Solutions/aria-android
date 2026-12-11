@@ -4266,6 +4266,33 @@ data class CallStats (
     var `mos`: kotlin.Double?
     , 
     var `quality`: CallQuality
+    , 
+    /**
+     * Device load. These three come last and have defaults so that adding
+     * them does not break apps that build a `CallStats` themselves.
+     *
+     * 20 ms send slots the phone woke up for 10 ms or more late: the send
+     * thread slept until its slot and the system ran it late because the
+     * device was busy or throttled (heavy load, thermal or power limits),
+     * not because of the network. A slot the loop reaches already late
+     * because a blocking microphone read set its pace is not counted. Zero
+     * on a healthy call.
+     */
+    var `lateSends`: kotlin.ULong = 0uL 
+    , 
+    /**
+     * CPU time this app used over the last few seconds, as a percentage of
+     * one core (can pass 100 on several cores); null until two reads a
+     * second apart, or where the platform does not report it.
+     */
+    var `cpuPercent`: kotlin.Double? = null 
+    , 
+    /**
+     * The phone is too busy for clean audio: over the last few seconds, at
+     * least one send slot a second was late (`late_sends`). Audio may break
+     * up whatever the network does.
+     */
+    var `heavyLoad`: kotlin.Boolean = false 
     
 ){
     
@@ -4305,6 +4332,9 @@ public object FfiConverterTypeCallStats: FfiConverterRustBuffer<CallStats> {
             FfiConverterUShort.read(buf),
             FfiConverterOptionalDouble.read(buf),
             FfiConverterTypeCallQuality.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalDouble.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -4331,7 +4361,10 @@ public object FfiConverterTypeCallStats: FfiConverterRustBuffer<CallStats> {
             FfiConverterString.allocationSize(value.`remoteAddress`) +
             FfiConverterUShort.allocationSize(value.`localPort`) +
             FfiConverterOptionalDouble.allocationSize(value.`mos`) +
-            FfiConverterTypeCallQuality.allocationSize(value.`quality`)
+            FfiConverterTypeCallQuality.allocationSize(value.`quality`) +
+            FfiConverterULong.allocationSize(value.`lateSends`) +
+            FfiConverterOptionalDouble.allocationSize(value.`cpuPercent`) +
+            FfiConverterBoolean.allocationSize(value.`heavyLoad`)
     )
 
     override fun write(value: CallStats, buf: ByteBuffer) {
@@ -4358,6 +4391,9 @@ public object FfiConverterTypeCallStats: FfiConverterRustBuffer<CallStats> {
             FfiConverterUShort.write(value.`localPort`, buf)
             FfiConverterOptionalDouble.write(value.`mos`, buf)
             FfiConverterTypeCallQuality.write(value.`quality`, buf)
+            FfiConverterULong.write(value.`lateSends`, buf)
+            FfiConverterOptionalDouble.write(value.`cpuPercent`, buf)
+            FfiConverterBoolean.write(value.`heavyLoad`, buf)
     }
 }
 

@@ -43,4 +43,12 @@
     <string name="call_stats_hint_mic_gaps">Mikrofonaudio setzt aus</string>
     <string name="call_stats_hint_audio_paused">Seit einigen Sekunden kommt kein Audio von der Gegenseite. Möglicherweise schweigt sie, ist stummgeschaltet oder hält den Anruf.</string>
     <string name="call_stats_hint_not_encrypted">Anruf ist nicht verschlüsselt</string>
+    <string name="call_stats_row_device_load">Geräteauslastung</string>
+    <string name="call_stats_device_busy">Hoch</string>
+    <string name="call_stats_device_normal">Normal</string>
+    <string name="call_stats_device_load_value">%1$s, %2$s verspätete Sendungen, App-CPU %3$s %%</string>
+    <string name="call_stats_device_load_value_no_cpu">%1$s, %2$s verspätete Sendungen, App-CPU nicht gemessen</string>
+    <string name="call_stats_hint_heavy_load">Ihr Telefon ist stark ausgelastet: Audio kann aussetzen</string>
+    <string name="call_stats_hint_device_hot">Ihr Telefon ist heiß und wird möglicherweise gedrosselt: Audio kann leiden</string>
+    <string name="call_stats_hint_battery_saver">Der Energiesparmodus ist an: Er kann das Anrufaudio beeinträchtigen</string>
 </resources>

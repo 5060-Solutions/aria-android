@@ -53,6 +53,7 @@ import com.solutions5060.aria.pbx.ForwardType
 import com.solutions5060.aria.pbx.SelfServiceState
 import com.solutions5060.aria.provisioning.DeepLinks
 import com.solutions5060.aria.ui.call.CallScreenTags
+import com.solutions5060.aria.ui.call.CallStatsModel
 import com.solutions5060.aria.ui.call.CallStatsTags
 import com.solutions5060.aria.ui.call.StatsHint
 import com.solutions5060.aria.ui.call.StatsRow
@@ -379,6 +380,9 @@ class AriaUiTest {
         statsRow(StatsRow.ROUND_TRIP).assert(hasText(str(R.string.call_stats_not_measured)))
         statsRow(StatsRow.MEDIA_SERVER).assert(hasText("203.0.113.24:31204"))
         statsRow(StatsRow.LAST_PACKET).assert(hasText(str(R.string.call_stats_ms_ago, "18")))
+        statsRow(StatsRow.DEVICE_LOAD).assert(
+            hasText(str(R.string.call_stats_device_load_value, str(R.string.call_stats_device_normal), "0", CallStatsModel.cpu(6.5))),
+        )
         StatsHint.entries.forEach { compose.onNodeWithTag(CallStatsTags.hint(it)).assertDoesNotExist() }
 
         // Pinned below the scrolling rows.
@@ -392,6 +396,8 @@ class AriaUiTest {
         assertTrue(copied, copied.startsWith("Aria call stats"))
         assertTrue(copied, copied.contains("Media server: 203.0.113.24:31204"))
         assertTrue(copied, copied.contains("Round trip: not measured"))
+        assertTrue(copied, copied.contains("Device load: normal; late sends 0; app CPU 6.5% of one core"))
+        assertTrue(copied, copied.contains("Battery Saver: off"))
     }
 
     @Test
@@ -400,10 +406,16 @@ class AriaUiTest {
         compose.onNodeWithTag(CallScreenTags.QUALITY)
             .assertContentDescriptionContains(str(R.string.ui_call_quality, str(R.string.ui_call_quality_poor)))
         // The scene opens the sheet on its warnings.
-        listOf(StatsHint.HIGH_LOSS, StatsHint.UNSTEADY, StatsHint.SLOW_SEND, StatsHint.MIC_GAPS).forEach {
+        listOf(StatsHint.HIGH_LOSS, StatsHint.UNSTEADY, StatsHint.SLOW_SEND, StatsHint.MIC_GAPS, StatsHint.HEAVY_LOAD).forEach {
             compose.onNodeWithTag(CallStatsTags.hint(it)).performScrollTo().assertIsDisplayed()
         }
         compose.onNodeWithText(str(R.string.call_stats_hint_high_loss)).assertExists()
+        compose.onNodeWithText(str(R.string.call_stats_hint_heavy_load)).assertExists()
+        statsRow(StatsRow.DEVICE_LOAD).performScrollTo()
+            .assert(hasText(str(R.string.call_stats_device_load_value, str(R.string.call_stats_device_busy), "214", CallStatsModel.cpu(87.0))))
+        // The phone's own conditions are hints only: the fixture phone is cool, with Battery Saver off.
+        compose.onNodeWithTag(CallStatsTags.hint(StatsHint.DEVICE_HOT)).assertDoesNotExist()
+        compose.onNodeWithTag(CallStatsTags.hint(StatsHint.BATTERY_SAVER)).assertDoesNotExist()
         compose.onNodeWithTag(CallStatsTags.hint(StatsHint.NOT_ENCRYPTED)).assertDoesNotExist()
         compose.onNodeWithTag(CallStatsTags.hint(StatsHint.NO_AUDIO)).assertDoesNotExist()
     }
