@@ -37,4 +37,5 @@
     <string name="move_button">Mover</string>
     <string name="move_moving_to">Moviendo a %1$s…</string>
     <string name="move_moved_from">Movida desde %1$s</string>
+    <string name="move_to_watch">Mover al reloj</string>
 </resources>

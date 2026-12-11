@@ -37,4 +37,5 @@
     <string name="move_button">Move</string>
     <string name="move_moving_to">Moving to %1$s…</string>
     <string name="move_moved_from">Moved from %1$s</string>
+    <string name="move_to_watch">Move to watch</string>
 </resources>

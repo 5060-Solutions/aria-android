@@ -37,4 +37,5 @@
     <string name="move_button">Déplacer</string>
     <string name="move_moving_to">Déplacement vers %1$s…</string>
     <string name="move_moved_from">Déplacé depuis %1$s</string>
+    <string name="move_to_watch">Déplacer vers la montre</string>
 </resources>

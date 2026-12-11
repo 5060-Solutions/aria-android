@@ -90,8 +90,8 @@ class AriaApplication : Application() {
         com.solutions5060.aria.proximity.ProximityMonitor.start(this)
         // Tells the PBX whether the paired watch is connected (nothing without a paired watch).
         com.solutions5060.aria.watch.WatchPairing.syncConnection(this)
-        // Store updates and the minimum version (release builds only).
-        com.solutions5060.aria.updates.StoreUpdates.init(this)
+        // The app language and the live call, for the watch (nothing reaches a phone without one).
+        com.solutions5060.aria.watch.WatchHandoff.start(this)
 
         // Back in the foreground: build the engine if there is none (started
         // offline, or a push-only process), or confirm the registration.
