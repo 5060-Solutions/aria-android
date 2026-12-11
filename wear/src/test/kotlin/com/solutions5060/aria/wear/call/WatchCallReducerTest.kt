@@ -282,6 +282,33 @@ class WatchCallReducerTest {
         assertTrue(update.effects.isEmpty())
     }
 
+    @Test
+    fun aMoveThatReachesABusyWatchIsRefusedButNotMissed() {
+        val current = active()
+        val update = reduce(current, WatchCallEvent.Push(movePush().copy(callToken = "token2"), MoveDecision.RingMoving))
+        assertEquals(current, update.call)
+        // The call is still up on the device it was moving from: not a missed call.
+        assertEquals(listOf<WatchCallEffect>(WatchCallEffect.RejectBusy("token2")), update.effects)
+    }
+
+    @Test
+    fun aMovingRingThatEndsIsNotAMissedCall() {
+        for (reason in listOf(EndReason.CALLER_CANCELLED, EndReason.REMOTE_HANGUP)) {
+            val moving = reduce(null, WatchCallEvent.Push(movePush(from = "Desk phone"), MoveDecision.RingMoving)).call!!
+            val ended = reduce(moving, WatchCallEvent.Engine(moving.callId!!, CallState.ENDED, reason))
+            assertTrue(WatchCallEffect.StopRinging in ended.effects)
+            assertFalse(ended.effects.any { it is WatchCallEffect.PostMissed })
+        }
+    }
+
+    @Test
+    fun theWatchsOwnMoveThatFailsBeforeItIsAnsweredIsNotAMissedCall() {
+        val moved = reduce(null, WatchCallEvent.Push(movePush(), MoveDecision.AutoAnswer(null))).call!!
+        val failed = reduce(moved, WatchCallEvent.Failed(WatchEndReason.ENGINE_UNAVAILABLE))
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.ENGINE_UNAVAILABLE), failed.call!!.phase)
+        assertFalse(failed.effects.any { it is WatchCallEffect.PostMissed })
+    }
+
     /** The decision itself is the shared policy: only the watch's own, still-live move is auto-answered. */
     @Test
     fun policyOnlyAutoAnswersTheWatchsOwnLiveMove() {
