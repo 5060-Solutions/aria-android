@@ -32,7 +32,10 @@ val hasReleaseSigning = listOf(releaseStoreFile, releaseStorePassword, releaseKe
 
 android {
     namespace = "com.solutions5060.aria.wear"
-    compileSdk = 37
+    // 37.1: Compose 1.13 (BOM 2026.12.00) will not compile against 37.0.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         // Same package as the phone app: the watch app installs alongside it and
@@ -147,12 +150,12 @@ dependencies {
     implementation(libs.activity.compose)
     // Firebase and Play services bring in Fragment 1.1 transitively; permission requests through
     // registerForActivityResult need 1.3 or later (the phone resolves 1.5.4 through AppCompat).
-    implementation("androidx.fragment:fragment:1.5.4")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.fragment:fragment:1.9.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
 
     // Firebase Cloud Messaging
-    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-messaging")
 
     // Data Layer (phone pairing), telecom, voice input, ongoing activity
@@ -164,7 +167,7 @@ dependencies {
     implementation(libs.wear.protolayout.material3)
     implementation(libs.wear.complications.data.source.ktx)
     implementation(libs.concurrent.futures.ktx)
-    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-ktx:1.19.1")
     implementation("org.json:json:20260814")
 
     testImplementation("junit:junit:4.13.2")

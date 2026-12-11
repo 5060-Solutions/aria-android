@@ -32,7 +32,10 @@ val hasReleaseSigning = listOf(releaseStoreFile, releaseStorePassword, releaseKe
 
 android {
     namespace = "com.solutions5060.aria"
-    compileSdk = 37
+    // 37.1: Compose 1.13 (BOM 2026.12.00) will not compile against 37.0.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.solutions5060.aria"
@@ -158,17 +161,17 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.10.2")
 
     // Lifecycle
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     // Foreground/background of the whole process (reconnect on return)
     implementation(libs.lifecycle.process)
 
     // Firebase Cloud Messaging
-    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-messaging")
 
     // Telecom (ConnectionService)
-    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.core:core-telecom:1.1.0")
 
     // Splash Screen API (single system splash on every API level)
