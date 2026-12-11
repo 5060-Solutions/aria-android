@@ -252,7 +252,11 @@ class WatchAutoSetupTest {
     @Test fun anotherWatchIsStillSetUp() = runTest {
         result = { WatchPairingStatus.Failed(WatchPairError.NETWORK) }
         auto.onWatches(listOf(pixel))
+        // While the failure shows, nothing is set up on its own.
         result = { WatchPairingStatus.Paired(galaxy.displayName) }
+        assertNull(auto.onWatches(listOf(pixel, galaxy)))
+        // Once the status moves on (the controller refreshes to Off), the other watch is.
+        status = WatchPairingStatus.Off
         assertEquals(galaxy, auto.onWatches(listOf(pixel, galaxy)))
         assertEquals(listOf(galaxy), notified)
     }
