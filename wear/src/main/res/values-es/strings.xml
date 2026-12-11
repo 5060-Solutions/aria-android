@@ -96,7 +96,6 @@
     <string name="wear_voicemail_delete">Eliminar</string>
     <string name="wear_voicemail_delete_confirm">¿Eliminar este mensaje de voz?</string>
     <string name="wear_voicemail_no_output">Conecta unos auriculares para escuchar.</string>
-    <string name="wear_voicemail_transcript">Transcripción</string>
     <string name="wear_voicemail_bluetooth_settings">Abrir ajustes de Bluetooth</string>
     <string name="wear_voicemail_play_failed">No se pudo reproducir este mensaje de voz.</string>
     <string name="wear_voicemail_delete_failed">No se pudo eliminar este mensaje de voz.</string>
@@ -114,7 +113,6 @@
     <string name="wear_messages_empty">Sin mensajes</string>
     <string name="wear_messages_chat">Chat</string>
     <string name="wear_chat_unavailable">El chat no está disponible en este momento.</string>
-    <string name="wear_chat_empty">Sin chats</string>
     <string name="wear_reply">Responder</string>
     <string name="wear_reply_dictate">Dictar o escribir</string>
     <string name="wear_quick_reply_on_my_way">Voy en camino</string>

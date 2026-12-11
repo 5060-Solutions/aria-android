@@ -96,7 +96,6 @@
     <string name="wear_voicemail_delete">Löschen</string>
     <string name="wear_voicemail_delete_confirm">Diese Nachricht löschen?</string>
     <string name="wear_voicemail_no_output">Verbinden Sie Kopfhörer, um zuzuhören.</string>
-    <string name="wear_voicemail_transcript">Transkript</string>
     <string name="wear_voicemail_bluetooth_settings">Bluetooth-Einstellungen öffnen</string>
     <string name="wear_voicemail_play_failed">Diese Nachricht konnte nicht abgespielt werden.</string>
     <string name="wear_voicemail_delete_failed">Diese Nachricht konnte nicht gelöscht werden.</string>
@@ -114,7 +113,6 @@
     <string name="wear_messages_empty">Keine Nachrichten</string>
     <string name="wear_messages_chat">Chat</string>
     <string name="wear_chat_unavailable">Chat ist derzeit nicht verfügbar.</string>
-    <string name="wear_chat_empty">Keine Chats</string>
     <string name="wear_reply">Antworten</string>
     <string name="wear_reply_dictate">Diktieren oder tippen</string>
     <string name="wear_quick_reply_on_my_way">Bin unterwegs</string>
@@ -167,7 +165,7 @@
     <string name="wear_language_footer">Ändern Sie die Sprache des Telefons in Aria auf dem Telefon.</string>
     <string name="wear_tile_last_missed">%1$s · %2$s</string>
     <string name="wear_language_watch_value">Sprache der Uhr (%1$s)</string>
-    <string name="wear_moving_call_from">Anruf von %1$s wird verschoben</string>
+    <string name="wear_moving_call_from">Anruf wird von %1$s verschoben</string>
     <string name="wear_another_device">einem anderen Gerät</string>
     <string name="wear_already_in">Läuft seit %1$s</string>
     <string name="wear_take_call">Anruf übernehmen</string>

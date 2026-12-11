@@ -96,7 +96,6 @@
     <string name="wear_voicemail_delete">Delete</string>
     <string name="wear_voicemail_delete_confirm">Delete this voicemail?</string>
     <string name="wear_voicemail_no_output">Connect headphones to listen.</string>
-    <string name="wear_voicemail_transcript">Transcript</string>
     <string name="wear_voicemail_bluetooth_settings">Open Bluetooth settings</string>
     <string name="wear_voicemail_play_failed">Couldn\'t play this voicemail.</string>
     <string name="wear_voicemail_delete_failed">Couldn\'t delete this voicemail.</string>
@@ -114,7 +113,6 @@
     <string name="wear_messages_empty">No messages</string>
     <string name="wear_messages_chat">Chat</string>
     <string name="wear_chat_unavailable">Chat isn\u0027t available right now.</string>
-    <string name="wear_chat_empty">No chats</string>
     <string name="wear_reply">Reply</string>
     <string name="wear_reply_dictate">Dictate or type</string>
     <string name="wear_quick_reply_on_my_way">On my way</string>
