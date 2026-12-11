@@ -130,6 +130,8 @@ class AriaApplication : Application() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         createNotificationChannels()
+        // The watch follows the language the app shows, which follows the system's by default.
+        com.solutions5060.aria.watch.WatchHandoff.publishSettings(this)
     }
 
     fun createNotificationChannels() {

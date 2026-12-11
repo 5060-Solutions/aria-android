@@ -12,11 +12,13 @@ import org.junit.Test
 
 private class TakeLink(var node: WatchNode? = WatchNode("w1", "Pixel Watch 3"), var fail: Boolean = false) : WatchLink {
     val sent = mutableListOf<Pair<String, String>>()
+    val bytes = mutableListOf<ByteArray>()
     override suspend fun watchNode() = node
     override suspend fun reachableNodes() = listOfNotNull(node)
     override suspend fun send(nodeId: String, path: String, bytes: ByteArray) {
         if (fail) throw IllegalStateException("unreachable")
         sent += nodeId to path
+        this.bytes += bytes
     }
     override suspend fun putState(state: WatchPairingState) = Unit
 }
@@ -25,6 +27,7 @@ class WatchCallHandoffTest {
     private val take = WatchCallTake("c1", "+13035550142", "Alex", 1L, "Pixel 9 Pro")
     private val results = MutableSharedFlow<WatchCallTakeResult>(extraBufferCapacity = 8)
     private var fallbacks = 0
+    private var gaveUp = 0
     private val followed = mutableListOf<Pair<String, String?>>()
 
     private fun handoff(link: WatchLink) = WatchCallHandoff(
@@ -32,6 +35,8 @@ class WatchCallHandoffTest {
         results = results,
         fallback = { fallbacks++ },
         follow = { id, call -> followed += id to call },
+        giveUp = { gaveUp++ },
+        now = { 42_000L },
     )
 
     @Test
@@ -48,6 +53,8 @@ class WatchCallHandoffTest {
         val job = async { handoff(link).moveToWatch(take) }
         runCurrent()
         assertEquals(listOf("w1" to WatchPaths.CALL_TAKE), link.sent)
+        // Stamped, so a watch that gets it after the phone stopped waiting does not pull it as well.
+        assertEquals(42_000L, WatchCallTake.fromBytes(link.bytes.single())?.sentAtMillis)
         advanceTimeBy(1_000)
         results.emit(WatchCallTakeResult(true, null, null))
         runCurrent()
@@ -55,6 +62,7 @@ class WatchCallHandoffTest {
         assertEquals(HandoffOutcome.WATCH_PULLING, job.await())
         assertEquals(0, fallbacks)
         assertEquals(listOf("m-1" to "c1"), followed)
+        assertEquals(0, gaveUp)
     }
 
     @Test
@@ -87,6 +95,54 @@ class WatchCallHandoffTest {
         results.emit(WatchCallTakeResult(false, null, "notmovable"))
         assertEquals(HandoffOutcome.REFUSED, job.await())
         assertEquals(1, fallbacks)
+        assertEquals(0, gaveUp)
+    }
+
+    @Test
+    fun noWordFromTheWatchAfterItsAckGivesUpTheMovingState() = runTest {
+        val job = async { handoff(TakeLink()).moveToWatch(take) }
+        runCurrent()
+        results.emit(WatchCallTakeResult(true, null, null))
+        runCurrent()
+        advanceTimeBy(WatchCallHandoff.RESULT_TIMEOUT_MS + 1)
+        assertEquals(HandoffOutcome.NO_RESULT, job.await())
+        assertEquals(1, gaveUp)
+        assertEquals(0, fallbacks)
+    }
+
+    @Test
+    fun anOkResultWithoutAMoveIdGivesUpTheMovingState() = runTest {
+        val job = async { handoff(TakeLink()).moveToWatch(take) }
+        runCurrent()
+        results.emit(WatchCallTakeResult(true, null, null))
+        runCurrent()
+        results.emit(WatchCallTakeResult(true, null, null))
+        assertEquals(HandoffOutcome.NO_RESULT, job.await())
+        assertEquals(1, gaveUp)
+        assertEquals(0, fallbacks)
+    }
+
+    @Test
+    fun aBusyWatchKeepsTheCallOnThePhone() = runTest {
+        // Moving it there anyway would only ring the busy watch: a fake missed call.
+        val job = async { handoff(TakeLink()).moveToWatch(take) }
+        runCurrent()
+        results.emit(WatchCallTakeResult(false, null, WatchCallTakeResult.BUSY))
+        assertEquals(HandoffOutcome.WATCH_BUSY, job.await())
+        assertEquals(0, fallbacks)
+        assertEquals(1, gaveUp)
+    }
+
+    @Test
+    fun aWatchThatTurnsOutBusyAfterItsAckKeepsTheCallOnThePhone() = runTest {
+        val job = async { handoff(TakeLink()).moveToWatch(take) }
+        runCurrent()
+        results.emit(WatchCallTakeResult(true, null, null))
+        runCurrent()
+        results.emit(WatchCallTakeResult(false, null, WatchCallTakeResult.BUSY))
+        assertEquals(HandoffOutcome.WATCH_BUSY, job.await())
+        assertEquals(0, fallbacks)
+        assertEquals(1, gaveUp)
     }
 
     @Test

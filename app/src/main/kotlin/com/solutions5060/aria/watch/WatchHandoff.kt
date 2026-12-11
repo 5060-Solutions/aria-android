@@ -14,8 +14,10 @@ import com.solutions5060.aria.call.CallPhase
 import com.solutions5060.aria.call.CallUiState
 import com.solutions5060.aria.move.CallMoveCoordinator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -45,13 +47,16 @@ object WatchHandoff {
     fun moveToWatch(context: Context, remoteUri: String, name: String?, startedAtMillis: Long?, watchName: String) {
         val app = context.applicationContext
         CallMoveCoordinator.startMovingTo(remoteUri, watchName)
-        val take = WatchCallTake(null, remoteUri, name, startedAtMillis, Build.MODEL.orEmpty())
+        // The PBX's id for this call when the phone knows it; the watch otherwise finds it by number.
+        val callId = CallMoveCoordinator.holdCallFor(remoteUri)?.id
+        val take = WatchCallTake(callId, remoteUri, name, startedAtMillis, Build.MODEL.orEmpty())
         AppScope.scope.launch {
             val handoff = WatchCallHandoff(
                 link = GmsWatchLink(app),
                 results = results,
                 fallback = { moveFromPhone(remoteUri, watchName) },
-                follow = { moveId, callId -> CallMoveCoordinator.followWatchPull(moveId, callId, remoteUri, watchName) },
+                follow = { moveId, pbxCallId -> CallMoveCoordinator.followWatchPull(moveId, pbxCallId, remoteUri, watchName) },
+                giveUp = { CallMoveCoordinator.failMovingTo() },
             )
             val outcome = handoff.moveToWatch(take)
             Log.i(TAG, "Move to watch: $outcome")
@@ -75,7 +80,8 @@ object WatchHandoff {
 
     /**
      * From app start: the language now, and the phone's live call whenever it changes (the
-     * watch's Home leads with "Move here" while there is one).
+     * watch's Home leads with "Move here" while there is one), rewritten every
+     * [PhoneCallState.REPUBLISH_MS] while it is up so the watch can tell when this app is gone.
      */
     fun start(context: Context) {
         val app = context.applicationContext
@@ -84,7 +90,13 @@ object WatchHandoff {
             CallManager.calls
                 .map { calls -> phoneCall(calls) }
                 .distinctUntilChanged()
-                .collect { publishCall(app, it) }
+                .collectLatest { state ->
+                    publishCall(app, state.copy(updatedAtMillis = System.currentTimeMillis()))
+                    while (state.active) {
+                        delay(PhoneCallState.REPUBLISH_MS)
+                        publishCall(app, state.copy(updatedAtMillis = System.currentTimeMillis()))
+                    }
+                }
         }
     }
 
@@ -99,8 +111,11 @@ object WatchHandoff {
     /** Tells the watch about the phone's call ([PhoneCallState.NONE] when there is none), for its "Move here". */
     fun publishCall(context: Context, state: PhoneCallState) = put(context, WatchPaths.PHONE_CALL, state.toBytes())
 
-    /** Tells the watch the phone app's language, which the watch follows by default. */
-    fun publishSettings(context: Context) = put(context, WatchPaths.PHONE_SETTINGS, PhoneSettings(AppLanguage.current()).toBytes())
+    /**
+     * Tells the watch the phone app's language, which the watch follows by default: the one
+     * chosen in the app, else the system's when the app has it, else none (the watch's own).
+     */
+    fun publishSettings(context: Context) = put(context, WatchPaths.PHONE_SETTINGS, PhoneSettings(AppLanguage.effective()).toBytes())
 
     private fun put(context: Context, path: String, bytes: ByteArray) {
         val app = context.applicationContext

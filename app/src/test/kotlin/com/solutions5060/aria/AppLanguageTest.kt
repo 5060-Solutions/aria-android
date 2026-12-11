@@ -33,4 +33,16 @@ class AppLanguageTest {
         assertEquals(3, AppLanguage.indexOf("de"))
         assertEquals(2, AppLanguage.indexOf("fr-CA,en"))
     }
+
+    @Test
+    fun theWatchGetsTheLanguageTheAppShows() {
+        // Chosen in the app.
+        assertEquals("fr", AppLanguage.effective("fr", "de-DE,en-US"))
+        // System default: the system's first language the app has.
+        assertEquals("de", AppLanguage.effective(null, "de-DE,en-US"))
+        assertEquals("es", AppLanguage.effective(null, "ja-JP,es-MX"))
+        // None the app has: the watch keeps its own.
+        assertNull(AppLanguage.effective(null, "ja-JP"))
+        assertNull(AppLanguage.effective(null, ""))
+    }
 }
