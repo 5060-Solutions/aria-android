@@ -83,7 +83,7 @@ fun InCallMoreScreen(call: WatchCall, timerText: String, actions: InCallActions,
         }
     }
     val oneTap = targets?.let(MoveTargets::oneTap)
-    val listState = rememberScalingLazyListState()
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     ScreenScaffold(scrollState = listState, timeText = { CallTimeText(timerText, live = call.phase == WatchCallPhase.Active) }) { padding ->
         ScalingLazyColumn(
             state = listState,

@@ -77,7 +77,8 @@ import com.solutions5060.aria.wear.ui.theme.AriaWearColors
 fun AriaScreen(
     title: String? = null,
     edgeButton: (@Composable BoxScope.() -> Unit)? = null,
-    listState: ScalingLazyListState = rememberScalingLazyListState(),
+    // Opens at the first item (not centered on the second), clear of the curved title.
+    listState: ScalingLazyListState = rememberScalingLazyListState(initialCenterItemIndex = 0),
     content: ScalingLazyListScope.() -> Unit,
 ) {
     // A screen title takes the clock's place at the top (as in the approved mockups); screens
@@ -228,7 +229,7 @@ fun InitialsAvatar(name: String?, number: String, size: Dp = 32.dp, emphasized: 
 
 /**
  * A dark list row: optional [leading] and [trailing] slots around a title (bold with a dot when
- * [unread]) and a 12 sp subtitle. Long titles wrap to two lines rather than clipping.
+ * [unread]) and a 12 sp subtitle. Titles take one line and end in an ellipsis ([titleMaxLines] for more).
  */
 @Composable
 fun AriaListRow(
@@ -241,6 +242,8 @@ fun AriaListRow(
     titleColor: Color = MaterialTheme.colorScheme.onSurface,
     selected: Boolean = false,
     modifier: Modifier = Modifier,
+    /** One line (ellipsized) in lists; two where the whole title matters more than the list's rhythm. */
+    titleMaxLines: Int = 1,
 ) {
     val scheme = MaterialTheme.colorScheme
     Button(
@@ -264,9 +267,9 @@ fun AriaListRow(
                 Text(
                     text = title,
                     color = titleColor,
-                    fontSize = 15.sp,
-                    fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
-                    maxLines = 2,
+                    fontSize = 14.sp,
+                    fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = titleMaxLines,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
@@ -317,7 +320,7 @@ fun RoundIconButton(
     val (container, content) = when {
         style == RoundStyle.Danger -> AriaWearColors.CallRed to AriaWearColors.OnCallRed
         style == RoundStyle.Primary || checked -> scheme.primary to scheme.onPrimary
-        else -> scheme.primaryContainer to scheme.onPrimaryContainer
+        else -> scheme.surfaceContainerHigh to scheme.onSurface
     }
     IconButton(
         onClick = onClick,

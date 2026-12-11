@@ -210,11 +210,12 @@ private fun ControlsPane(
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(start = side * 0.1f, end = side * 0.1f, top = side * 0.12f, bottom = EDGE_BUTTON_RESERVE),
+                // The buttons row is the widest thing: on a 192 dp round it needs nearly the full chord.
+                .padding(start = side * 0.03f, end = side * 0.03f, top = side * 0.11f, bottom = EDGE_BUTTON_RESERVE),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
-                Modifier.weight(1f).fillMaxWidth(),
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = side * 0.07f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {

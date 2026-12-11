@@ -194,4 +194,5 @@
     <string name="wear_voicemail_output_headphones">Kopfhörer</string>
     <string name="wear_dnd_on_summary">Anrufe gehen an die Mailbox</string>
     <string name="wear_forward_off">Aus</string>
+    <string name="wear_moving_call">Anruf wird verschoben</string>
 </resources>

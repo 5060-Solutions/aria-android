@@ -194,4 +194,5 @@
     <string name="wear_voicemail_output_headphones">Headphones</string>
     <string name="wear_dnd_on_summary">Calls go to voicemail</string>
     <string name="wear_forward_off">Off</string>
+    <string name="wear_moving_call">Moving call</string>
 </resources>

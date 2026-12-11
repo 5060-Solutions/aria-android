@@ -65,9 +65,9 @@ fun VolumeArc(fraction: Float, modifier: Modifier = Modifier) {
             val sweep = 2 * HALF_SWEEP * fraction.coerceIn(0f, 1f)
             if (sweep > 0f) drawArc(scheme.primary, HALF_SWEEP, -sweep, false, topLeft, arcSize, style = style)
         }
-        // The speaker sits just inside the top end of the arc.
-        val radius = maxWidth / 2 - inset - stroke - 14.dp
-        val angle = Math.toRadians(-HALF_SWEEP.toDouble() - 4.0)
+        // The speaker sits on the rim just past the top end of the arc, clear of the caller's name.
+        val radius = maxWidth / 2 - 16.dp
+        val angle = Math.toRadians(-HALF_SWEEP.toDouble() - 13.0)
         Box(
             Modifier
                 .align(Alignment.Center)

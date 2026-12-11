@@ -121,12 +121,12 @@ fun MovedChip(text: String) {
         Modifier
             .clip(RoundedCornerShape(50))
             .background(scheme.primaryContainer)
-            .padding(horizontal = 10.dp, vertical = 3.dp),
+            .padding(horizontal = 8.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Filled.SwapVert, contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.size(14.dp))
         Box(Modifier.width(4.dp))
-        Text(text, color = scheme.onPrimaryContainer, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, color = scheme.onPrimaryContainer, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
