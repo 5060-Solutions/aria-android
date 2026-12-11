@@ -280,6 +280,16 @@ object CallManager {
     /** Every call by record key, oldest first. Main-thread only. */
     private val records = LinkedHashMap<String, CallRecord>()
 
+    /** The local ringback tone for an outgoing call that is ringing. Main-thread only. */
+    private val ringback = RingbackController(
+        // Telecom normally has the call in MODE_IN_COMMUNICATION by now; make
+        // sure of it so the tone takes the call's route, not the media one.
+        // Only when the tone really starts, so a call that fails at once
+        // never touches the audio mode.
+        ToneGeneratorRingback { SipEngineHolder.audioBridge?.enterCommunicationMode() },
+        MainLooperScheduler(),
+    )
+
     /** Originate ids already dialed; kept on disk so a relaunch cannot dial one again. */
     private val handledOriginateIds by lazy { com.solutions5060.aria.originate.PrefsHandledOriginateIds(appContext) }
 
@@ -545,6 +555,8 @@ object CallManager {
                 // makeCallWithId reports Ended and throws, so the user sees
                 // why and Telecom gets ERROR, not REMOTE.
                 rec.endedDuringDial = true
+                // It no longer rings, whatever the dial result turns out to be.
+                syncRingback()
                 return
             }
             if (rec.answerInFlight && !rec.localHangupRequested) {
@@ -1647,6 +1659,8 @@ object CallManager {
     private fun finish(rec: CallRecord, reason: EndReason) {
         if (rec.finished) return
         rec.finished = true
+        // Silence ringback first, before the audio mode is released below.
+        syncRingback()
         rec.finishedAtElapsed = SystemClock.elapsedRealtime()
         rec.heldForYou = reason == EndReason.HELD_FOR_YOU
         Log.i(TAG, "Call ${rec.key} ended: $reason")
@@ -1871,9 +1885,22 @@ object CallManager {
     }
 
     private fun publishAll() {
+        syncRingback()
         val states = uiStates()
         _calls.value = states
         _state.value = CallWaiting.foreground(states)
         refreshOngoingNotification(states)
+    }
+
+    /**
+     * Plays ringback while an outgoing call rings, from
+     * [RingbackController.START_DELAY_MS] after it is dialed, and stops it (or
+     * the pending start) on any other state: answered, ended, failed or hung
+     * up here. Runs on every published change, so no single path has to
+     * remember to stop it.
+     */
+    private fun syncRingback() {
+        val play = RingbackPolicy.shouldPlay(liveRecords().filterNot { it.endedDuringDial }.map { it.toUiState() })
+        ringback.update(play) { RingbackPolicy.patternFor(ToneGeneratorRingback.countryIso(appContext)) }
     }
 }
