@@ -4,6 +4,7 @@ import com.solutions5060.aria.service.NetTransport
 import com.solutions5060.aria.service.NetworkSnapshot
 import com.solutions5060.aria.ui.call.CallStatsModel
 import com.solutions5060.aria.ui.call.DeviceConditions
+import com.solutions5060.aria.ui.call.HeavyLoadHold
 import com.solutions5060.aria.ui.call.MicGapWindow
 import com.solutions5060.aria.ui.call.NetworkKind
 import com.solutions5060.aria.ui.call.StatsHint
@@ -155,6 +156,21 @@ class CallStatsModelTest {
         assertFalse(StatsHint.MIC_GAPS in CallStatsModel.hints(s(), recentMicGaps = 4u))
         assertTrue(StatsHint.MIC_GAPS in CallStatsModel.hints(s(), recentMicGaps = 5u))
         assertFalse(StatsHint.MIC_GAPS in CallStatsModel.hints(s(onHold = true), recentMicGaps = 50u))
+    }
+
+    @Test
+    fun heavyLoadHoldsOnForFiveSecondsAfterTheLastBusyRead() {
+        val h = HeavyLoadHold()
+        assertFalse(h.add(0, false))
+        assertTrue(h.add(1_000, true))
+        // The core's flag drops between reads: still busy.
+        assertTrue(h.add(2_000, false))
+        assertTrue(h.add(5_999, false))
+        assertFalse(h.add(6_000, false))
+        // Busy again restarts the hold.
+        assertTrue(h.add(7_000, true))
+        assertTrue(h.add(11_000, false))
+        assertFalse(h.add(12_000, false))
     }
 
     @Test

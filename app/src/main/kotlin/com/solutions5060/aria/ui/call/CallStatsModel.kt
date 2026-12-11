@@ -314,6 +314,27 @@ object CallStatsModel {
 }
 
 /**
+ * Keeps the core's `heavy_load` up for [HOLD_ON_MS] after the last read that
+ * reported it. The flag comes from a rate over a few seconds and can cross
+ * its threshold back and forth between reads; held, the busy hint and the
+ * Device load row do not flicker. Not thread-safe: feed it from one coroutine.
+ */
+class HeavyLoadHold {
+    private var lastBusyAt: Long? = null
+
+    /** Records one read's [heavyLoad] at [nowMs] (a monotonic clock); returns whether the phone counts as busy. */
+    fun add(nowMs: Long, heavyLoad: Boolean): Boolean {
+        if (heavyLoad) lastBusyAt = nowMs
+        val since = lastBusyAt ?: return false
+        return nowMs - since < HOLD_ON_MS
+    }
+
+    companion object {
+        const val HOLD_ON_MS = 5_000L
+    }
+}
+
+/**
  * How many mic gaps (frames sent as silence) the last [WINDOW_MS] added, from
  * the `call_stats` reads fed to [add]. The core only counts gaps since the
  * call started, so a gap long ago would otherwise warn for the rest of the

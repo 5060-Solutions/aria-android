@@ -1687,6 +1687,7 @@ private fun rememberCallStats(call: CallUiState): LiveCallStats {
         // A new call (or a new call id) never shows the previous one's figures.
         live = LiveCallStats()
         val gaps = MicGapWindow()
+        val heavyLoad = HeavyLoadHold()
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             while (true) {
                 val (stats, device) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1694,7 +1695,12 @@ private fun rememberCallStats(call: CallUiState): LiveCallStats {
                         readDeviceConditions(power)
                 }
                 // A failed read keeps the last figures rather than blanking the bars and the sheet.
-                if (stats != null) live = LiveCallStats(stats, gaps.add(SystemClock.elapsedRealtime(), stats.micGaps), device)
+                if (stats != null) {
+                    val now = SystemClock.elapsedRealtime()
+                    // Busy stays busy for a few seconds, so the hint and the row do not flicker.
+                    val held = stats.copy(heavyLoad = heavyLoad.add(now, stats.heavyLoad))
+                    live = LiveCallStats(held, gaps.add(now, stats.micGaps), device)
+                }
                 delay(1_000)
             }
         }
