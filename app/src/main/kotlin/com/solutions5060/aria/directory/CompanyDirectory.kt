@@ -42,15 +42,20 @@ object CompanyDirectory {
         val app = context.applicationContext
         val auth = StoredPbxAuth(app)
         val url = runCatching { auth.apiUrl() }.getOrNull() ?: return null
-        current?.takeIf { it.first == url }?.let { return it.second }
+        // Per account: another extension (even on the same PBX) starts from an empty directory.
+        val key = "$url|" + (app.getSharedPreferences(com.solutions5060.aria.service.EngineManager.PREFS_NAME, Context.MODE_PRIVATE).getString("extension_id", null)).orEmpty()
+        current?.takeIf { it.first == key }?.let { return it.second }
         return synchronized(this) {
-            current?.takeIf { it.first == url }?.second ?: DirectoryRepository(
-                api = { PbxApiClient(url) },
+            current?.takeIf { it.first == key }?.let { return it.second }
+            // The account changed under a running app: the last one's copy goes before the new one reads the disk.
+            current?.second?.clear()
+            DirectoryRepository(
+                api = PbxApiClient(url).let { client -> { client } },
                 auth = auth,
                 store = EncryptedDirectoryStore(app),
                 country = { DialCountry.state.value },
             ).also { repo ->
-                current = url to repo
+                current = key to repo
                 _state.value = repo.state.value
                 mirror?.cancel()
                 mirror = AppScope.scope.launch { repo.state.collect { _state.value = it } }

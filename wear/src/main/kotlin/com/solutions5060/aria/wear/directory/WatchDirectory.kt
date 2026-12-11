@@ -41,15 +41,20 @@ object WatchDirectory {
     fun repository(context: Context): DirectoryRepository? {
         val app = context.applicationContext
         val url = runCatching { WatchAccountStore(app).account()?.apiUrl }.getOrNull() ?: return null
-        current?.takeIf { it.first == url }?.let { return it.second }
+        // Per account: another extension (even on the same PBX) starts from an empty directory.
+        val key = "$url|" + (runCatching { WatchAccountStore(app).extensionId() }.getOrNull()).orEmpty()
+        current?.takeIf { it.first == key }?.let { return it.second }
         return synchronized(this) {
-            current?.takeIf { it.first == url }?.second ?: DirectoryRepository(
-                api = { PbxApiClient(url) },
+            current?.takeIf { it.first == key }?.let { return it.second }
+            // The account changed under a running app: the last one's copy goes before the new one reads the disk.
+            current?.second?.clear()
+            DirectoryRepository(
+                api = PbxApiClient(url).let { client -> { client } },
                 auth = WatchApi.auth(app),
                 store = EncryptedDirectoryStore(app, "watch_directory"),
                 country = { DialCountry.state.value },
             ).also { repo ->
-                current = url to repo
+                current = key to repo
                 _state.value = repo.state.value
                 mirror?.cancel()
                 mirror = WatchScope.scope.launch { repo.state.collect { _state.value = it } }

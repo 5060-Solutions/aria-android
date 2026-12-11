@@ -60,6 +60,13 @@ class DirectoryRepository(
 
     private val refreshLock = Any()
 
+    /** Set by [clear] (sign-out): an answer still in flight is dropped rather than written back. */
+    @Volatile
+    private var closed = false
+
+    /** Guards the writes after a request, so none lands once [clear] has run. */
+    private val writeLock = Any()
+
     private fun initialState(): DirectoryState {
         val cached = runCatching { store.loadDirectory()?.let(DirectoryJson::parse) }.getOrNull()
         return if (cached != null) DirectoryState(available = true, snapshot = cached) else DirectoryState()
@@ -75,7 +82,7 @@ class DirectoryRepository(
             auth.withAuth { jwt -> api().directory(jwt, held?.let { "\"$it\"" }) }
         } catch (e: PbxApiClient.HttpException) {
             if (e.code == 404 || e.code == 405) {
-                unsupported()
+                synchronized(writeLock) { if (!closed) unsupported() }
                 return DirectoryRefresh.UNSUPPORTED
             }
             throw e
@@ -85,8 +92,11 @@ class DirectoryRepository(
             is Conditional.Fresh -> {
                 val parsed = DirectoryJson.parse(answer.value)
                 val snapshot = if (parsed.version == null) parsed.copy(version = answer.etag?.trim('"')) else parsed
-                store.saveDirectory(DirectoryJson.toJson(snapshot))
-                _state.value = DirectoryState(available = true, snapshot = snapshot)
+                synchronized(writeLock) {
+                    if (closed) return DirectoryRefresh.UNCHANGED
+                    store.saveDirectory(DirectoryJson.toJson(snapshot))
+                    _state.value = DirectoryState(available = true, snapshot = snapshot)
+                }
                 DirectoryRefresh.UPDATED
             }
         }
@@ -144,8 +154,11 @@ class DirectoryRepository(
             is Conditional.Fresh -> CachedPhoto(photo.etag, answer.etag, answer.value)
         }
         if (fresh.bytes.isEmpty()) return null
-        store.savePhoto(key, fresh)
-        remember(key, fresh)
+        synchronized(writeLock) {
+            if (closed) return null
+            store.savePhoto(key, fresh)
+            remember(key, fresh)
+        }
         return fresh.bytes
     }
 
@@ -171,7 +184,10 @@ class DirectoryRepository(
 
     /** Forgets the directory and every photo (sign-out). */
     fun clear() {
-        unsupported()
+        synchronized(writeLock) {
+            closed = true
+            unsupported()
+        }
     }
 
     companion object {

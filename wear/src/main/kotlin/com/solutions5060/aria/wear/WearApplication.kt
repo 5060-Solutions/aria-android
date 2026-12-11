@@ -5,6 +5,7 @@ import android.util.Log
 import com.solutions5060.aria.pbx.RemovalReauth
 import com.solutions5060.aria.wear.call.WatchCallManager
 import com.solutions5060.aria.wear.service.WatchSignOut
+import kotlinx.coroutines.launch
 import uniffi.aria_mobile.initRuntime
 
 class WearApplication : Application() {
@@ -16,6 +17,11 @@ class WearApplication : Application() {
         // A retry of removing this watch from the PBX may find its JWT expired: sign in again, but only as its owner.
         RemovalReauth.provider = WatchSignOut.removalReauth(this)
         WatchNotifications.createChannels(this)
+        // Numbers are matched to colleagues in the company's country; the directory is read before a ring needs it.
+        com.solutions5060.aria.pbx.DialCountry.init(this)
+        WatchScope.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            com.solutions5060.aria.wear.directory.WatchDirectory.repository(this@WearApplication)
+        }
         WatchCallManager.init(this)
     }
 

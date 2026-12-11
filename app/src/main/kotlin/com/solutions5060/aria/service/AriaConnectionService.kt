@@ -64,8 +64,10 @@ class AriaConnectionService : ConnectionService() {
                 Uri.fromParts("sip", callerUri.removePrefix("sip:"), null),
                 TelecomManager.PRESENTATION_ALLOWED
             )
+            // The originate ring is the PBX placing the user's own call: never a colleague's name.
+            val originate = extras?.getString(CallManager.EXTRA_ORIGINATE_TO) != null
             setCallerDisplayName(
-                CallerIdNames.nameFor(this@AriaConnectionService, callerUri)
+                (if (originate) null else CallerIdNames.nameFor(this@AriaConnectionService, callerUri))
                     ?: callerName ?: callerUri.removePrefix("sip:").substringBefore("@"),
                 TelecomManager.PRESENTATION_ALLOWED
             )

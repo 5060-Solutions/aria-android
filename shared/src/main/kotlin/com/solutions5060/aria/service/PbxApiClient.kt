@@ -585,7 +585,9 @@ class PbxApiClient(private val baseUrl: String) {
     /** [path] resolved against the API base with `?size=`, or null when it would leave this PBX's origin. */
     internal fun directoryPhotoUrl(path: String, size: Int): okhttp3.HttpUrl? {
         val base = baseUrl.toHttpUrlOrNull() ?: return null
-        val resolved = base.resolve(path) ?: return null
+        // A root-relative path sits under the API base as every other call does (a base may carry a path prefix).
+        val resolved = (if (path.startsWith("/") && !path.startsWith("//")) "${baseUrl.trimEnd('/')}$path".toHttpUrlOrNull() else base.resolve(path))
+            ?: return null
         if (resolved.scheme != base.scheme || resolved.host != base.host || resolved.port != base.port) return null
         return resolved.newBuilder().setQueryParameter("size", size.toString()).build()
     }

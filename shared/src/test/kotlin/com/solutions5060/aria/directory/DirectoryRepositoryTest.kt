@@ -209,4 +209,23 @@ class DirectoryRepositoryTest {
         assertFalse(repo.state.value.available)
         assertNull(store.directory)
     }
+
+    @Test fun anAnswerAfterSignOutIsNotWrittenBack() {
+        pbx.enqueue(directory())
+        pbx.enqueue(MockResponse().setBody(Buffer().write(byteArrayOf(1))).setHeader("ETag", "\"p\""))
+        val repo = repository()
+        repo.clear()
+        repo.refresh()
+        assertNull(store.directory)
+        assertFalse(repo.state.value.available)
+        assertNull(repo.photo(DirectoryJson.parse(DIRECTORY_BODY).people[0], 96))
+        assertTrue(store.photos.isEmpty())
+    }
+
+    @Test fun photosLiveUnderTheApiPathPrefix() {
+        val prefixed = PbxApiClient(pbx.url("/pbx").toString())
+        pbx.enqueue(MockResponse().setBody(Buffer().write(byteArrayOf(1))))
+        prefixed.directoryPhoto("jwt", "/api/v1/me/directory/photos/e-1001", 192, null)
+        assertEquals("/pbx/api/v1/me/directory/photos/e-1001?size=192", pbx.takeRequest().path)
+    }
 }
