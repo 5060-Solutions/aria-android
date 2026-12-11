@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_stats_title">Qualité d\'appel</string>
+    <string name="call_stats_open">Afficher les statistiques de l\'appel</string>
+    <string name="call_stats_quality_unknown">Pas encore évaluée</string>
+    <string name="call_stats_quality_unknown_description">Qualité d\'appel pas encore évaluée</string>
+    <string name="call_stats_quality_mos">%1$s (MOS %2$s)</string>
+    <string name="call_stats_waiting">En attente des statistiques audio…</string>
+    <string name="call_stats_row_quality">Qualité</string>
+    <string name="call_stats_row_codec">Codec</string>
+    <string name="call_stats_codec_value">%1$s, %2$s kHz</string>
+    <string name="call_stats_row_encrypted">Chiffré</string>
+    <string name="call_stats_yes">Oui</string>
+    <string name="call_stats_no">Non</string>
+    <string name="call_stats_row_loss_in">Perte de paquets entrants</string>
+    <string name="call_stats_loss_in_value">%1$s %% récente, %2$s %% sur tout l\'appel</string>
+    <string name="call_stats_row_loss_out">Perte de paquets sortants</string>
+    <string name="call_stats_not_measured">Non mesuré</string>
+    <string name="call_stats_row_jitter">Gigue</string>
+    <string name="call_stats_ms">%1$s ms</string>
+    <string name="call_stats_row_packet_rate">Paquets par seconde</string>
+    <string name="call_stats_packet_rate_value">%1$s envoyés, %2$s reçus</string>
+    <string name="call_stats_measuring">mesure en cours</string>
+    <string name="call_stats_row_mic_gaps">Trous du micro</string>
+    <string name="call_stats_mic_gaps_value">%1$s sur %2$s trames</string>
+    <string name="call_stats_row_last_packet">Dernier paquet reçu</string>
+    <string name="call_stats_ms_ago">il y a %1$s ms</string>
+    <string name="call_stats_seconds_ago">il y a %1$s s</string>
+    <string name="call_stats_none_yet">Aucun pour l\'instant</string>
+    <string name="call_stats_row_round_trip">Aller-retour</string>
+    <string name="call_stats_row_network">Réseau</string>
+    <string name="call_stats_network_other">Autre</string>
+    <string name="call_stats_row_media_server">Serveur média</string>
+    <string name="call_stats_row_duration">Durée de l\'appel</string>
+    <string name="call_stats_footnote">Mesuré sur cet appareil. La façon dont votre audio arrive de l\'autre côté n\'est pas mesurée.</string>
+    <string name="call_stats_copy">Copier les statistiques</string>
+    <string name="call_stats_copied">Statistiques copiées</string>
+    <string name="call_stats_hint_no_audio">Aucun audio ne parvient de l\'autre côté</string>
+    <string name="call_stats_hint_high_loss">Perte de paquets élevée : l\'audio peut être coupé</string>
+    <string name="call_stats_hint_unsteady">Connexion instable : l\'audio peut être saccadé</string>
+    <string name="call_stats_hint_poor_quality">Audio de mauvaise qualité : une partie du son de l\'interlocuteur est perdue ou arrive en retard</string>
+    <string name="call_stats_hint_slow_send">Envoi de l\'audio plus lent que le temps réel</string>
+    <string name="call_stats_hint_mic_gaps">L\'audio du micro se coupe</string>
+    <string name="call_stats_hint_not_encrypted">L\'appel n\'est pas chiffré</string>
+</resources>

@@ -2,11 +2,13 @@ package com.solutions5060.aria
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -45,11 +47,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import com.solutions5060.aria.call.CallManager
+import com.solutions5060.aria.call.UnencryptedCallNotices
 import com.solutions5060.aria.fixtures.Fixtures
 import com.solutions5060.aria.pbx.ForwardType
 import com.solutions5060.aria.pbx.SelfServiceState
 import com.solutions5060.aria.provisioning.DeepLinks
 import com.solutions5060.aria.ui.call.CallScreenTags
+import com.solutions5060.aria.ui.call.CallStatsTags
+import com.solutions5060.aria.ui.call.StatsHint
+import com.solutions5060.aria.ui.call.StatsRow
 import com.solutions5060.aria.ui.call.KeypadTags
 import com.solutions5060.aria.ui.forwarding.ForwardingTags
 import com.solutions5060.aria.ui.settings.CallingSectionTags
@@ -90,6 +96,8 @@ class AriaUiTest {
     @Before
     fun reset() {
         SelfServiceState.clear()
+        // Each test's fixture call is new: its one-time unencrypted notice may show again.
+        UnencryptedCallNotices.shared.retainOnly(emptySet())
         DeepLinks.pending.value?.let(DeepLinks::consume)
     }
 
@@ -348,6 +356,64 @@ class AriaUiTest {
         compose.onAllNodesWithTag(CallScreenTags.NOT_ENCRYPTED).assertCountEquals(0)
         compose.waitForIdle()
         assertTrue("no notice for an encrypted call", !noticeShowing())
+    }
+
+    // ── Live call stats ──────────────────────────────────────────────
+
+    private fun statsRow(row: StatsRow) = compose.onNodeWithTag(CallStatsTags.row(row))
+
+    @Test
+    fun theQualityBarsOpenLiveStatsAndCopyThem() {
+        launch("in-call")
+        compose.onNodeWithTag(CallScreenTags.QUALITY)
+            .assertIsDisplayed()
+            .assertContentDescriptionContains(str(R.string.ui_call_quality, str(R.string.ui_call_quality_good)))
+            .assert(hasClickAction())
+            .performClick()
+        compose.onNodeWithText(str(R.string.call_stats_title)).assertIsDisplayed()
+        // Every row, in plain words; what the phone cannot measure says so.
+        StatsRow.entries.forEach { statsRow(it).performScrollTo().assertIsDisplayed() }
+        statsRow(StatsRow.QUALITY).assert(hasText(str(R.string.ui_call_quality_good), substring = true))
+        statsRow(StatsRow.ENCRYPTED).assert(hasText(str(R.string.call_stats_yes)))
+        statsRow(StatsRow.LOSS_OUT).assert(hasText(str(R.string.call_stats_not_measured)))
+        statsRow(StatsRow.ROUND_TRIP).assert(hasText(str(R.string.call_stats_not_measured)))
+        statsRow(StatsRow.MEDIA_SERVER).assert(hasText("203.0.113.24:31204"))
+        statsRow(StatsRow.LAST_PACKET).assert(hasText(str(R.string.call_stats_ms_ago, "18")))
+        StatsHint.entries.forEach { compose.onNodeWithTag(CallStatsTags.hint(it)).assertDoesNotExist() }
+
+        // Pinned below the scrolling rows.
+        compose.onNodeWithTag(CallStatsTags.COPY).assertIsDisplayed().performClick()
+        compose.onNodeWithText(str(R.string.call_stats_copied)).assertExists()
+        var clip: String? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text?.toString()
+        }
+        val copied = clip.orEmpty()
+        assertTrue(copied, copied.startsWith("Aria call stats"))
+        assertTrue(copied, copied.contains("Media server: 203.0.113.24:31204"))
+        assertTrue(copied, copied.contains("Round trip: not measured"))
+    }
+
+    @Test
+    fun aPoorCallExplainsWhatIsWrong() {
+        launch("in-call-poor-audio")
+        compose.onNodeWithTag(CallScreenTags.QUALITY)
+            .assertContentDescriptionContains(str(R.string.ui_call_quality, str(R.string.ui_call_quality_poor)))
+        // The scene opens the sheet on its warnings.
+        listOf(StatsHint.HIGH_LOSS, StatsHint.UNSTEADY, StatsHint.SLOW_SEND, StatsHint.MIC_GAPS).forEach {
+            compose.onNodeWithTag(CallStatsTags.hint(it)).performScrollTo().assertIsDisplayed()
+        }
+        compose.onNodeWithText(str(R.string.call_stats_hint_high_loss)).assertExists()
+        compose.onNodeWithTag(CallStatsTags.hint(StatsHint.NOT_ENCRYPTED)).assertDoesNotExist()
+        compose.onNodeWithTag(CallStatsTags.hint(StatsHint.NO_AUDIO)).assertDoesNotExist()
+    }
+
+    @Test
+    fun anUnencryptedCallsQualityBarsStillOpenTheStats() {
+        launch("in-call-unencrypted")
+        compose.onNodeWithTag(CallScreenTags.QUALITY).performClick()
+        compose.onNodeWithTag(CallStatsTags.hint(StatsHint.NOT_ENCRYPTED)).performScrollTo().assertIsDisplayed()
+        statsRow(StatsRow.ENCRYPTED).assert(hasText(str(R.string.call_stats_no)))
     }
 
     // ── Hold for me ──────────────────────────────────────────────────

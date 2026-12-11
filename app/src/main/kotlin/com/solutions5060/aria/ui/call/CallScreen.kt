@@ -51,12 +51,14 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -125,6 +127,7 @@ import com.solutions5060.aria.call.CallerBadge
 import com.solutions5060.aria.call.CallerBadges
 import com.solutions5060.aria.call.CallerVerificationSetting
 import com.solutions5060.aria.call.UnencryptedCallNotices
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -176,8 +179,12 @@ data class CallContext(
     val canSplit: Boolean = false,
     val canSwap: Boolean = true,
     val transferPair: CallWaiting.TransferPair? = null,
-    /** Graded from media stats; null until there is something to judge. */
-    val quality: CallQuality? = null,
+    /** The core's live `call_stats` for this call, re-read about once a second; null before media. */
+    val stats: uniffi.aria_mobile.CallStats? = null,
+    /** Mic gaps the last few seconds added ([MicGapWindow]); null until there is a window to judge. */
+    val recentMicGaps: ULong? = null,
+    /** The network the phone is on, for the stats sheet. */
+    val network: com.solutions5060.aria.service.NetworkSnapshot? = null,
     /** Errors to show once each (call setup, merge/record failures). */
     val errors: List<String> = emptyList(),
     /** Hold for me is on for this account and this call can use it (an outgoing, connected call, not in a conference). */
@@ -219,6 +226,8 @@ fun CallScreen(
     var sentDigits by rememberSaveable(call.key) { mutableStateOf("") }
     var showAudio by rememberSaveable { mutableStateOf(false) }
     var showMove by rememberSaveable { mutableStateOf(Fixtures.current?.openSheet == "move") }
+    // Keyed on the call: when another call takes the screen, its stats sheet starts closed.
+    var showStats by rememberSaveable(call.key) { mutableStateOf(Fixtures.current?.openSheet == "stats") }
     var showHold by rememberSaveable { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
     var showRecordingNotice by remember { mutableStateOf(false) }
@@ -335,6 +344,16 @@ fun CallScreen(
             onDismiss = { showMove = false },
         )
     }
+    if (showStats && !active) showStats = false
+    if (showStats) {
+        CallStatsSheet(
+            stats = context.stats,
+            recentMicGaps = context.recentMicGaps,
+            network = context.network,
+            durationSeconds = elapsed,
+            onDismiss = { showStats = false },
+        )
+    }
     if (showHold && !(active && context.holdForMeAvailable)) showHold = false
     if (showHold) {
         // Opens at once on the default; the account's settings replace it when they arrive.
@@ -426,8 +445,9 @@ fun CallScreen(
             // Top: SRTP lock, overflow.
             TopRow(
                 call = call,
-                quality = context.quality,
+                quality = context.stats?.let { CallQuality.of(it) },
                 onExplainUnencrypted = explainUnencrypted,
+                onOpenStats = { showStats = true },
                 showMenu = active,
                 menuOpen = showMore,
                 onMenu = { showMore = it },
@@ -919,6 +939,7 @@ private fun TopRow(
     call: CallUiState,
     quality: CallQuality?,
     onExplainUnencrypted: () -> Unit,
+    onOpenStats: () -> Unit,
     showMenu: Boolean,
     menuOpen: Boolean,
     onMenu: (Boolean) -> Unit,
@@ -935,6 +956,7 @@ private fun TopRow(
                 encryption = encryption,
                 quality = quality,
                 onExplainUnencrypted = onExplainUnencrypted,
+                onOpenStats = onOpenStats,
                 modifier = Modifier.align(Alignment.Center),
             )
         }
@@ -959,19 +981,24 @@ object CallScreenTags {
     const val CALLER_VERIFICATION = "call_caller_verification"
     const val NOT_ENCRYPTED = "call_not_encrypted"
     const val MOVING = "call_moving"
+
+    /** The capsule's quality bars, which open the stats sheet. */
+    const val QUALITY = "call_quality"
 }
 
 /**
  * "🔒 Encrypted | ▂▄▆ Good": security and call quality in one capsule
  * (DESIGN.md §5, parity with iOS). A call that is not encrypted gets an amber
  * capsule with an open lock instead, never the encrypted look, for as long as
- * it lasts; tapping it explains why.
+ * it lasts; tapping it explains why. The quality segment is its own button:
+ * it opens the live stats sheet.
  */
 @Composable
 private fun CallCapsule(
     encryption: CallEncryption,
     quality: CallQuality?,
     onExplainUnencrypted: () -> Unit,
+    onOpenStats: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val secureLabel = when (encryption) {
@@ -984,67 +1011,75 @@ private fun CallCapsule(
         CallEncryption.UNENCRYPTED -> stringResource(R.string.ui_call_not_encrypted_description)
         CallEncryption.UNKNOWN -> null
     }
-    val qualityLabel = quality?.let { stringResource(qualityLabelRes(it)) }
-    val description = listOfNotNull(secureDescription, qualityLabel?.let { stringResource(R.string.ui_call_quality, it) }).joinToString(", ")
     val explainLabel = stringResource(R.string.ui_call_unencrypted_explain)
     // A one-line capsule: grows with the font scale only up to 1.3x.
     CappedFontScale(max = 1.3f) {
-        CapsuleBody(encryption, quality, secureLabel, qualityLabel, description, explainLabel, onExplainUnencrypted, modifier)
+        CapsuleBody(
+            encryption = encryption,
+            secureLabel = secureLabel,
+            description = secureDescription,
+            explainLabel = explainLabel,
+            onExplainUnencrypted = onExplainUnencrypted,
+            modifier = modifier,
+            quality = quality?.let { q -> { QualitySegment(q, onOpenStats) } },
+        )
     }
 }
 
 @Composable
 private fun CapsuleBody(
     encryption: CallEncryption,
-    quality: CallQuality?,
     secureLabel: String?,
-    qualityLabel: String?,
-    description: String,
+    description: String?,
     explainLabel: String,
     onExplainUnencrypted: () -> Unit,
     modifier: Modifier,
+    quality: (@Composable () -> Unit)?,
 ) {
     val aria = LocalAriaColors.current
     val unencrypted = encryption == CallEncryption.UNENCRYPTED
     val textColor = if (unencrypted) aria.onWarningContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    // The quality segment is a separate button with its own description, outside this merge.
     val semanticsModifier = modifier
         .testTag(if (unencrypted) CallScreenTags.NOT_ENCRYPTED else CallScreenTags.ENCRYPTED)
-        .semantics(mergeDescendants = true) { contentDescription = description }
+        .semantics(mergeDescendants = true) { description?.let { contentDescription = it } }
     val body: @Composable () -> Unit = {
-        Row(
-            Modifier
-                .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-                .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (encryption != CallEncryption.UNKNOWN && secureLabel != null) {
-                AriaIcon(
-                    if (unencrypted) AriaIcons.NotSecure else AriaIcons.Secure,
-                    contentDescription = null,
-                    size = Sizes.iconSmall,
-                    tint = if (unencrypted) aria.warning else aria.success,
-                )
-                Text(secureLabel, style = MaterialTheme.typography.labelLarge, color = textColor)
-            }
-            if (encryption != CallEncryption.UNKNOWN && quality != null) {
-                Box(
-                    Modifier
-                        .padding(horizontal = Spacing.xxs)
-                        .width(1.dp)
-                        .fillMaxHeight()
-                        .background(if (unencrypted) aria.onWarningContainer.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant),
-                )
-            }
-            if (quality != null && qualityLabel != null) {
-                QualityBars(quality)
-                Text(qualityLabel, style = MaterialTheme.typography.labelLarge, color = textColor)
+        CompositionLocalProvider(LocalContentColor provides textColor) {
+            Row(
+                Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (encryption != CallEncryption.UNKNOWN && secureLabel != null) {
+                    Row(
+                        Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AriaIcon(
+                            if (unencrypted) AriaIcons.NotSecure else AriaIcons.Secure,
+                            contentDescription = null,
+                            size = Sizes.iconSmall,
+                            tint = if (unencrypted) aria.warning else aria.success,
+                        )
+                        Text(secureLabel, style = MaterialTheme.typography.labelLarge, color = textColor)
+                    }
+                }
+                if (encryption != CallEncryption.UNKNOWN && secureLabel != null && quality != null) {
+                    Box(
+                        Modifier
+                            .padding(vertical = Spacing.xs)
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(if (unencrypted) aria.onWarningContainer.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant),
+                    )
+                }
+                quality?.invoke()
             }
         }
     }
     if (unencrypted) {
         // Solid amber, not translucent: the label keeps its contrast over the
-        // call screen's moving colour.
+        // call screen's moving color.
         Surface(
             modifier = semanticsModifier
                 .minimumInteractiveComponentSize()
@@ -1062,13 +1097,33 @@ private fun CapsuleBody(
     }
 }
 
-private fun qualityLabelRes(q: CallQuality): Int = when (q) {
-    CallQuality.Good -> R.string.ui_call_quality_good
-    CallQuality.Fair -> R.string.ui_call_quality_fair
-    CallQuality.Poor -> R.string.ui_call_quality_poor
+/**
+ * The quality bars and label ("▂▄▆ Good"), a button that opens the stats
+ * sheet. [CallQuality.Unknown] (on hold, or too early to judge) shows unlit
+ * bars without a label.
+ */
+@Composable
+private fun QualitySegment(quality: CallQuality, onOpenStats: () -> Unit) {
+    val label = if (quality == CallQuality.Unknown) null else stringResource(qualityLabelRes(quality))
+    val description = label?.let { stringResource(R.string.ui_call_quality, it) }
+        ?: stringResource(R.string.call_stats_quality_unknown_description)
+    val openLabel = stringResource(R.string.call_stats_open)
+    Row(
+        Modifier
+            .fillMaxHeight()
+            .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpenStats)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .testTag(CallScreenTags.QUALITY)
+            .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        QualityBars(quality)
+        if (label != null) Text(label, style = MaterialTheme.typography.labelLarge, color = LocalContentColor.current)
+    }
 }
 
-/** Three rising bars, [CallQuality.bars] of them lit (success, amber or error). */
+/** Three rising bars, [CallQuality.bars] of them lit (success, amber or error); none for unknown. */
 @Composable
 private fun QualityBars(quality: CallQuality) {
     val aria = LocalAriaColors.current
@@ -1076,6 +1131,7 @@ private fun QualityBars(quality: CallQuality) {
         CallQuality.Good -> aria.success
         CallQuality.Fair -> aria.statusConnecting
         CallQuality.Poor -> MaterialTheme.colorScheme.error
+        CallQuality.Unknown -> MaterialTheme.colorScheme.outlineVariant
     }
     val off = MaterialTheme.colorScheme.outlineVariant
     Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
@@ -1474,7 +1530,8 @@ fun ManagedCallScreen(call: CallUiState) {
     val calls by CallManager.calls.collectAsState()
     val callError by CallManager.error.collectAsState()
     val actionError by CallManager.actionError.collectAsState()
-    val quality = rememberCallQuality(call)
+    val (stats, recentMicGaps) = rememberCallStats(call)
+    val network by com.solutions5060.aria.service.NetworkStatus.state.collectAsState()
     val moving by com.solutions5060.aria.move.CallMoveCoordinator.movingTo.collectAsState()
     // Only the call that was being moved shows it: a later call does not inherit it.
     val movingTo = moving?.takeIf { it.appliesTo(call.remoteUri) }?.label
@@ -1525,7 +1582,9 @@ fun ManagedCallScreen(call: CallUiState) {
             canSwap = Conference.canSwap(calls),
             transferPair = CallWaiting.attendedTransferPair(calls),
             errors = listOfNotNull(callError, actionError),
-            quality = quality,
+            stats = stats,
+            recentMicGaps = recentMicGaps,
+            network = network,
             holdForMeAvailable = holdForMe,
             holdTranscript = holdTranscript,
             holdRingReason = holdWait?.ringReason,
@@ -1584,26 +1643,41 @@ fun ManagedCallScreen(call: CallUiState) {
 }
 
 /**
- * Polls `get_media_stats` every 2 s while the call is connected and grades
- * the last interval. The core does not push media stats (on_media_stats is
- * not emitted), so the screen asks while it is visible.
+ * Reads `call_stats` about once a second while the call has media (connected
+ * or held) and this screen is started, off the main thread. The quality bars
+ * and the stats sheet both follow it. Reading stops when the call ends, the
+ * screen leaves, or the app goes to the background.
  */
 @Composable
-private fun rememberCallQuality(call: CallUiState): CallQuality? {
-    if (Fixtures.active) return if (call.phase == CallPhase.ACTIVE) CallQuality.Good else null
-    var quality by remember(call.key) { mutableStateOf<CallQuality?>(null) }
-    LaunchedEffect(call.callId, call.phase) {
+private fun rememberCallStats(call: CallUiState): Pair<uniffi.aria_mobile.CallStats?, ULong?> {
+    val fixture = Fixtures.current
+    if (Fixtures.active && fixture != null) {
+        if (call.phase != CallPhase.ACTIVE && call.phase != CallPhase.HELD) return null to null
+        val stats = com.solutions5060.aria.fixtures.FixtureData.callStats(fixture.scene, call)
+        return stats to com.solutions5060.aria.fixtures.FixtureData.recentMicGaps(fixture.scene)
+    }
+    var live by remember(call.key) { mutableStateOf<Pair<uniffi.aria_mobile.CallStats?, ULong?>>(null to null) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val hasMedia = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.HELD
+    LaunchedEffect(call.callId, hasMedia, lifecycle) {
         val id = call.callId
-        if (id == null || call.phase != CallPhase.ACTIVE) return@LaunchedEffect
-        var previous: MediaSample? = null
-        while (true) {
-            val sample = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { com.solutions5060.aria.service.SipEngineHolder.engine?.getMediaStats(id) }.getOrNull()
-            }?.let { MediaSample(it.packetsReceived.toLong(), it.packetLoss.toLong(), it.jitterMs, it.rttMs) }
-            CallQualityGrader.grade(previous, sample)?.let { quality = it }
-            if (sample != null) previous = sample
-            delay(2_000)
+        if (id == null || !hasMedia) {
+            live = null to null
+            return@LaunchedEffect
+        }
+
+        // A new call (or a new call id) never shows the previous one's figures.
+        live = null to null
+        val gaps = MicGapWindow()
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                val stats = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { com.solutions5060.aria.service.SipEngineHolder.engine?.callStats(id) }.getOrNull()
+                }
+                live = stats to stats?.let { gaps.add(SystemClock.elapsedRealtime(), it.micGaps) }
+                delay(1_000)
+            }
         }
     }
-    return quality
+    return live
 }

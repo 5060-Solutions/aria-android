@@ -156,6 +156,27 @@ class FixturesTest {
         assertEquals("keypad", FixtureSet.standard(FixtureScene.MOVE_TO, sheet = "keypad", nowMillis = 1L, nowElapsed = 1L).openSheet)
     }
 
+    @Test
+    fun poorAudioSceneOpensTheStatsSheetOnALossyCall() {
+        val s = set(FixtureScene.IN_CALL_POOR_AUDIO)
+        assertEquals("in-call-poor-audio", FixtureScene.IN_CALL_POOR_AUDIO.id)
+        assertEquals("stats", s.openSheet)
+        val call = s.calls.single()
+        val poor = FixtureData.callStats(FixtureScene.IN_CALL_POOR_AUDIO, call)
+        assertEquals(uniffi.aria_mobile.CallQuality.POOR, poor.quality)
+        assertTrue(
+            com.solutions5060.aria.ui.call.StatsHint.MIC_GAPS in
+                com.solutions5060.aria.ui.call.CallStatsModel.hints(poor, FixtureData.recentMicGaps(FixtureScene.IN_CALL_POOR_AUDIO)),
+        )
+        // The other call scenes are healthy, and nothing on a real phone measures the round trip.
+        val good = FixtureData.callStats(FixtureScene.IN_CALL, set(FixtureScene.IN_CALL).calls.single())
+        assertEquals(uniffi.aria_mobile.CallQuality.GOOD, good.quality)
+        assertEquals(emptyList<Any>(), com.solutions5060.aria.ui.call.CallStatsModel.hints(good, FixtureData.recentMicGaps(FixtureScene.IN_CALL)))
+        assertNull(good.rttMs)
+        val unencrypted = FixtureData.callStats(FixtureScene.IN_CALL_UNENCRYPTED, set(FixtureScene.IN_CALL_UNENCRYPTED).calls.single())
+        assertEquals(false, unencrypted.encrypted)
+    }
+
     private fun <T : Any> assertNotNullAndGet(value: T?): T {
         assertNotNull(value)
         return value!!
