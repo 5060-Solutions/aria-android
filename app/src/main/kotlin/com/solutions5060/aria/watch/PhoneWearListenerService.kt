@@ -13,8 +13,11 @@ class PhoneWearListenerService : WearableListenerService() {
         when (event.path) {
             WatchPaths.PAIR_RESULT ->
                 controller.onPairResult(WatchPairResult.fromBytes(event.data) ?: return)
-            WatchPaths.WATCH_SIGNED_OUT ->
-                controller.onWatchSignedOut(WatchPairingState.fromBytes(event.data) ?: return)
+            WatchPaths.WATCH_SIGNED_OUT -> {
+                val unpaired = controller.onWatchSignedOut(WatchPairingState.fromBytes(event.data) ?: return)
+                // Signed out on the watch: like Remove, never sign it straight back in automatically.
+                if (unpaired) WatchPairing.setupOffer(this).notNow(event.sourceNodeId)
+            }
             // An unpaired watch asks to be set up: offer it in a notification, never pair here.
             WatchPaths.SETUP_REQUEST -> {
                 val app = applicationContext

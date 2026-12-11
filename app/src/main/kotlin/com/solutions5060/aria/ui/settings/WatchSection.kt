@@ -46,7 +46,7 @@ class WatchSettingsState(val status: WatchSettingsStatus, val autoSetup: Boolean
  * Watch group always shows, so a missing watch or a missing app is said, not hidden.
  */
 @Composable
-fun rememberWatchSettingsState(): WatchSettingsState {
+fun rememberWatchSettingsState(signedIn: Boolean): WatchSettingsState {
     val context = LocalContext.current
     val controller = remember { WatchPairing.controller(context) }
     val setting = remember { WatchPairing.autoSetupSetting(context) }
@@ -56,7 +56,7 @@ fun rememberWatchSettingsState(): WatchSettingsState {
     val autoSetup by setting.enabled.collectAsState()
     LaunchedEffect(Unit) { controller.refresh() }
     DisposableEffect(Unit) { onDispose(WatchPresence.listen(context)) }
-    return WatchSettingsState(WatchSetupRules.settings(watches, connected, status), autoSetup)
+    return WatchSettingsState(WatchSetupRules.settings(watches, connected, status, signedIn), autoSetup)
 }
 
 /** The watch's state and its action, wired to pairing in the app scope. */
@@ -65,10 +65,10 @@ fun WatchSettingsRow(status: WatchSettingsStatus) {
     val context = LocalContext.current
     WatchSection(
         status = status,
-        onInstall = { nodeId -> AppScope.scope.launch { installOnWatch(context, nodeId) } },
+        onInstall = { nodeId -> AppScope.scope.launch { installOnWatch(context.applicationContext, nodeId) } },
         // The app scope, so leaving Settings does not abandon a pairing in progress.
-        onSetUp = { nodeId -> AppScope.scope.launch { WatchPairing.pairAndReport(context, nodeId) } },
-        onRemove = { AppScope.scope.launch { WatchPairing.unpairByUser(context) } },
+        onSetUp = { nodeId -> AppScope.scope.launch { WatchPairing.pairAndReport(context.applicationContext, nodeId) } },
+        onRemove = { AppScope.scope.launch { WatchPairing.unpairByUser(context.applicationContext) } },
     )
 }
 
@@ -82,7 +82,8 @@ fun WatchAutoSetupRow(enabled: Boolean) {
             WatchPairing.autoSetupSetting(context).set(on)
             // Turned on with a watch already connected: set it up now, not at the next change.
             if (on) {
-                AppScope.scope.launch { WatchPairing.autoSetup(context).onWatches(WatchPresence.watches.value) }
+                val app = context.applicationContext
+                AppScope.scope.launch { WatchPairing.autoSetup(app).onWatches(WatchPresence.watches.value) }
             }
         },
     )
@@ -122,6 +123,10 @@ fun WatchSection(
             headline = stringResource(R.string.ui_settings_watch_connected, nameOf(status.watch.displayName))
             supporting = stringResource(R.string.ui_settings_watch_not_installed)
             action = stringResource(R.string.ui_settings_watch_install) to { onInstall(status.watch.id) }
+        }
+        is WatchSettingsStatus.SignInFirst -> {
+            headline = stringResource(R.string.ui_settings_watch_ready, nameOf(status.watch.displayName))
+            supporting = stringResource(R.string.ui_settings_watch_sign_in_first)
         }
         is WatchSettingsStatus.Ready -> {
             headline = stringResource(R.string.ui_settings_watch_ready, nameOf(status.watch.displayName))

@@ -288,6 +288,7 @@
     <string name="ui_settings_watch_install">Instalar en el reloj</string>
     <string name="ui_settings_watch_ready">%1$s listo</string>
     <string name="ui_settings_watch_ready_hint">Aria está instalado. Configúralo con la cuenta de este teléfono.</string>
+    <string name="ui_settings_watch_sign_in_first">Inicia sesión en este teléfono para configurar el reloj.</string>
     <string name="ui_settings_watch_paired_with">Vinculado con %1$s</string>
     <string name="ui_settings_watch_paired_hint">Usa la cuenta de este teléfono.</string>
     <string name="ui_settings_watch_remove">Quitar</string>

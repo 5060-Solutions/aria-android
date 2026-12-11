@@ -316,6 +316,7 @@
     <string name="ui_settings_watch_install">Install on watch</string>
     <string name="ui_settings_watch_ready">%1$s ready</string>
     <string name="ui_settings_watch_ready_hint">Aria is installed. Set it up with this phone\'s account.</string>
+    <string name="ui_settings_watch_sign_in_first">Sign in on this phone to set up the watch.</string>
     <string name="ui_settings_watch_paired_with">Paired with %1$s</string>
     <string name="ui_settings_watch_paired_hint">Uses this phone\'s account.</string>
     <string name="ui_settings_watch_remove">Remove</string>

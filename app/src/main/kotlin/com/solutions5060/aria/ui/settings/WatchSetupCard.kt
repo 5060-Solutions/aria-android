@@ -113,7 +113,7 @@ fun WatchSetupCardBanner(card: WatchSetupCard, modifier: Modifier = Modifier) {
                             }
                         } else {
                             TextButton(
-                                onClick = { AppScope.scope.launch { installOnWatch(context, card.watch.id) } },
+                                onClick = { AppScope.scope.launch { installOnWatch(context.applicationContext, card.watch.id) } },
                                 modifier = Modifier.testTag(WatchSetupCardTags.INSTALL),
                             ) { Text(stringResource(R.string.ui_settings_watch_install)) }
                         }

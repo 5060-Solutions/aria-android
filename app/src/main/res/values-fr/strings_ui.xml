@@ -288,6 +288,7 @@
     <string name="ui_settings_watch_install">Installer sur la montre</string>
     <string name="ui_settings_watch_ready">%1$s prête</string>
     <string name="ui_settings_watch_ready_hint">Aria est installé. Configurez la montre avec le compte de ce téléphone.</string>
+    <string name="ui_settings_watch_sign_in_first">Connectez-vous sur ce téléphone pour configurer la montre.</string>
     <string name="ui_settings_watch_paired_with">Associée à %1$s</string>
     <string name="ui_settings_watch_paired_hint">Utilise le compte de ce téléphone.</string>
     <string name="ui_settings_watch_remove">Retirer</string>

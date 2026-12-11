@@ -103,6 +103,16 @@ class WatchSettingsStatusTest {
         )
     }
 
+    @Test fun signedOutAWatchWithAriaHasNoSetUp() {
+        assertEquals(
+            WatchSettingsStatus.SignInFirst(pixel),
+            WatchSetupRules.settings(listOf(pixel), listOf(pixel), WatchPairingStatus.Off, signedIn = false),
+        )
+        // The other states do not depend on the account.
+        assertEquals(WatchSettingsStatus.NoWatch, WatchSetupRules.settings(emptyList(), emptyList(), WatchPairingStatus.Off, signedIn = false))
+        assertEquals(WatchSettingsStatus.NotInstalled(pixel), WatchSetupRules.settings(emptyList(), listOf(pixel), WatchPairingStatus.Off, signedIn = false))
+    }
+
     @Test fun settingUp() {
         // Even if the watch drops out for a moment.
         assertEquals(WatchSettingsStatus.SettingUp, WatchSetupRules.settings(emptyList(), emptyList(), WatchPairingStatus.Pairing))
@@ -149,9 +159,11 @@ class WatchAutoSetupRulesTest {
         assertEquals(galaxy, pick(watches = listOf(pixel, galaxy), dismissed = setOf(pixel.id)))
     }
 
-    @Test fun eachWatchIsTriedOnce() {
-        assertNull(pick(attempted = setOf(pixel.id)))
-        assertNull(pick(status = WatchPairingStatus.Failed(WatchPairError.NETWORK), attempted = setOf(pixel.id)))
+    @Test fun eachWatchIsTriedOnce() = assertNull(pick(attempted = setOf(pixel.id)))
+
+    @Test fun aFailureWaitsForTryAgain() {
+        // Even one the user started by hand.
+        assertNull(pick(status = WatchPairingStatus.Failed(WatchPairError.NETWORK)))
     }
 }
 
@@ -217,6 +229,15 @@ class WatchAutoSetupTest {
         status = WatchPairingStatus.Off
         dismissals.dismiss(pixel.id)
         assertNull(auto.onWatches(listOf(pixel)))
+        assertEquals(listOf(pixel.id), paired)
+    }
+
+    @Test fun aWatchSignedOutOnItselfIsNotSignedBackIn() = runTest {
+        auto.onWatches(listOf(pixel))
+        // A later run (nothing attempted yet), after the watch signed out: the listener turned it down.
+        val later = WatchAutoSetup(setting, { true }, { true }, { dismissals.dismissed() }, { WatchPairingStatus.Off }, { id -> paired += id; WatchPairingStatus.Paired("") }, { notified += it })
+        dismissals.dismiss(pixel.id)
+        assertNull(later.onWatches(listOf(pixel)))
         assertEquals(listOf(pixel.id), paired)
     }
 

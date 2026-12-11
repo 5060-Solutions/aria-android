@@ -272,7 +272,7 @@ fun SettingsScreen(
     val appearance by UiPreferences.appearance(context).collectAsState()
     LaunchedEffect(Unit) { selfService.refresh() }
     // Fixture mode shows no watch: it never touches the Data Layer.
-    val watch = if (fixture == null) rememberWatchSettingsState() else null
+    val watch = if (fixture == null) rememberWatchSettingsState(signedIn = sipUsername.isNotEmpty()) else null
     val holdForMeAvailable by HoldForMeCoordinator.available.collectAsState()
     val groups = SettingsLayout.groups(
         SettingsInputs(

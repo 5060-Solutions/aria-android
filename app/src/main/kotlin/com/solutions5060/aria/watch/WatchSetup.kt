@@ -33,6 +33,9 @@ sealed interface WatchSettingsStatus {
     /** A watch with Aria is connected and not paired: "Set up" (or "Try again" after [error]). */
     data class Ready(val watch: WatchNode, val error: WatchPairError? = null) : WatchSettingsStatus
 
+    /** A watch with Aria is connected, but nobody is signed in on this phone: no action. */
+    data class SignInFirst(val watch: WatchNode) : WatchSettingsStatus
+
     data object SettingUp : WatchSettingsStatus
 
     /** Paired: "Remove". */
@@ -74,6 +77,7 @@ object WatchSetupRules {
         watches: List<WatchNode>,
         connected: List<WatchNode>,
         status: WatchPairingStatus,
+        signedIn: Boolean = true,
     ): WatchSettingsStatus {
         when (status) {
             is WatchPairingStatus.Paired -> return WatchSettingsStatus.Paired(status.watchName)
@@ -81,7 +85,10 @@ object WatchSetupRules {
             else -> Unit
         }
         val error = (status as? WatchPairingStatus.Failed)?.let { it.error ?: WatchPairError.NETWORK }
-        watches.firstOrNull()?.let { return WatchSettingsStatus.Ready(it, error) }
+        watches.firstOrNull()?.let {
+            // Setting up hands this phone's account over: there is none to hand while signed out.
+            return if (signedIn) WatchSettingsStatus.Ready(it, error) else WatchSettingsStatus.SignInFirst(it)
+        }
         val ariaIds = watches.mapTo(HashSet()) { it.id }
         connected.firstOrNull { it.id !in ariaIds }?.let { return WatchSettingsStatus.NotInstalled(it) }
         return WatchSettingsStatus.NoWatch
@@ -90,8 +97,9 @@ object WatchSetupRules {
     /**
      * The watch to set up without a tap, or null: automatic setup is on, someone is
      * signed in, the phone is unlocked, nothing is paired or pairing, and the watch
-     * has Aria, was not turned down ("Not now" or "Remove") and was not tried already
-     * in this run (a failure waits for the user's "Try again").
+     * has Aria, was not turned down ("Not now", "Remove" or a sign-out on the watch) and
+     * was not tried already in this run. After a failure, by hand or not, it waits for
+     * the user's "Try again".
      */
     fun autoSetup(
         watches: List<WatchNode>,
@@ -103,7 +111,7 @@ object WatchSetupRules {
         attempted: Set<String>,
     ): WatchNode? {
         if (!enabled || !signedIn || !unlocked) return null
-        if (status is WatchPairingStatus.Paired || status == WatchPairingStatus.Pairing) return null
+        if (status !is WatchPairingStatus.Off && status != WatchPairingStatus.NoWatch) return null
         return watches.firstOrNull { it.id !in dismissed && it.id !in attempted }
     }
 }

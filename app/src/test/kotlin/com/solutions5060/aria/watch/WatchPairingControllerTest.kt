@@ -343,7 +343,8 @@ class WatchPairingControllerTest {
         val c = controller()
         c.refresh()
         assertEquals(WatchPairingStatus.Paired("Pixel Watch"), c.status.value)
-        c.onWatchSignedOut(WatchPairingState(7, false))
+        // True: the listener then turns automatic setup off for that watch.
+        assertTrue(c.onWatchSignedOut(WatchPairingState(7, false)))
         assertFalse(store.paired)
         assertNull(store.deviceId)
         assertEquals(WatchPairingStatus.Off, c.status.value)
@@ -355,7 +356,7 @@ class WatchPairingControllerTest {
         store.generation = 9
         store.watchName = "Pixel Watch"
         val c = controller()
-        c.onWatchSignedOut(WatchPairingState(8, false))
+        assertFalse(c.onWatchSignedOut(WatchPairingState(8, false)))
         assertTrue(store.paired)
     }
 
