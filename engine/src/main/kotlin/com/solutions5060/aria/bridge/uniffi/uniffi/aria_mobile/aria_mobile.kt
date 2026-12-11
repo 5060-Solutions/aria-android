@@ -30,8 +30,6 @@ import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
-import android.os.Build
-import androidx.annotation.RequiresApi
 import java.util.concurrent.atomic.AtomicBoolean
 
 // This is a helper for safely working with byte buffers returned from the Rust code.
@@ -61,7 +59,7 @@ open class RustBuffer : Structure() {
     companion object {
         internal fun alloc(size: ULong = 0UL) = uniffiRustCall() { status ->
             // Note: need to convert the size to a `Long` value to make this work with JVM.
-            UniffiLib.INSTANCE.ffi_aria_mobile_core_rustbuffer_alloc(size.toLong(), status)
+            UniffiLib.ffi_aria_mobile_core_rustbuffer_alloc(size.toLong(), status)
         }.also {
             if(it.data == null) {
                throw RuntimeException("RustBuffer.alloc() returned null data pointer (size=${size})")
@@ -77,49 +75,15 @@ open class RustBuffer : Structure() {
         }
 
         internal fun free(buf: RustBuffer.ByValue) = uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.ffi_aria_mobile_core_rustbuffer_free(buf, status)
+            UniffiLib.ffi_aria_mobile_core_rustbuffer_free(buf, status)
         }
     }
 
     @Suppress("TooGenericExceptionThrown")
     fun asByteBuffer() =
-        this.data?.getByteBuffer(0, this.len.toLong())?.also {
+        this.data?.getByteBuffer(0, this.len)?.also {
             it.order(ByteOrder.BIG_ENDIAN)
         }
-}
-
-/**
- * The equivalent of the `*mut RustBuffer` type.
- * Required for callbacks taking in an out pointer.
- *
- * Size is the sum of all values in the struct.
- *
- * @suppress
- */
-class RustBufferByReference : ByReference(16) {
-    /**
-     * Set the pointed-to `RustBuffer` to the given value.
-     */
-    fun setValue(value: RustBuffer.ByValue) {
-        // NOTE: The offsets are as they are in the C-like struct.
-        val pointer = getPointer()
-        pointer.setLong(0, value.capacity)
-        pointer.setLong(8, value.len)
-        pointer.setPointer(16, value.data)
-    }
-
-    /**
-     * Get a `RustBuffer.ByValue` from this reference.
-     */
-    fun getValue(): RustBuffer.ByValue {
-        val pointer = getPointer()
-        val value = RustBuffer.ByValue()
-        value.writeField("capacity", pointer.getLong(0))
-        value.writeField("len", pointer.getLong(8))
-        value.writeField("data", pointer.getLong(16))
-
-        return value
-    }
 }
 
 // This is a helper for safely passing byte references into the rust code.
@@ -134,6 +98,53 @@ internal open class ForeignBytes : Structure() {
     @JvmField var data: Pointer? = null
 
     class ByValue : ForeignBytes(), Structure.ByValue
+}
+
+// Converter for `&[u8]` / `[ByRef] bytes` AND `&mut [u8]` / `[ByMutRef] bytes`
+// arguments.
+//
+// Both take the identical zero-copy path: a direct `ByteBuffer`'s native
+// address is handed to Rust as a borrow for the duration of the (synchronous)
+// call. For `&mut [u8]` arguments Rust may WRITE through this pointer, and the
+// writes land directly in the caller's `ByteBuffer` — there is no read-only
+// direct-buffer distinction at the JNA layer, so callers that pass a buffer
+// they expect to stay unmodified must not use a `&mut [u8]` function.
+//
+// Only `lower` is valid — zero-copy byte buffers only flow foreign -> Rust,
+// and only in argument position. `lift`, `read`, `write`, and
+// `allocationSize` have no sound implementation here and all panic at
+// runtime. The `FfiConverter` interface is implemented so that the
+// compiler enforces the full method set (rather than relying on eyeball).
+//
+// The provided `ByteBuffer` MUST be direct — only direct buffers have a
+// stable native address that JNA can expose via `getDirectBufferPointer`.
+// Rust borrows [position, limit); position and limit are not changed.
+// The returned `ForeignBytes.ByValue` is only valid for the duration of
+// the FFI call; the Rust side treats it as a borrow.
+internal object FfiConverterByRefBytes : FfiConverter<java.nio.ByteBuffer, ForeignBytes.ByValue> {
+    override fun lower(value: java.nio.ByteBuffer): ForeignBytes.ByValue {
+        require(value.isDirect) { "UniFFI zero-copy &[u8] requires a direct ByteBuffer. Use ByteBuffer.allocateDirect()." }
+        val remaining = value.remaining()
+        val fb = ForeignBytes.ByValue()
+        fb.len = remaining
+        // Zero-length direct buffers: skip getDirectBufferPointer (platform-variable behavior)
+        // and pass null. The Rust side treats (null, 0) as &[].
+        // getDirectBufferPointer ignores position(), so offset the pointer by it.
+        fb.data = if (remaining == 0) null else com.sun.jna.Native.getDirectBufferPointer(value)?.share(value.position().toLong())
+        return fb
+    }
+
+    override fun lift(value: ForeignBytes.ByValue): java.nio.ByteBuffer =
+        error("ByRef bytes cannot be lifted: zero-copy &[u8] only flows foreign->Rust")
+
+    override fun read(buf: java.nio.ByteBuffer): java.nio.ByteBuffer =
+        error("ByRef bytes cannot be read from a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+
+    override fun write(value: java.nio.ByteBuffer, buf: java.nio.ByteBuffer): Unit =
+        error("ByRef bytes cannot be written to a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+
+    override fun allocationSize(value: java.nio.ByteBuffer): ULong =
+        error("ByRef bytes have no RustBuffer allocation size: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
 }
 /**
  * The FfiConverter interface handles converter types to and from the FFI
@@ -261,23 +272,71 @@ interface UniffiRustCallStatusErrorHandler<E> {
     fun lift(error_buf: RustBuffer.ByValue): E;
 }
 
+/**
+ * Reusable native memory for the `RustCallStatus` out-parameter of Kotlin -> Rust calls.
+ *
+ * Every FFI function that can fail takes a pointer to a `RustCallStatus`, which Rust writes to
+ * only when the call fails. Passing a `UniffiRustCallStatus` JNA `Structure` for it means
+ * allocating the Structure (and its nested `RustBuffer` and native `Memory`) on every call, and
+ * JNA copying it to and from native memory by reflection before and after the call. That costs
+ * far more than the call itself. Instead, FFI functions take the status as a plain `Pointer` to
+ * this buffer, and a `Structure` is only built when Rust reports an error.
+ *
+ * Rust expects the caller to have set the status to success before the call, and leaves it alone
+ * when the call succeeds. One buffer per thread is enough, even when a call re-enters Rust from a
+ * callback interface on the same thread, as long as whoever reads a failure also resets the
+ * buffer (`takeFailure`). The buffer is then all zeros at every moment except between Rust
+ * writing a failure and the caller reading it, so an inner call's failure can't become the
+ * result of the call it's nested in, and a successful call reads the zeros Rust left untouched.
+ *
+ * Thread safety: each thread has its own buffer (a `ThreadLocal`), and Rust only writes to the
+ * status during the call, on the calling thread, so a buffer is never shared between threads.
+ *
+ * @suppress
+ */
+internal object UniffiRustCallStatusBuffer {
+    private val size: Int = UniffiRustCallStatus().size()
+
+    // Not `ThreadLocal.withInitial`, which needs Android API level 26.
+    private val buffer = object : ThreadLocal<com.sun.jna.Memory>() {
+        override fun initialValue() = com.sun.jna.Memory(size.toLong()).also { it.clear() }
+    }
+
+    // get() is nullable on some platforms (Android) and not on others (JDK).
+    // `!!` ensures it works in both environments.
+    // `get()` never returns a null value since we implement `initialValue()`.
+    fun get(): Pointer = buffer.get()!!
+
+    /** Copy a failed call's status out for the error handlers and reset the buffer to success. */
+    fun takeFailure(buffer: Pointer): UniffiRustCallStatus {
+        val status = UniffiRustCallStatus()
+        status.pointer.write(0, buffer.getByteArray(0, size), 0, size)
+        status.read()
+        buffer.setByte(0, UNIFFI_CALL_SUCCESS)
+        return status
+    }
+}
+
 // Helpers for calling Rust
 // In practice we usually need to be synchronized to call this safely, so it doesn't
 // synchronize itself
 
 // Call a rust function that returns a Result<>.  Pass in the Error class companion that corresponds to the Err
-private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (UniffiRustCallStatus) -> U): U {
-    var status = UniffiRustCallStatus()
+//
+// `callback` receives a pointer to the `RustCallStatus` to pass to the FFI function.
+private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (Pointer) -> U): U {
+    val status = UniffiRustCallStatusBuffer.get()
     val return_value = callback(status)
-    uniffiCheckCallStatus(errorHandler, status)
+    // `code` is the first field, a single byte.
+    if (status.getByte(0) != UNIFFI_CALL_SUCCESS) {
+        uniffiHandleCallError(errorHandler, UniffiRustCallStatusBuffer.takeFailure(status))
+    }
     return return_value
 }
 
-// Check UniffiRustCallStatus and throw an error if the call wasn't successful
-private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus) {
-    if (status.isSuccess()) {
-        return
-    } else if (status.isError()) {
+// Throw the exception for a failed call's UniffiRustCallStatus
+private fun<E: kotlin.Exception> uniffiHandleCallError(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus): Nothing {
+    if (status.isError()) {
         throw errorHandler.lift(status.error_buf)
     } else if (status.isPanic()) {
         // when the rust code sees a panic, it tries to construct a rustbuffer
@@ -289,7 +348,7 @@ private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustC
             throw InternalException("Rust panic")
         }
     } else {
-        throw InternalException("Unknown rust call status: $status.code")
+        throw InternalException("Unknown rust call status: ${status.code}")
     }
 }
 
@@ -306,7 +365,7 @@ object UniffiNullRustCallStatusErrorHandler: UniffiRustCallStatusErrorHandler<In
 }
 
 // Call a rust function that returns a plain value
-private inline fun <U> uniffiRustCall(callback: (UniffiRustCallStatus) -> U): U {
+private inline fun <U> uniffiRustCall(callback: (Pointer) -> U): U {
     return uniffiRustCallWithError(UniffiNullRustCallStatusErrorHandler, callback)
 }
 
@@ -317,9 +376,10 @@ internal inline fun<T> uniffiTraitInterfaceCall(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
+        val err = try { e.stackTraceToString() } catch(_: Throwable) { "" }
         callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR
-        callStatus.error_buf = FfiConverterString.lower(e.toString())
+        callStatus.error_buf = FfiConverterString.lower(err)
     }
 }
 
@@ -331,31 +391,44 @@ internal inline fun<T, reified E: Throwable> uniffiTraitInterfaceCallWithError(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
         if (e is E) {
             callStatus.code = UNIFFI_CALL_ERROR
             callStatus.error_buf = lowerError(e)
         } else {
+            val err = try { e.stackTraceToString() } catch(_: Throwable) { "" }
             callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR
-            callStatus.error_buf = FfiConverterString.lower(e.toString())
+            callStatus.error_buf = FfiConverterString.lower(err)
         }
     }
 }
+// Initial value and increment amount for handles. 
+// These ensure that Kotlin-generated handles always have the lowest bit set
+private const val UNIFFI_HANDLEMAP_INITIAL = 1.toLong()
+private const val UNIFFI_HANDLEMAP_DELTA = 2.toLong()
+
 // Map handles to objects
 //
 // This is used pass an opaque 64-bit handle representing a foreign object to the Rust code.
 internal class UniffiHandleMap<T: Any> {
     private val map = ConcurrentHashMap<Long, T>()
-    private val counter = java.util.concurrent.atomic.AtomicLong(0)
+    // Start 
+    private val counter = java.util.concurrent.atomic.AtomicLong(UNIFFI_HANDLEMAP_INITIAL)
 
     val size: Int
         get() = map.size
 
     // Insert a new object into the handle map and get a handle for it
     fun insert(obj: T): Long {
-        val handle = counter.getAndAdd(1)
+        val handle = counter.getAndAdd(UNIFFI_HANDLEMAP_DELTA)
         map.put(handle, obj)
         return handle
+    }
+
+    // Clone a handle, creating a new one
+    fun clone(handle: Long): Long {
+        val obj = map.get(handle) ?: throw InternalException("UniffiHandleMap.clone: Invalid handle")
+        return insert(obj)
     }
 
     // Get an object from the handle map
@@ -380,281 +453,260 @@ private fun findLibraryName(componentName: String): String {
     return "aria_mobile_core"
 }
 
-private inline fun <reified Lib : Library> loadIndirect(
-    componentName: String
-): Lib {
-    return Native.load<Lib>(findLibraryName(componentName), Lib::class.java)
-}
-
 // Define FFI callback types
 internal interface UniffiRustFutureContinuationCallback : com.sun.jna.Callback {
     fun callback(`data`: Long,`pollResult`: Byte,)
 }
-internal interface UniffiForeignFutureFree : com.sun.jna.Callback {
+internal interface UniffiForeignFutureDroppedCallback : com.sun.jna.Callback {
     fun callback(`handle`: Long,)
 }
 internal interface UniffiCallbackInterfaceFree : com.sun.jna.Callback {
     fun callback(`handle`: Long,)
 }
+internal interface UniffiCallbackInterfaceClone : com.sun.jna.Callback {
+    fun callback(`handle`: Long,)
+    : Long
+}
 @Structure.FieldOrder("handle", "free")
-internal open class UniffiForeignFuture(
+internal open class UniffiForeignFutureDroppedCallbackStruct(
     @JvmField internal var `handle`: Long = 0.toLong(),
-    @JvmField internal var `free`: UniffiForeignFutureFree? = null,
+    @JvmField internal var `free`: UniffiForeignFutureDroppedCallback? = null,
 ) : Structure() {
     class UniffiByValue(
         `handle`: Long = 0.toLong(),
-        `free`: UniffiForeignFutureFree? = null,
-    ): UniffiForeignFuture(`handle`,`free`,), Structure.ByValue
+        `free`: UniffiForeignFutureDroppedCallback? = null,
+    ): UniffiForeignFutureDroppedCallbackStruct(`handle`,`free`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFuture) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureDroppedCallbackStruct) {
         `handle` = other.`handle`
         `free` = other.`free`
     }
 
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU8(
+internal open class UniffiForeignFutureResultU8(
     @JvmField internal var `returnValue`: Byte = 0.toByte(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Byte = 0.toByte(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU8(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU8(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU8) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU8) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU8 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU8.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU8.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI8(
+internal open class UniffiForeignFutureResultI8(
     @JvmField internal var `returnValue`: Byte = 0.toByte(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Byte = 0.toByte(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI8(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI8(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI8) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI8) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI8 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI8.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI8.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU16(
+internal open class UniffiForeignFutureResultU16(
     @JvmField internal var `returnValue`: Short = 0.toShort(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Short = 0.toShort(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU16(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU16(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU16) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU16) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU16 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU16.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU16.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI16(
+internal open class UniffiForeignFutureResultI16(
     @JvmField internal var `returnValue`: Short = 0.toShort(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Short = 0.toShort(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI16(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI16(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI16) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI16) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI16 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI16.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI16.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU32(
+internal open class UniffiForeignFutureResultU32(
     @JvmField internal var `returnValue`: Int = 0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Int = 0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI32(
+internal open class UniffiForeignFutureResultI32(
     @JvmField internal var `returnValue`: Int = 0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Int = 0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU64(
+internal open class UniffiForeignFutureResultU64(
     @JvmField internal var `returnValue`: Long = 0.toLong(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Long = 0.toLong(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI64(
+internal open class UniffiForeignFutureResultI64(
     @JvmField internal var `returnValue`: Long = 0.toLong(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Long = 0.toLong(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructF32(
+internal open class UniffiForeignFutureResultF32(
     @JvmField internal var `returnValue`: Float = 0.0f,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Float = 0.0f,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructF32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultF32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructF32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultF32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteF32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructF32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultF32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructF64(
+internal open class UniffiForeignFutureResultF64(
     @JvmField internal var `returnValue`: Double = 0.0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Double = 0.0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructF64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultF64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructF64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultF64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteF64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructF64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultF64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructPointer(
-    @JvmField internal var `returnValue`: Pointer = Pointer.NULL,
-    @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-) : Structure() {
-    class UniffiByValue(
-        `returnValue`: Pointer = Pointer.NULL,
-        `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructPointer(`returnValue`,`callStatus`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructPointer) {
-        `returnValue` = other.`returnValue`
-        `callStatus` = other.`callStatus`
-    }
-
-}
-internal interface UniffiForeignFutureCompletePointer : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructPointer.UniffiByValue,)
-}
-@Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructRustBuffer(
+internal open class UniffiForeignFutureResultRustBuffer(
     @JvmField internal var `returnValue`: RustBuffer.ByValue = RustBuffer.ByValue(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: RustBuffer.ByValue = RustBuffer.ByValue(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructRustBuffer(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultRustBuffer(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructRustBuffer) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultRustBuffer) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteRustBuffer : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructRustBuffer.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultRustBuffer.UniffiByValue,)
 }
 @Structure.FieldOrder("callStatus")
-internal open class UniffiForeignFutureStructVoid(
+internal open class UniffiForeignFutureResultVoid(
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructVoid(`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultVoid(`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructVoid) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultVoid) {
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructVoid.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultVoid.UniffiByValue,)
 }
 internal interface UniffiCallbackInterfaceMobileEventHandlerMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`deviceId`: RustBuffer.ByValue,`status`: RustBuffer.ByValue,`error`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
@@ -680,855 +732,700 @@ internal interface UniffiCallbackInterfacePlatformAudioBridgeMethod0 : com.sun.j
 internal interface UniffiCallbackInterfacePlatformAudioBridgeMethod1 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`sampleRate`: Int,`frameSize`: Int,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("onRegistrationChanged", "onIncomingCall", "onCallStateChanged", "onMediaStats", "onError", "onAuthRequired", "uniffiFree")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "onRegistrationChanged", "onIncomingCall", "onCallStateChanged", "onMediaStats", "onError", "onAuthRequired")
 internal open class UniffiVTableCallbackInterfaceMobileEventHandler(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `onRegistrationChanged`: UniffiCallbackInterfaceMobileEventHandlerMethod0? = null,
     @JvmField internal var `onIncomingCall`: UniffiCallbackInterfaceMobileEventHandlerMethod1? = null,
     @JvmField internal var `onCallStateChanged`: UniffiCallbackInterfaceMobileEventHandlerMethod2? = null,
     @JvmField internal var `onMediaStats`: UniffiCallbackInterfaceMobileEventHandlerMethod3? = null,
     @JvmField internal var `onError`: UniffiCallbackInterfaceMobileEventHandlerMethod4? = null,
     @JvmField internal var `onAuthRequired`: UniffiCallbackInterfaceMobileEventHandlerMethod5? = null,
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
 ) : Structure() {
     class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
         `onRegistrationChanged`: UniffiCallbackInterfaceMobileEventHandlerMethod0? = null,
         `onIncomingCall`: UniffiCallbackInterfaceMobileEventHandlerMethod1? = null,
         `onCallStateChanged`: UniffiCallbackInterfaceMobileEventHandlerMethod2? = null,
         `onMediaStats`: UniffiCallbackInterfaceMobileEventHandlerMethod3? = null,
         `onError`: UniffiCallbackInterfaceMobileEventHandlerMethod4? = null,
         `onAuthRequired`: UniffiCallbackInterfaceMobileEventHandlerMethod5? = null,
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceMobileEventHandler(`onRegistrationChanged`,`onIncomingCall`,`onCallStateChanged`,`onMediaStats`,`onError`,`onAuthRequired`,`uniffiFree`,), Structure.ByValue
+    ): UniffiVTableCallbackInterfaceMobileEventHandler(`uniffiFree`,`uniffiClone`,`onRegistrationChanged`,`onIncomingCall`,`onCallStateChanged`,`onMediaStats`,`onError`,`onAuthRequired`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceMobileEventHandler) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
         `onRegistrationChanged` = other.`onRegistrationChanged`
         `onIncomingCall` = other.`onIncomingCall`
         `onCallStateChanged` = other.`onCallStateChanged`
         `onMediaStats` = other.`onMediaStats`
         `onError` = other.`onError`
         `onAuthRequired` = other.`onAuthRequired`
-        `uniffiFree` = other.`uniffiFree`
     }
 
 }
-@Structure.FieldOrder("onPlaybackAudio", "onCaptureAudio", "uniffiFree")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "onPlaybackAudio", "onCaptureAudio")
 internal open class UniffiVTableCallbackInterfacePlatformAudioBridge(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `onPlaybackAudio`: UniffiCallbackInterfacePlatformAudioBridgeMethod0? = null,
     @JvmField internal var `onCaptureAudio`: UniffiCallbackInterfacePlatformAudioBridgeMethod1? = null,
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
 ) : Structure() {
     class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
         `onPlaybackAudio`: UniffiCallbackInterfacePlatformAudioBridgeMethod0? = null,
         `onCaptureAudio`: UniffiCallbackInterfacePlatformAudioBridgeMethod1? = null,
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfacePlatformAudioBridge(`onPlaybackAudio`,`onCaptureAudio`,`uniffiFree`,), Structure.ByValue
+    ): UniffiVTableCallbackInterfacePlatformAudioBridge(`uniffiFree`,`uniffiClone`,`onPlaybackAudio`,`onCaptureAudio`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfacePlatformAudioBridge) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
         `onPlaybackAudio` = other.`onPlaybackAudio`
         `onCaptureAudio` = other.`onCaptureAudio`
-        `uniffiFree` = other.`uniffiFree`
     }
 
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
-internal interface UniffiLib : Library {
-    companion object {
-        internal val INSTANCE: UniffiLib by lazy {
-            loadIndirect<UniffiLib>(componentName = "aria_mobile")
-            .also { lib: UniffiLib ->
-                uniffiCheckContractApiVersion(lib)
-                uniffiCheckApiChecksums(lib)
-                uniffiCallbackInterfaceMobileEventHandler.register(lib)
-                uniffiCallbackInterfacePlatformAudioBridge.register(lib)
-                }
-        }
-        
-        // The Cleaner for the whole library
-        internal val CLEANER: UniffiCleaner by lazy {
-            UniffiCleaner.create()
-        }
+// For large crates we prevent `MethodTooLargeException` (see #2340)
+// N.B. the name of the extension is very misleading, since it is
+// rather `InterfaceTooLargeException`, caused by too many methods
+// in the interface for large crates.
+//
+// By splitting the otherwise huge interface into two parts
+// * UniffiLib (this)
+// * IntegrityCheckingUniffiLib
+// And all checksum methods are put into `IntegrityCheckingUniffiLib`
+// we allow for ~2x as many methods in the UniffiLib interface.
+//
+// Note: above all written when we used JNA's `loadIndirect` etc.
+// We now use JNA's "direct mapping" - unclear if same considerations apply exactly.
+internal object IntegrityCheckingUniffiLib {
+    init {
+        Native.register(IntegrityCheckingUniffiLib::class.java, findLibraryName(componentName = "aria_mobile"))
+        uniffiCheckContractApiVersion(this)
+        uniffiCheckApiChecksums(this)
     }
 
-    fun uniffi_aria_mobile_core_fn_clone_ariamobileengine(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_aria_mobile_core_fn_free_ariamobileengine(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_constructor_ariamobileengine_new(`gatewayConfig`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_incoming_call(`ptr`: Pointer,`callToken`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_available(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_cancel_download(`ptr`: Pointer,`modelId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_clear_insights(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_insight(`ptr`: Pointer,`callId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_model(`ptr`: Pointer,`modelId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_discard_capture(`ptr`: Pointer,`callId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_download_progress(`ptr`: Pointer,`modelId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_init(`ptr`: Pointer,`storageDir`: RustBuffer.ByValue,`insightKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insight(`ptr`: Pointer,`callId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insights(`ptr`: Pointer,`limit`: Int,`offset`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_models(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_capture(`ptr`: Pointer,`callId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_download(`ptr`: Pointer,`modelId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_stop_capture(`ptr`: Pointer,`callId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_transcribe(`ptr`: Pointer,`callId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_call_is_encrypted(`ptr`: Pointer,`callId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_check_remote_hangup(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_merge(`ptr`: Pointer,`callA`: RustBuffer.ByValue,`callB`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_split(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_current_gateway(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_fetch_originate_refer(`ptr`: Pointer,`callToken`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_get_active_call(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_get_calls(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_get_media_stats(`ptr`: Pointer,`callId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_get_rx_audio_level(`ptr`: Pointer,`callId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Float
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_get_tx_audio_level(`ptr`: Pointer,`callId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Float
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_handle_push_notification(`ptr`: Pointer,`payload`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_hangup(`ptr`: Pointer,`callId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_is_recording(`ptr`: Pointer,`callId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call(`ptr`: Pointer,`uri`: RustBuffer.ByValue,`credentials`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call_with_id(`ptr`: Pointer,`callId`: RustBuffer.ByValue,`uri`: RustBuffer.ByValue,`credentials`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_notify_network_change(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_register_device(`ptr`: Pointer,`registration`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_reject_incoming_call(`ptr`: Pointer,`callToken`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_send_dtmf(`ptr`: Pointer,`callId`: RustBuffer.ByValue,`digit`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_audio_bridge(`ptr`: Pointer,`bridge`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_codec_preferences(`ptr`: Pointer,`codecs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_dns_servers(`ptr`: Pointer,`servers`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_event_handler(`ptr`: Pointer,`handler`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_gateway_token(`ptr`: Pointer,`token`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_hold(`ptr`: Pointer,`callId`: RustBuffer.ByValue,`onHold`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_mute(`ptr`: Pointer,`callId`: RustBuffer.ByValue,`muted`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording(`ptr`: Pointer,`callId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording_with_consent_tone(`ptr`: Pointer,`callId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`repeatSecs`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_stop_recording(`ptr`: Pointer,`callId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_swap_calls(`ptr`: Pointer,`activeCallId`: RustBuffer.ByValue,`heldCallId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_attended(`ptr`: Pointer,`callId`: RustBuffer.ByValue,`consultCallId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_call(`ptr`: Pointer,`callId`: RustBuffer.ByValue,`target`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_unregister_device(`ptr`: Pointer,`deviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_update_alert_token(`ptr`: Pointer,`deviceId`: RustBuffer.ByValue,`alertToken`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_method_ariamobileengine_update_push_token(`ptr`: Pointer,`deviceId`: RustBuffer.ByValue,`newToken`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_init_callback_vtable_mobileeventhandler(`vtable`: UniffiVTableCallbackInterfaceMobileEventHandler,
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_init_callback_vtable_platformaudiobridge(`vtable`: UniffiVTableCallbackInterfacePlatformAudioBridge,
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_func_init_runtime(uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_fn_func_is_emergency_number(`dial`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_aria_mobile_core_fn_func_new_outgoing_call_id(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_func_provision_preview(`link`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_func_provision_redeem(`link`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_aria_mobile_core_fn_func_shutdown_runtime(uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun ffi_aria_mobile_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_aria_mobile_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_aria_mobile_core_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun ffi_aria_mobile_core_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_aria_mobile_core_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_cancel_u8(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_free_u8(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun ffi_aria_mobile_core_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_cancel_i8(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_free_i8(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun ffi_aria_mobile_core_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_cancel_u16(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_free_u16(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun ffi_aria_mobile_core_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_cancel_i16(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_free_i16(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun ffi_aria_mobile_core_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_cancel_u32(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_free_u32(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    internal fun ensureInitialized() = Unit
+    external fun uniffi_aria_mobile_core_checksum_func_init_runtime(
     ): Int
-    fun ffi_aria_mobile_core_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_cancel_i32(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_free_i32(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_aria_mobile_core_checksum_func_is_emergency_number(
     ): Int
-    fun ffi_aria_mobile_core_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_cancel_u64(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_free_u64(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun ffi_aria_mobile_core_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_cancel_i64(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_free_i64(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun ffi_aria_mobile_core_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_cancel_f32(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_free_f32(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Float
-    fun ffi_aria_mobile_core_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_cancel_f64(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_free_f64(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Double
-    fun ffi_aria_mobile_core_rust_future_poll_pointer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_cancel_pointer(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_free_pointer(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_complete_pointer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun ffi_aria_mobile_core_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_cancel_rust_buffer(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_free_rust_buffer(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_aria_mobile_core_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_cancel_void(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_free_void(`handle`: Long,
-    ): Unit
-    fun ffi_aria_mobile_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_aria_mobile_core_checksum_func_init_runtime(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_func_is_emergency_number(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_func_new_outgoing_call_id(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_func_provision_preview(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_func_provision_redeem(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_func_shutdown_runtime(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_accept_incoming_call(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_available(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_cancel_download(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_clear_insights(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_delete_insight(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_delete_model(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_discard_capture(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_download_progress(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_init(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_insight(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_insights(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_models(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_start_capture(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_start_download(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_stop_capture(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_transcribe(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_call_is_encrypted(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_check_remote_hangup(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_conference_merge(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_conference_split(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_current_gateway(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_fetch_originate_refer(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_active_call(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_calls(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_media_stats(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_rx_audio_level(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_tx_audio_level(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_handle_push_notification(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_hangup(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_is_recording(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call_with_id(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_notify_network_change(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_register_device(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_reject_incoming_call(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_send_dtmf(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_audio_bridge(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_codec_preferences(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_dns_servers(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_event_handler(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_gateway_token(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_hold(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_mute(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording_with_consent_tone(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_stop_recording(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_swap_calls(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_transfer_attended(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_transfer_call(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_unregister_device(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_alert_token(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_push_token(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_constructor_ariamobileengine_new(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_registration_changed(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_incoming_call(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_call_state_changed(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_media_stats(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_error(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_auth_required(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_playback_audio(
-    ): Short
-    fun uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_capture_audio(
-    ): Short
-    fun ffi_aria_mobile_core_uniffi_contract_version(
+    external fun uniffi_aria_mobile_core_checksum_func_new_outgoing_call_id(
     ): Int
-    
+    external fun uniffi_aria_mobile_core_checksum_func_provision_preview(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_func_provision_redeem(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_func_shutdown_runtime(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_accept_incoming_call(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_available(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_cancel_download(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_clear_insights(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_delete_insight(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_delete_model(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_discard_capture(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_download_progress(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_init(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_insight(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_insights(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_models(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_start_capture(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_start_download(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_stop_capture(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_transcribe(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_call_is_encrypted(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_check_remote_hangup(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_conference_merge(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_conference_split(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_current_gateway(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_fetch_originate_refer(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_active_call(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_calls(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_media_stats(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_rx_audio_level(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_tx_audio_level(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_handle_push_notification(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_hangup(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_is_recording(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call_with_id(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_notify_network_change(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_register_device(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_reject_incoming_call(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_send_dtmf(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_audio_bridge(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_codec_preferences(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_dns_servers(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_event_handler(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_gateway_token(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_hold(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_mute(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording_with_consent_tone(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_stop_recording(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_swap_calls(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_transfer_attended(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_transfer_call(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_unregister_device(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_alert_token(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_push_token(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_constructor_ariamobileengine_new(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_registration_changed(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_incoming_call(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_call_state_changed(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_media_stats(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_error(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_auth_required(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_playback_audio(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_capture_audio(
+    ): Int
+    external fun ffi_aria_mobile_core_uniffi_contract_version(
+    ): Int
+
+        
 }
 
-private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
+internal object UniffiLib {
+    
+    // The Cleaner for the whole library
+    internal val CLEANER: UniffiCleaner by lazy {
+        UniffiCleaner.create()
+    }
+    
+
+    init {
+        Native.register(UniffiLib::class.java, findLibraryName(componentName = "aria_mobile"))
+        uniffiEnsureInitialized()
+        uniffiCallbackInterfaceMobileEventHandler.register(this)
+        uniffiCallbackInterfacePlatformAudioBridge.register(this)
+        
+    }
+
+    internal fun ensureInitialized() = Unit
+    external fun uniffi_aria_mobile_core_fn_clone_ariamobileengine(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aria_mobile_core_fn_free_ariamobileengine(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_constructor_ariamobileengine_new(`gatewayConfig`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_incoming_call(`ptr`: Long,`callToken`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_available(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_cancel_download(`ptr`: Long,`modelId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_clear_insights(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_insight(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_model(`ptr`: Long,`modelId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_discard_capture(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_download_progress(`ptr`: Long,`modelId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_init(`ptr`: Long,`storageDir`: RustBuffer.ByValue,`insightKey`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insight(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insights(`ptr`: Long,`limit`: Int,`offset`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_models(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_capture(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_download(`ptr`: Long,`modelId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_stop_capture(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_transcribe(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_call_is_encrypted(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_check_remote_hangup(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_merge(`ptr`: Long,`callA`: RustBuffer.ByValue,`callB`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_split(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_current_gateway(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_fetch_originate_refer(`ptr`: Long,`callToken`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_get_active_call(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_get_calls(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_get_media_stats(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_get_rx_audio_level(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Float
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_get_tx_audio_level(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Float
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_handle_push_notification(`ptr`: Long,`payload`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_hangup(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_is_recording(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call(`ptr`: Long,`uri`: RustBuffer.ByValue,`credentials`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call_with_id(`ptr`: Long,`callId`: RustBuffer.ByValue,`uri`: RustBuffer.ByValue,`credentials`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_notify_network_change(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_register_device(`ptr`: Long,`registration`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_reject_incoming_call(`ptr`: Long,`callToken`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_send_dtmf(`ptr`: Long,`callId`: RustBuffer.ByValue,`digit`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_audio_bridge(`ptr`: Long,`bridge`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_codec_preferences(`ptr`: Long,`codecs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_dns_servers(`ptr`: Long,`servers`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_event_handler(`ptr`: Long,`handler`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_gateway_token(`ptr`: Long,`token`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_hold(`ptr`: Long,`callId`: RustBuffer.ByValue,`onHold`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_set_mute(`ptr`: Long,`callId`: RustBuffer.ByValue,`muted`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording(`ptr`: Long,`callId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording_with_consent_tone(`ptr`: Long,`callId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`repeatSecs`: Int,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_stop_recording(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_swap_calls(`ptr`: Long,`activeCallId`: RustBuffer.ByValue,`heldCallId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_attended(`ptr`: Long,`callId`: RustBuffer.ByValue,`consultCallId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_call(`ptr`: Long,`callId`: RustBuffer.ByValue,`target`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_unregister_device(`ptr`: Long,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_update_alert_token(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`alertToken`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_update_push_token(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`newToken`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_init_callback_vtable_mobileeventhandler(`vtable`: UniffiVTableCallbackInterfaceMobileEventHandler,
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_init_callback_vtable_platformaudiobridge(`vtable`: UniffiVTableCallbackInterfacePlatformAudioBridge,
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_func_init_runtime(uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_func_is_emergency_number(`dial`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aria_mobile_core_fn_func_new_outgoing_call_id(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_func_provision_preview(`link`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_func_provision_redeem(`link`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_func_shutdown_runtime(uniffi_out_err: Pointer, 
+    ): Unit
+    external fun ffi_aria_mobile_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_aria_mobile_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_aria_mobile_core_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun ffi_aria_mobile_core_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_aria_mobile_core_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_cancel_u8(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_free_u8(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_complete_u8(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_aria_mobile_core_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_cancel_i8(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_free_i8(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_complete_i8(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun ffi_aria_mobile_core_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_cancel_u16(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_free_u16(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_complete_u16(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_aria_mobile_core_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_cancel_i16(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_free_i16(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_complete_i16(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Short
+    external fun ffi_aria_mobile_core_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_cancel_u32(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_free_u32(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_complete_u32(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_aria_mobile_core_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_cancel_i32(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_free_i32(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_complete_i32(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_aria_mobile_core_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_cancel_u64(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_free_u64(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_complete_u64(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun ffi_aria_mobile_core_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_cancel_i64(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_free_i64(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_complete_i64(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun ffi_aria_mobile_core_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_cancel_f32(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_free_f32(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_complete_f32(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Float
+    external fun ffi_aria_mobile_core_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_cancel_f64(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_free_f64(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_complete_f64(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Double
+    external fun ffi_aria_mobile_core_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_cancel_rust_buffer(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_free_rust_buffer(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_aria_mobile_core_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_cancel_void(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_free_void(`handle`: Long,
+    ): Unit
+    external fun ffi_aria_mobile_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+
+        
+}
+
+private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
     // Get the bindings contract version from our ComponentInterface
-    val bindings_contract_version = 26
+    val bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     val scaffolding_contract_version = lib.ffi_aria_mobile_core_uniffi_contract_version()
     if (bindings_contract_version != scaffolding_contract_version) {
         throw RuntimeException("UniFFI contract version mismatch: try cleaning and rebuilding your project")
     }
 }
-
 @Suppress("UNUSED_PARAMETER")
-private fun uniffiCheckApiChecksums(lib: UniffiLib) {
-    if (lib.uniffi_aria_mobile_core_checksum_func_init_runtime() != 32843.toShort()) {
+private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_aria_mobile_core_checksum_func_init_runtime() and 0xFFFF) != 32843) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_func_is_emergency_number() != 33955.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_func_is_emergency_number() and 0xFFFF) != 62300) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_func_new_outgoing_call_id() != 37587.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_func_new_outgoing_call_id() and 0xFFFF) != 37587) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_func_provision_preview() != 43833.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_func_provision_preview() and 0xFFFF) != 37414) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_func_provision_redeem() != 51727.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_func_provision_redeem() and 0xFFFF) != 55837) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_func_shutdown_runtime() != 2017.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_func_shutdown_runtime() and 0xFFFF) != 2017) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_accept_incoming_call() != 41420.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_accept_incoming_call() and 0xFFFF) != 47765) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_available() != 61142.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_available() and 0xFFFF) != 24487) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_cancel_download() != 31065.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_cancel_download() and 0xFFFF) != 39321) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_clear_insights() != 22485.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_clear_insights() and 0xFFFF) != 37898) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_delete_insight() != 11113.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_delete_insight() and 0xFFFF) != 14108) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_delete_model() != 63945.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_delete_model() and 0xFFFF) != 33882) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_discard_capture() != 53187.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_discard_capture() and 0xFFFF) != 23738) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_download_progress() != 32712.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_download_progress() and 0xFFFF) != 31193) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_init() != 26795.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_init() and 0xFFFF) != 44494) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_insight() != 35675.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_insight() and 0xFFFF) != 23523) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_insights() != 27091.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_insights() and 0xFFFF) != 59090) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_models() != 23891.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_models() and 0xFFFF) != 7150) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_start_capture() != 46631.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_start_capture() and 0xFFFF) != 23642) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_start_download() != 2761.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_start_download() and 0xFFFF) != 31554) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_stop_capture() != 47303.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_stop_capture() and 0xFFFF) != 5569) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_transcribe() != 4868.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_transcribe() and 0xFFFF) != 18707) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_call_is_encrypted() != 12431.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_call_is_encrypted() and 0xFFFF) != 33374) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_check_remote_hangup() != 44253.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_check_remote_hangup() and 0xFFFF) != 57264) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_conference_merge() != 25690.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_conference_merge() and 0xFFFF) != 57438) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_conference_split() != 4102.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_conference_split() and 0xFFFF) != 37501) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_current_gateway() != 15205.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_current_gateway() and 0xFFFF) != 36709) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_fetch_originate_refer() != 10681.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_fetch_originate_refer() and 0xFFFF) != 62847) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_active_call() != 15775.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_active_call() and 0xFFFF) != 51785) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_calls() != 38930.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_calls() and 0xFFFF) != 40510) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_media_stats() != 33992.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_media_stats() and 0xFFFF) != 39279) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_rx_audio_level() != 38138.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_rx_audio_level() and 0xFFFF) != 38222) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_tx_audio_level() != 52151.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_get_tx_audio_level() and 0xFFFF) != 35757) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_handle_push_notification() != 22000.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_handle_push_notification() and 0xFFFF) != 46857) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_hangup() != 12235.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_hangup() and 0xFFFF) != 59865) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_is_recording() != 22113.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_is_recording() and 0xFFFF) != 8558) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call() != 192.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call() and 0xFFFF) != 30316) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call_with_id() != 48628.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call_with_id() and 0xFFFF) != 34753) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_notify_network_change() != 62643.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_notify_network_change() and 0xFFFF) != 35585) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_register_device() != 16233.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_register_device() and 0xFFFF) != 13308) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_reject_incoming_call() != 21073.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_reject_incoming_call() and 0xFFFF) != 26865) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_send_dtmf() != 53101.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_send_dtmf() and 0xFFFF) != 41518) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_audio_bridge() != 31926.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_audio_bridge() and 0xFFFF) != 22336) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_codec_preferences() != 17660.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_codec_preferences() and 0xFFFF) != 61782) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_dns_servers() != 24936.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_dns_servers() and 0xFFFF) != 46506) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_event_handler() != 11057.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_event_handler() and 0xFFFF) != 5791) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_gateway_token() != 1521.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_gateway_token() and 0xFFFF) != 30855) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_hold() != 58318.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_hold() and 0xFFFF) != 55303) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_mute() != 20691.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_set_mute() and 0xFFFF) != 32463) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording() != 4927.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording() and 0xFFFF) != 8903) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording_with_consent_tone() != 6819.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_start_recording_with_consent_tone() and 0xFFFF) != 33647) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_stop_recording() != 37421.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_stop_recording() and 0xFFFF) != 48731) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_swap_calls() != 26608.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_swap_calls() and 0xFFFF) != 10489) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_transfer_attended() != 39777.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_transfer_attended() and 0xFFFF) != 51364) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_transfer_call() != 38156.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_transfer_call() and 0xFFFF) != 32059) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_unregister_device() != 61754.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_unregister_device() and 0xFFFF) != 54828) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_alert_token() != 60687.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_alert_token() and 0xFFFF) != 60213) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_push_token() != 2578.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_push_token() and 0xFFFF) != 64747) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_constructor_ariamobileengine_new() != 64244.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_constructor_ariamobileengine_new() and 0xFFFF) != 48090) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_registration_changed() != 55161.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_registration_changed() and 0xFFFF) != 17822) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_incoming_call() != 25317.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_incoming_call() and 0xFFFF) != 3604) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_call_state_changed() != 2628.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_call_state_changed() and 0xFFFF) != 3341) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_media_stats() != 931.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_media_stats() and 0xFFFF) != 17419) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_error() != 53165.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_error() and 0xFFFF) != 52249) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_auth_required() != 40744.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_auth_required() and 0xFFFF) != 358) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_playback_audio() != 63626.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_playback_audio() and 0xFFFF) != 50652) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_capture_audio() != 19347.toShort()) {
+    if ((lib.uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_capture_audio() and 0xFFFF) != 5322) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+}
+
+/**
+ * @suppress
+ */
+public fun uniffiEnsureInitialized() {
+    // Call arbitrary methods on IntegrityCheckingUniffiLib and UniffiLib to ensure that
+    // their init blocks run. This ensures initialization across crates works as expected.
+    IntegrityCheckingUniffiLib.ensureInitialized()
+    UniffiLib.ensureInitialized()
 }
 
 // Async support
@@ -1548,8 +1445,33 @@ interface Disposable {
     fun destroy()
     companion object {
         fun destroy(vararg args: Any?) {
-            args.filterIsInstance<Disposable>()
-                .forEach(Disposable::destroy)
+            for (arg in args) {
+                when (arg) {
+                    is Disposable -> arg.destroy()
+                    is ArrayList<*> -> {
+                        for (idx in arg.indices) {
+                            val element = arg[idx]
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                    is Map<*, *> -> {
+                        for (element in arg.values) {
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                    is Iterable<*> -> {
+                        for (element in arg) {
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1570,17 +1492,100 @@ inline fun <T : Disposable?, R> T.use(block: (T) -> R) =
     }
 
 /** 
+ * Placeholder object used to signal that we're constructing an interface with a FFI handle.
+ *
+ * This is the first argument for interface constructors that input a raw handle. It exists is that
+ * so we can avoid signature conflicts when an interface has a regular constructor than inputs a
+ * Long.
+ *
+ * @suppress
+ * */
+object UniffiWithHandle
+
+/** 
  * Used to instantiate an interface without an actual pointer, for fakes in tests, mostly.
  *
  * @suppress
  * */
-object NoPointer
+object NoHandle// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+internal const val IDX_CALLBACK_FREE = 0
+// Callback return codes
+internal const val UNIFFI_CALLBACK_SUCCESS = 0
+internal const val UNIFFI_CALLBACK_ERROR = 1
+internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
+
+/**
+ * @suppress
+ */
+public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
+    internal val handleMap = UniffiHandleMap<CallbackInterface>()
+
+    internal fun drop(handle: Long) {
+        handleMap.remove(handle)
+    }
+
+    override fun lift(value: Long): CallbackInterface {
+        return handleMap.get(value)
+    }
+
+    override fun read(buf: ByteBuffer) = lift(buf.getLong())
+
+    override fun lower(value: CallbackInterface) = handleMap.insert(value)
+
+    override fun allocationSize(value: CallbackInterface) = 8UL
+
+    override fun write(value: CallbackInterface, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+/**
+ * The cleaner interface for Object finalization code to run.
+ * This is the entry point to any implementation that we're using.
+ *
+ * The cleaner registers objects and returns cleanables, so now we are
+ * defining a `UniffiCleaner` with a `UniffiClenaer.Cleanable` to abstract the
+ * different implmentations available at compile time.
+ *
+ * @suppress
+ */
+interface UniffiCleaner {
+    interface Cleanable {
+        fun clean()
+    }
+
+    fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable
+
+    companion object
+}
+
+// The fallback Jna cleaner, which is available for both Android, and the JVM.
+private class UniffiJnaCleaner : UniffiCleaner {
+    private val cleaner = com.sun.jna.internal.Cleaner.getCleaner()
+
+    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
+        UniffiJnaCleanable(cleaner.register(value, cleanUpTask))
+}
+
+private class UniffiJnaCleanable(
+    private val cleanable: com.sun.jna.internal.Cleaner.Cleanable,
+) : UniffiCleaner.Cleanable {
+    override fun clean() = cleanable.clean()
+}
+
+
+private fun UniffiCleaner.Companion.create(): UniffiCleaner = UniffiJnaCleaner()
+
 
 /**
  * @suppress
  */
 public object FfiConverterUByte: FfiConverter<UByte, Byte> {
     override fun lift(value: Byte): UByte {
+        return value.toUByte()
+    }
+
+    fun lift(value: Int): UByte {
         return value.toUByte()
     }
 
@@ -1604,6 +1609,10 @@ public object FfiConverterUByte: FfiConverter<UByte, Byte> {
  */
 public object FfiConverterUShort: FfiConverter<UShort, Short> {
     override fun lift(value: Short): UShort {
+        return value.toUShort()
+    }
+
+    fun lift(value: Int): UShort {
         return value.toUShort()
     }
 
@@ -1841,21 +1850,18 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 }
 
 
-// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
-//
-// Each instance implements core operations for working with the Rust `Arc<T>` and the
-// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
 //
 // There's some subtlety here, because we have to be careful not to operate on a Rust
 // struct after it has been dropped, and because we must expose a public API for freeing
 // theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
 //
-//   * Each instance holds an opaque pointer to the underlying Rust struct.
-//     Method calls need to read this pointer from the object's state and pass it in to
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
 //     the Rust FFI.
 //
-//   * When an instance is no longer needed, its pointer should be passed to a
+//   * When an instance is no longer needed, its handle should be passed to a
 //     special destructor function provided by the Rust FFI, which will drop the
 //     underlying Rust struct.
 //
@@ -1880,13 +1886,13 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 //      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
 //         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
 //
-// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// If we try to implement this with mutual exclusion on access to the handle, there is the
 // possibility of a race between a method call and a concurrent call to `destroy`:
 //
-//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
-//      before it can pass the pointer over the FFI to Rust.
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
 //    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
 //      a use-after-free.
 //
 // One possible solution would be to use a `ReadWriteLock`, with each method call taking
@@ -1939,69 +1945,6 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 //
 
 
-/**
- * The cleaner interface for Object finalization code to run.
- * This is the entry point to any implementation that we're using.
- *
- * The cleaner registers objects and returns cleanables, so now we are
- * defining a `UniffiCleaner` with a `UniffiClenaer.Cleanable` to abstract the
- * different implmentations available at compile time.
- *
- * @suppress
- */
-interface UniffiCleaner {
-    interface Cleanable {
-        fun clean()
-    }
-
-    fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable
-
-    companion object
-}
-
-// The fallback Jna cleaner, which is available for both Android, and the JVM.
-private class UniffiJnaCleaner : UniffiCleaner {
-    private val cleaner = com.sun.jna.internal.Cleaner.getCleaner()
-
-    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
-        UniffiJnaCleanable(cleaner.register(value, cleanUpTask))
-}
-
-private class UniffiJnaCleanable(
-    private val cleanable: com.sun.jna.internal.Cleaner.Cleanable,
-) : UniffiCleaner.Cleanable {
-    override fun clean() = cleanable.clean()
-}
-
-// We decide at uniffi binding generation time whether we were
-// using Android or not.
-// There are further runtime checks to chose the correct implementation
-// of the cleaner.
-
-
-private fun UniffiCleaner.Companion.create(): UniffiCleaner =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        AndroidSystemCleaner()
-    } else {
-        UniffiJnaCleaner()
-    }
-
-// The SystemCleaner, available from API Level 33.
-// Some API Level 33 OSes do not support using it, so we require API Level 34.
-@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-private class AndroidSystemCleaner : UniffiCleaner {
-    val cleaner = android.system.SystemCleaner.cleaner()
-
-    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
-        AndroidSystemCleanable(cleaner.register(value, cleanUpTask))
-}
-
-@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-private class AndroidSystemCleanable(
-    private val cleanable: java.lang.ref.Cleaner.Cleanable,
-) : UniffiCleaner.Cleanable {
-    override fun clean() = cleanable.clean()
-}
 /**
  * The main mobile SIP engine interface.
  */
@@ -2440,39 +2383,58 @@ public interface AriaMobileEngineInterface {
 /**
  * The main mobile SIP engine interface.
  */
-open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterface {
+open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterface
+{
 
-    constructor(pointer: Pointer) {
-        this.pointer = pointer
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
     }
 
     /**
+     * @suppress
+     *
      * This constructor can be used to instantiate a fake object. Only used for tests. Any
      * attempt to actually use an object constructed this way will fail as there is no
      * connected Rust object.
      */
     @Suppress("UNUSED_PARAMETER")
-    constructor(noPointer: NoPointer) {
-        this.pointer = null
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
     }
     /**
      * Create a new engine with the given gateway configuration.
      */
     constructor(`gatewayConfig`: GatewayConfig) :
-        this(
+        this(UniffiWithHandle, 
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_constructor_ariamobileengine_new(
+    UniffiLib.uniffi_aria_mobile_core_fn_constructor_ariamobileengine_new(
+    
+        
         FfiConverterTypeGatewayConfig.lower(`gatewayConfig`),_status)
 }
     )
 
-    protected val pointer: Pointer?
-    protected val cleanable: UniffiCleaner.Cleanable
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
 
     override fun destroy() {
         // Only allow a single call to this method.
@@ -2480,7 +2442,7 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
         if (this.wasDestroyed.compareAndSet(false, true)) {
             // This decrement always matches the initial count of 1 given at creation time.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
@@ -2490,7 +2452,7 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
         this.destroy()
     }
 
-    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
         do {
@@ -2502,32 +2464,45 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
                 throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
             }
         } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the pointer being freed concurrently.
+        // Now we can safely do the method call without the handle being freed concurrently.
         try {
-            return block(this.uniffiClonePointer())
+            return block(this.uniffiCloneHandle())
         } finally {
             // This decrement always matches the increment we performed above.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
 
     // Use a static inner class instead of a closure so as not to accidentally
     // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
         override fun run() {
-            pointer?.let { ptr ->
-                uniffiRustCall { status ->
-                    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_free_ariamobileengine(ptr, status)
-                }
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aria_mobile_core_fn_free_ariamobileengine(handle, status)
             }
         }
     }
 
-    fun uniffiClonePointer(): Pointer {
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
         return uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_clone_ariamobileengine(pointer!!, status)
+            UniffiLib.uniffi_aria_mobile_core_fn_clone_ariamobileengine(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
         }
     }
 
@@ -2546,10 +2521,13 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `acceptIncomingCall`(`callToken`: kotlin.String, `preferredCodecs`: List<AudioCodec>): CallInfo {
             return FfiConverterTypeCallInfo.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_incoming_call(
-        it, FfiConverterString.lower(`callToken`),FfiConverterSequenceTypeAudioCodec.lower(`preferredCodecs`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_incoming_call(
+        it,
+        
+        FfiConverterString.lower(`callToken`),
+        FfiConverterSequenceTypeAudioCodec.lower(`preferredCodecs`),_status)
 }
     }
     )
@@ -2558,10 +2536,11 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
 
     override fun `aiAvailable`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_available(
-        it, _status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_available(
+        it,
+        _status)
 }
     }
     )
@@ -2570,10 +2549,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
 
     override fun `aiCancelDownload`(`modelId`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_cancel_download(
-        it, FfiConverterString.lower(`modelId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_cancel_download(
+        it,
+        
+        FfiConverterString.lower(`modelId`),_status)
 }
     }
     
@@ -2584,10 +2565,11 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * Returns how many insights were deleted.
      */override fun `aiClearInsights`(): kotlin.ULong {
             return FfiConverterULong.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_clear_insights(
-        it, _status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_clear_insights(
+        it,
+        _status)
 }
     }
     )
@@ -2596,10 +2578,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
 
     override fun `aiDeleteInsight`(`callId`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_insight(
-        it, FfiConverterString.lower(`callId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_insight(
+        it,
+        
+        FfiConverterString.lower(`callId`),_status)
 }
     }
     )
@@ -2609,10 +2593,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     
     @Throws(MobileException::class)override fun `aiDeleteModel`(`modelId`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_model(
-        it, FfiConverterString.lower(`modelId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_delete_model(
+        it,
+        
+        FfiConverterString.lower(`modelId`),_status)
 }
     }
     
@@ -2623,10 +2609,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * Discard a captured call without transcribing it.
      */override fun `aiDiscardCapture`(`callId`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_discard_capture(
-        it, FfiConverterString.lower(`callId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_discard_capture(
+        it,
+        
+        FfiConverterString.lower(`callId`),_status)
 }
     }
     
@@ -2634,10 +2622,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
 
     override fun `aiDownloadProgress`(`modelId`: kotlin.String): AiDownloadProgress? {
             return FfiConverterOptionalTypeAiDownloadProgress.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_download_progress(
-        it, FfiConverterString.lower(`modelId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_download_progress(
+        it,
+        
+        FfiConverterString.lower(`modelId`),_status)
 }
     }
     )
@@ -2653,10 +2643,13 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `aiInit`(`storageDir`: kotlin.String, `insightKey`: List<kotlin.UByte>?)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_init(
-        it, FfiConverterString.lower(`storageDir`),FfiConverterOptionalSequenceUByte.lower(`insightKey`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_init(
+        it,
+        
+        FfiConverterString.lower(`storageDir`),
+        FfiConverterOptionalSequenceUByte.lower(`insightKey`),_status)
 }
     }
     
@@ -2667,10 +2660,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * One stored insight in full, including its transcript.
      */override fun `aiInsight`(`callId`: kotlin.String): AiCallInsight? {
             return FfiConverterOptionalTypeAiCallInsight.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insight(
-        it, FfiConverterString.lower(`callId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insight(
+        it,
+        
+        FfiConverterString.lower(`callId`),_status)
 }
     }
     )
@@ -2682,10 +2677,13 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * Past insights, newest first. Empty when transcripts are not stored.
      */override fun `aiInsights`(`limit`: kotlin.UInt, `offset`: kotlin.UInt): List<AiInsightSummary> {
             return FfiConverterSequenceTypeAiInsightSummary.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insights(
-        it, FfiConverterUInt.lower(`limit`),FfiConverterUInt.lower(`offset`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_insights(
+        it,
+        
+        FfiConverterUInt.lower(`limit`),
+        FfiConverterUInt.lower(`offset`),_status)
 }
     }
     )
@@ -2697,10 +2695,11 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * Models this device could install, annotated with whether it can run them.
      */override fun `aiModels`(): List<AiModel> {
             return FfiConverterSequenceTypeAiModel.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_models(
-        it, _status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_models(
+        it,
+        _status)
 }
     }
     )
@@ -2716,10 +2715,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `aiStartCapture`(`callId`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_capture(
-        it, FfiConverterString.lower(`callId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_capture(
+        it,
+        
+        FfiConverterString.lower(`callId`),_status)
 }
     }
     
@@ -2731,10 +2732,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `aiStartDownload`(`modelId`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_download(
-        it, FfiConverterString.lower(`modelId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_start_download(
+        it,
+        
+        FfiConverterString.lower(`modelId`),_status)
 }
     }
     
@@ -2745,10 +2748,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * Stop capturing without transcribing.
      */override fun `aiStopCapture`(`callId`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_stop_capture(
-        it, FfiConverterString.lower(`callId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_stop_capture(
+        it,
+        
+        FfiConverterString.lower(`callId`),_status)
 }
     }
     
@@ -2763,10 +2768,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `aiTranscribe`(`callId`: kotlin.String): AiCallInsight {
             return FfiConverterTypeAiCallInsight.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_transcribe(
-        it, FfiConverterString.lower(`callId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_transcribe(
+        it,
+        
+        FfiConverterString.lower(`callId`),_status)
 }
     }
     )
@@ -2786,10 +2793,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * the crypto line.
      */override fun `callIsEncrypted`(`callId`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_call_is_encrypted(
-        it, FfiConverterString.lower(`callId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_call_is_encrypted(
+        it,
+        
+        FfiConverterString.lower(`callId`),_status)
 }
     }
     )
@@ -2807,10 +2816,11 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * to call this. Only the most recent 16 IDs are retained.
      */override fun `checkRemoteHangup`(): kotlin.String? {
             return FfiConverterOptionalString.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_check_remote_hangup(
-        it, _status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_check_remote_hangup(
+        it,
+        _status)
 }
     }
     )
@@ -2829,10 +2839,13 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `conferenceMerge`(`callA`: kotlin.String, `callB`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_merge(
-        it, FfiConverterString.lower(`callA`),FfiConverterString.lower(`callB`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_merge(
+        it,
+        
+        FfiConverterString.lower(`callA`),
+        FfiConverterString.lower(`callB`),_status)
 }
     }
     
@@ -2847,10 +2860,11 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `conferenceSplit`()
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_split(
-        it, _status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_split(
+        it,
+        _status)
 }
     }
     
@@ -2864,10 +2878,11 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * failback.
      */override fun `currentGateway`(): kotlin.String? {
             return FfiConverterOptionalString.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_current_gateway(
-        it, _status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_current_gateway(
+        it,
+        _status)
 }
     }
     )
@@ -2887,10 +2902,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `fetchOriginateRefer`(`callToken`: kotlin.String): OriginateRefer? {
             return FfiConverterOptionalTypeOriginateRefer.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_fetch_originate_refer(
-        it, FfiConverterString.lower(`callToken`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_fetch_originate_refer(
+        it,
+        
+        FfiConverterString.lower(`callToken`),_status)
 }
     }
     )
@@ -2903,10 +2920,11 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * recently created live call (held, or outgoing and ringing).
      */override fun `getActiveCall`(): CallInfo? {
             return FfiConverterOptionalTypeCallInfo.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_get_active_call(
-        it, _status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_get_active_call(
+        it,
+        _status)
 }
     }
     )
@@ -2922,10 +2940,11 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * (`handle_push_notification`), so the app can show and reject them.
      */override fun `getCalls`(): List<CallInfo> {
             return FfiConverterSequenceTypeCallInfo.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_get_calls(
-        it, _status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_get_calls(
+        it,
+        _status)
 }
     }
     )
@@ -2937,10 +2956,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * Get media statistics for a call.
      */override fun `getMediaStats`(`callId`: kotlin.String): MediaStats? {
             return FfiConverterOptionalTypeMediaStats.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_get_media_stats(
-        it, FfiConverterString.lower(`callId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_get_media_stats(
+        it,
+        
+        FfiConverterString.lower(`callId`),_status)
 }
     }
     )
@@ -2952,10 +2973,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * Get RX audio level for a call (0.0 = silence).
      */override fun `getRxAudioLevel`(`callId`: kotlin.String): kotlin.Float {
             return FfiConverterFloat.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_get_rx_audio_level(
-        it, FfiConverterString.lower(`callId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_get_rx_audio_level(
+        it,
+        
+        FfiConverterString.lower(`callId`),_status)
 }
     }
     )
@@ -2967,10 +2990,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * Get TX audio level for a call (0.0 = silence).
      */override fun `getTxAudioLevel`(`callId`: kotlin.String): kotlin.Float {
             return FfiConverterFloat.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_get_tx_audio_level(
-        it, FfiConverterString.lower(`callId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_get_tx_audio_level(
+        it,
+        
+        FfiConverterString.lower(`callId`),_status)
 }
     }
     )
@@ -2983,10 +3008,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `handlePushNotification`(`payload`: PushCallPayload): CallOffer {
             return FfiConverterTypeCallOffer.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_handle_push_notification(
-        it, FfiConverterTypePushCallPayload.lower(`payload`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_handle_push_notification(
+        it,
+        
+        FfiConverterTypePushCallPayload.lower(`payload`),_status)
 }
     }
     )
@@ -3009,10 +3036,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `hangup`(`callId`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_hangup(
-        it, FfiConverterString.lower(`callId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_hangup(
+        it,
+        
+        FfiConverterString.lower(`callId`),_status)
 }
     }
     
@@ -3023,10 +3052,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * Whether a call is being recorded.
      */override fun `isRecording`(`callId`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_is_recording(
-        it, FfiConverterString.lower(`callId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_is_recording(
+        it,
+        
+        FfiConverterString.lower(`callId`),_status)
 }
     }
     )
@@ -3041,10 +3072,14 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `makeCall`(`uri`: kotlin.String, `credentials`: SipCredentials, `preferredCodecs`: List<AudioCodec>): CallInfo {
             return FfiConverterTypeCallInfo.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call(
-        it, FfiConverterString.lower(`uri`),FfiConverterTypeSipCredentials.lower(`credentials`),FfiConverterSequenceTypeAudioCodec.lower(`preferredCodecs`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call(
+        it,
+        
+        FfiConverterString.lower(`uri`),
+        FfiConverterTypeSipCredentials.lower(`credentials`),
+        FfiConverterSequenceTypeAudioCodec.lower(`preferredCodecs`),_status)
 }
     }
     )
@@ -3075,10 +3110,15 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `makeCallWithId`(`callId`: kotlin.String, `uri`: kotlin.String, `credentials`: SipCredentials, `preferredCodecs`: List<AudioCodec>): CallInfo {
             return FfiConverterTypeCallInfo.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call_with_id(
-        it, FfiConverterString.lower(`callId`),FfiConverterString.lower(`uri`),FfiConverterTypeSipCredentials.lower(`credentials`),FfiConverterSequenceTypeAudioCodec.lower(`preferredCodecs`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call_with_id(
+        it,
+        
+        FfiConverterString.lower(`callId`),
+        FfiConverterString.lower(`uri`),
+        FfiConverterTypeSipCredentials.lower(`credentials`),
+        FfiConverterSequenceTypeAudioCodec.lower(`preferredCodecs`),_status)
 }
     }
     )
@@ -3099,10 +3139,11 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * A burst of changes is coalesced.
      */override fun `notifyNetworkChange`()
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_notify_network_change(
-        it, _status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_notify_network_change(
+        it,
+        _status)
 }
     }
     
@@ -3115,10 +3156,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `registerDevice`(`registration`: DeviceRegistration): DeviceRegistrationResponse {
             return FfiConverterTypeDeviceRegistrationResponse.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_register_device(
-        it, FfiConverterTypeDeviceRegistration.lower(`registration`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_register_device(
+        it,
+        
+        FfiConverterTypeDeviceRegistration.lower(`registration`),_status)
 }
     }
     )
@@ -3134,10 +3177,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `rejectIncomingCall`(`callToken`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_reject_incoming_call(
-        it, FfiConverterString.lower(`callToken`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_reject_incoming_call(
+        it,
+        
+        FfiConverterString.lower(`callToken`),_status)
 }
     }
     
@@ -3149,10 +3194,13 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `sendDtmf`(`callId`: kotlin.String, `digit`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_send_dtmf(
-        it, FfiConverterString.lower(`callId`),FfiConverterString.lower(`digit`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_send_dtmf(
+        it,
+        
+        FfiConverterString.lower(`callId`),
+        FfiConverterString.lower(`digit`),_status)
 }
     }
     
@@ -3163,10 +3211,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * Set the platform audio bridge for microphone/speaker I/O.
      */override fun `setAudioBridge`(`bridge`: PlatformAudioBridge)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_set_audio_bridge(
-        it, FfiConverterTypePlatformAudioBridge.lower(`bridge`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_set_audio_bridge(
+        it,
+        
+        FfiConverterTypePlatformAudioBridge.lower(`bridge`),_status)
 }
     }
     
@@ -3177,10 +3227,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * Set the preferred audio codec order.
      */override fun `setCodecPreferences`(`codecs`: List<AudioCodec>)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_set_codec_preferences(
-        it, FfiConverterSequenceTypeAudioCodec.lower(`codecs`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_set_codec_preferences(
+        it,
+        
+        FfiConverterSequenceTypeAudioCodec.lower(`codecs`),_status)
 }
     }
     
@@ -3195,10 +3247,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * falls back to the system configuration.
      */override fun `setDnsServers`(`servers`: List<kotlin.String>)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_set_dns_servers(
-        it, FfiConverterSequenceString.lower(`servers`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_set_dns_servers(
+        it,
+        
+        FfiConverterSequenceString.lower(`servers`),_status)
 }
     }
     
@@ -3209,10 +3263,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * Set the event handler for receiving callbacks.
      */override fun `setEventHandler`(`handler`: MobileEventHandler)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_set_event_handler(
-        it, FfiConverterTypeMobileEventHandler.lower(`handler`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_set_event_handler(
+        it,
+        
+        FfiConverterTypeMobileEventHandler.lower(`handler`),_status)
 }
     }
     
@@ -3227,10 +3283,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * (`auth_required`) resumes with the new token.
      */override fun `setGatewayToken`(`token`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_set_gateway_token(
-        it, FfiConverterString.lower(`token`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_set_gateway_token(
+        it,
+        
+        FfiConverterString.lower(`token`),_status)
 }
     }
     
@@ -3249,10 +3307,13 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `setHold`(`callId`: kotlin.String, `onHold`: kotlin.Boolean)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_set_hold(
-        it, FfiConverterString.lower(`callId`),FfiConverterBoolean.lower(`onHold`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_set_hold(
+        it,
+        
+        FfiConverterString.lower(`callId`),
+        FfiConverterBoolean.lower(`onHold`),_status)
 }
     }
     
@@ -3265,10 +3326,13 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `setMute`(`callId`: kotlin.String, `muted`: kotlin.Boolean)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_set_mute(
-        it, FfiConverterString.lower(`callId`),FfiConverterBoolean.lower(`muted`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_set_mute(
+        it,
+        
+        FfiConverterString.lower(`callId`),
+        FfiConverterBoolean.lower(`muted`),_status)
 }
     }
     
@@ -3288,10 +3352,13 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `startRecording`(`callId`: kotlin.String, `path`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording(
-        it, FfiConverterString.lower(`callId`),FfiConverterString.lower(`path`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording(
+        it,
+        
+        FfiConverterString.lower(`callId`),
+        FfiConverterString.lower(`path`),_status)
 }
     }
     
@@ -3309,10 +3376,14 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `startRecordingWithConsentTone`(`callId`: kotlin.String, `path`: kotlin.String, `repeatSecs`: kotlin.UInt)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording_with_consent_tone(
-        it, FfiConverterString.lower(`callId`),FfiConverterString.lower(`path`),FfiConverterUInt.lower(`repeatSecs`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_start_recording_with_consent_tone(
+        it,
+        
+        FfiConverterString.lower(`callId`),
+        FfiConverterString.lower(`path`),
+        FfiConverterUInt.lower(`repeatSecs`),_status)
 }
     }
     
@@ -3327,10 +3398,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `stopRecording`(`callId`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_stop_recording(
-        it, FfiConverterString.lower(`callId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_stop_recording(
+        it,
+        
+        FfiConverterString.lower(`callId`),_status)
 }
     }
     )
@@ -3346,10 +3419,13 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `swapCalls`(`activeCallId`: kotlin.String, `heldCallId`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_swap_calls(
-        it, FfiConverterString.lower(`activeCallId`),FfiConverterString.lower(`heldCallId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_swap_calls(
+        it,
+        
+        FfiConverterString.lower(`activeCallId`),
+        FfiConverterString.lower(`heldCallId`),_status)
 }
     }
     
@@ -3385,10 +3461,13 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `transferAttended`(`callId`: kotlin.String, `consultCallId`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_attended(
-        it, FfiConverterString.lower(`callId`),FfiConverterString.lower(`consultCallId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_attended(
+        it,
+        
+        FfiConverterString.lower(`callId`),
+        FfiConverterString.lower(`consultCallId`),_status)
 }
     }
     
@@ -3422,10 +3501,13 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `transferCall`(`callId`: kotlin.String, `target`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_call(
-        it, FfiConverterString.lower(`callId`),FfiConverterString.lower(`target`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_call(
+        it,
+        
+        FfiConverterString.lower(`callId`),
+        FfiConverterString.lower(`target`),_status)
 }
     }
     
@@ -3437,10 +3519,12 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `unregisterDevice`(`deviceId`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_unregister_device(
-        it, FfiConverterString.lower(`deviceId`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_unregister_device(
+        it,
+        
+        FfiConverterString.lower(`deviceId`),_status)
 }
     }
     
@@ -3453,10 +3537,13 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `updateAlertToken`(`deviceId`: kotlin.String, `alertToken`: kotlin.String?)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_update_alert_token(
-        it, FfiConverterString.lower(`deviceId`),FfiConverterOptionalString.lower(`alertToken`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_update_alert_token(
+        it,
+        
+        FfiConverterString.lower(`deviceId`),
+        FfiConverterOptionalString.lower(`alertToken`),_status)
 }
     }
     
@@ -3468,10 +3555,13 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      */
     @Throws(MobileException::class)override fun `updatePushToken`(`deviceId`: kotlin.String, `newToken`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_method_ariamobileengine_update_push_token(
-        it, FfiConverterString.lower(`deviceId`),FfiConverterString.lower(`newToken`),_status)
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_update_push_token(
+        it,
+        
+        FfiConverterString.lower(`deviceId`),
+        FfiConverterString.lower(`newToken`),_status)
 }
     }
     
@@ -3480,57 +3570,71 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     
 
     
+
+
     
+    
+    /**
+     * @suppress
+     */
     companion object
     
 }
 
+
 /**
  * @suppress
  */
-public object FfiConverterTypeAriaMobileEngine: FfiConverter<AriaMobileEngine, Pointer> {
-
-    override fun lower(value: AriaMobileEngine): Pointer {
-        return value.uniffiClonePointer()
+public object FfiConverterTypeAriaMobileEngine: FfiConverter<AriaMobileEngine, Long> {
+    override fun lower(value: AriaMobileEngine): Long {
+        return value.uniffiCloneHandle()
     }
 
-    override fun lift(value: Pointer): AriaMobileEngine {
-        return AriaMobileEngine(value)
+    override fun lift(value: Long): AriaMobileEngine {
+        return AriaMobileEngine(UniffiWithHandle, value)
     }
 
     override fun read(buf: ByteBuffer): AriaMobileEngine {
-        // The Rust code always writes pointers as 8 bytes, and will
-        // fail to compile if they don't fit.
-        return lift(Pointer(buf.getLong()))
+        return lift(buf.getLong())
     }
 
     override fun allocationSize(value: AriaMobileEngine) = 8UL
 
     override fun write(value: AriaMobileEngine, buf: ByteBuffer) {
-        // The Rust code always expects pointers written as 8 bytes,
-        // and will fail to compile if they don't fit.
-        buf.putLong(Pointer.nativeValue(lower(value)))
+        buf.putLong(lower(value))
     }
 }
 
 
 
 data class AiCallInsight (
-    var `callId`: kotlin.String, 
-    var `createdAt`: kotlin.Long, 
-    var `durationSecs`: kotlin.UInt, 
-    var `segments`: List<AiTranscriptSegment>, 
-    var `language`: kotlin.String?, 
+    var `callId`: kotlin.String
+    , 
+    var `createdAt`: kotlin.Long
+    , 
+    var `durationSecs`: kotlin.UInt
+    , 
+    var `segments`: List<AiTranscriptSegment>
+    , 
+    var `language`: kotlin.String?
+    , 
     /**
      * Present only when a summarisation model is installed and ran.
      */
-    var `summaryHeadline`: kotlin.String?, 
-    var `summaryPoints`: List<kotlin.String>, 
+    var `summaryHeadline`: kotlin.String?
+    , 
+    var `summaryPoints`: List<kotlin.String>
+    , 
     /**
      * "pending", "transcribing", "complete", "transcript_only", "failed".
      */
     var `status`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3581,15 +3685,24 @@ public object FfiConverterTypeAiCallInsight: FfiConverterRustBuffer<AiCallInsigh
  * Progress of a model download, polled rather than pushed.
  */
 data class AiDownloadProgress (
-    var `modelId`: kotlin.String, 
-    var `downloadedBytes`: kotlin.ULong, 
-    var `totalBytes`: kotlin.ULong, 
+    var `modelId`: kotlin.String
+    , 
+    var `downloadedBytes`: kotlin.ULong
+    , 
+    var `totalBytes`: kotlin.ULong
+    , 
     /**
      * "queued", "running", "verifying", "completed", "cancelled", "failed".
      */
-    var `state`: kotlin.String, 
+    var `state`: kotlin.String
+    , 
     var `error`: kotlin.String?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3632,11 +3745,19 @@ public object FfiConverterTypeAiDownloadProgress: FfiConverterRustBuffer<AiDownl
  * A stored insight in list form, without the transcript text.
  */
 data class AiInsightSummary (
-    var `callId`: kotlin.String, 
-    var `createdAt`: kotlin.Long, 
-    var `durationSecs`: kotlin.UInt, 
+    var `callId`: kotlin.String
+    , 
+    var `createdAt`: kotlin.Long
+    , 
+    var `durationSecs`: kotlin.UInt
+    , 
     var `status`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3675,26 +3796,37 @@ public object FfiConverterTypeAiInsightSummary: FfiConverterRustBuffer<AiInsight
  * One model the user can install.
  */
 data class AiModel (
-    var `id`: kotlin.String, 
+    var `id`: kotlin.String
+    , 
     /**
      * Plain-language name for the picker. Never show a bare model id.
      */
-    var `displayName`: kotlin.String, 
+    var `displayName`: kotlin.String
+    , 
     /**
      * "stt" or "llm".
      */
-    var `kind`: kotlin.String, 
-    var `sizeBytes`: kotlin.ULong, 
+    var `kind`: kotlin.String
+    , 
+    var `sizeBytes`: kotlin.ULong
+    , 
     /**
      * True when this device has the memory and class to run it.
      */
-    var `available`: kotlin.Boolean, 
+    var `available`: kotlin.Boolean
+    , 
     /**
      * Why it is unavailable, in words a user can act on.
      */
-    var `unavailableReason`: kotlin.String?, 
+    var `unavailableReason`: kotlin.String?
+    , 
     var `installed`: kotlin.Boolean
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3745,11 +3877,19 @@ data class AiTranscriptSegment (
     /**
      * "local" (this handset) or "remote" (the far end).
      */
-    var `speaker`: kotlin.String, 
-    var `startMs`: kotlin.UInt, 
-    var `endMs`: kotlin.UInt, 
+    var `speaker`: kotlin.String
+    , 
+    var `startMs`: kotlin.UInt
+    , 
+    var `endMs`: kotlin.UInt
+    , 
     var `text`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3788,33 +3928,45 @@ public object FfiConverterTypeAiTranscriptSegment: FfiConverterRustBuffer<AiTran
  * Information about an active call.
  */
 data class CallInfo (
-    var `callId`: kotlin.String, 
-    var `remoteUri`: kotlin.String, 
-    var `remoteName`: kotlin.String?, 
-    var `state`: CallState, 
-    var `direction`: CallDirection, 
-    var `muted`: kotlin.Boolean, 
-    var `onHold`: kotlin.Boolean, 
-    var `durationSecs`: kotlin.ULong, 
+    var `callId`: kotlin.String
+    , 
+    var `remoteUri`: kotlin.String
+    , 
+    var `remoteName`: kotlin.String?
+    , 
+    var `state`: CallState
+    , 
+    var `direction`: CallDirection
+    , 
+    var `muted`: kotlin.Boolean
+    , 
+    var `onHold`: kotlin.Boolean
+    , 
+    var `durationSecs`: kotlin.ULong
+    , 
     /**
      * Why the call ended; set only when `state` is `Ended`.
      */
-    var `endReason`: EndReason?, 
+    var `endReason`: EndReason?
+    , 
     /**
      * Mixed into a local three-way conference with the other live call
      * (`conference_merge`). See "Conference" in the README.
      */
-    var `inConference`: kotlin.Boolean = false, 
+    var `inConference`: kotlin.Boolean = false 
+    , 
     /**
      * This call is being recorded to a WAV file (`start_recording`).
      * False on the `Ended` event: recording stops when the call ends.
      */
-    var `recording`: kotlin.Boolean = false, 
+    var `recording`: kotlin.Boolean = false 
+    , 
     /**
      * The negotiated audio codec by its SDP name (`PCMU`, `PCMA`, `opus`,
      * `G729`), once the call has media; null before then.
      */
-    var `codec`: kotlin.String? = null, 
+    var `codec`: kotlin.String? = null 
+    , 
     /**
      * Call audio is SRTP-encrypted to the PBX, as actually negotiated:
      * set on `Connected` and carried on every later event, and re-reported
@@ -3823,8 +3975,13 @@ data class CallInfo (
      * must then say the call is not encrypted. Same value as
      * `call_is_encrypted`. See "Media encryption" in the README.
      */
-    var `encrypted`: kotlin.Boolean = false
-) {
+    var `encrypted`: kotlin.Boolean = false 
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3890,29 +4047,41 @@ public object FfiConverterTypeCallInfo: FfiConverterRustBuffer<CallInfo> {
  * Incoming call offer from the gateway.
  */
 data class CallOffer (
-    var `callToken`: kotlin.String, 
-    var `callerUri`: kotlin.String, 
-    var `callerName`: kotlin.String?, 
-    var `sdpOffer`: kotlin.String, 
+    var `callToken`: kotlin.String
+    , 
+    var `callerUri`: kotlin.String
+    , 
+    var `callerName`: kotlin.String?
+    , 
+    var `sdpOffer`: kotlin.String
+    , 
     /**
      * The INVITE's X-Aria-Move value when the PBX is moving a call here.
      */
-    var `moveId`: kotlin.String?, 
+    var `moveId`: kotlin.String?
+    , 
     /**
      * The INVITE's X-Aria-Hold-Return value: the PBX is ringing this device because the far party of a Hold for me wait is back.
      */
-    var `holdReturnId`: kotlin.String?, 
+    var `holdReturnId`: kotlin.String?
+    , 
     /**
      * The INVITE's X-Aria-Hold-Return-Name value: who is back.
      */
-    var `holdReturnName`: kotlin.String?, 
+    var `holdReturnName`: kotlin.String?
+    , 
     /**
      * Set when the PBX asks this device to place a call (click to call).
      * Accepting the offer then answers with inactive media and starts none.
      * Never dial from this alone: wait for `fetch_originate_refer`.
      */
     var `originate`: OriginateMarker?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3963,23 +4132,33 @@ public object FfiConverterTypeCallOffer: FfiConverterRustBuffer<CallOffer> {
  * Device registration request.
  */
 data class DeviceRegistration (
-    var `platform`: kotlin.String, 
-    var `pushToken`: kotlin.String, 
-    var `bundleId`: kotlin.String?, 
+    var `platform`: kotlin.String
+    , 
+    var `pushToken`: kotlin.String
+    , 
+    var `bundleId`: kotlin.String?
+    , 
     /**
      * iOS only: the regular APNs device token (hex), distinct from the PushKit
      * token in `push_token`. The gateway sends text-message alerts only to
      * devices that registered one. Android's FCM `push_token` serves both.
      */
-    var `alertToken`: kotlin.String? = null, 
+    var `alertToken`: kotlin.String? = null 
+    , 
     /**
      * True when this build places a call itself at the PBX's request
      * (`fetch_originate_refer`). Sent as `originate` on every registration,
      * including a push-token or alert-token refresh; false by default.
      */
-    var `originate`: kotlin.Boolean = false, 
+    var `originate`: kotlin.Boolean = false 
+    , 
     var `sip`: SipCredentials
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4024,9 +4203,15 @@ public object FfiConverterTypeDeviceRegistration: FfiConverterRustBuffer<DeviceR
  * Response from device registration.
  */
 data class DeviceRegistrationResponse (
-    var `deviceId`: kotlin.String, 
+    var `deviceId`: kotlin.String
+    , 
     var `authToken`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4059,7 +4244,8 @@ public object FfiConverterTypeDeviceRegistrationResponse: FfiConverterRustBuffer
  * Configuration for connecting to the push gateway.
  */
 data class GatewayConfig (
-    var `baseUrl`: kotlin.String, 
+    var `baseUrl`: kotlin.String
+    , 
     /**
      * The PBX-issued gateway token (`gateway_token` from the PBX device
      * registration), used as the bearer token for every gateway request.
@@ -4067,7 +4253,12 @@ data class GatewayConfig (
      * `set_gateway_token`.
      */
     var `apiKey`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4100,14 +4291,25 @@ public object FfiConverterTypeGatewayConfig: FfiConverterRustBuffer<GatewayConfi
  * RTP media statistics.
  */
 data class MediaStats (
-    var `packetsSent`: kotlin.ULong, 
-    var `packetsReceived`: kotlin.ULong, 
-    var `bytesSent`: kotlin.ULong, 
-    var `bytesReceived`: kotlin.ULong, 
-    var `jitterMs`: kotlin.Double, 
-    var `packetLoss`: kotlin.UInt, 
+    var `packetsSent`: kotlin.ULong
+    , 
+    var `packetsReceived`: kotlin.ULong
+    , 
+    var `bytesSent`: kotlin.ULong
+    , 
+    var `bytesReceived`: kotlin.ULong
+    , 
+    var `jitterMs`: kotlin.Double
+    , 
+    var `packetLoss`: kotlin.UInt
+    , 
     var `rttMs`: kotlin.Double
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4158,12 +4360,18 @@ data class OriginateMarker (
     /**
      * A UUID; place at most one call per id.
      */
-    var `id`: kotlin.String, 
+    var `id`: kotlin.String
+    , 
     /**
      * An optional "+" and 1 to 32 digits.
      */
     var `to`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4196,9 +4404,15 @@ public object FfiConverterTypeOriginateMarker: FfiConverterRustBuffer<OriginateM
  * The gateway's confirmation that the PBX asked for this call (`originate_refer`).
  */
 data class OriginateRefer (
-    var `id`: kotlin.String, 
+    var `id`: kotlin.String
+    , 
     var `to`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4231,16 +4445,26 @@ public object FfiConverterTypeOriginateRefer: FfiConverterRustBuffer<OriginateRe
  * What a setup link would add, for the confirmation screen. Nothing secret.
  */
 data class ProvisionPreview (
-    var `tenantName`: kotlin.String, 
-    var `extension`: kotlin.String, 
-    var `displayName`: kotlin.String, 
-    var `domain`: kotlin.String, 
-    var `expiresAt`: kotlin.String?, 
+    var `tenantName`: kotlin.String
+    , 
+    var `extension`: kotlin.String
+    , 
+    var `displayName`: kotlin.String
+    , 
+    var `domain`: kotlin.String
+    , 
+    var `expiresAt`: kotlin.String?
+    , 
     /**
      * `host[:port]` of the setup server: who is setting the line up.
      */
     var `serverHost`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4286,43 +4510,59 @@ public object FfiConverterTypeProvisionPreview: FfiConverterRustBuffer<Provision
  * Keychain / Keystore; never log it.
  */
 data class ProvisionedAccount (
-    var `username`: kotlin.String, 
-    var `authUsername`: kotlin.String?, 
-    var `password`: kotlin.String, 
+    var `username`: kotlin.String
+    , 
+    var `authUsername`: kotlin.String?
+    , 
+    var `password`: kotlin.String
+    , 
     /**
      * Lower-cased.
      */
-    var `domain`: kotlin.String, 
+    var `domain`: kotlin.String
+    , 
     /**
      * "udp", "tcp", "tls" or "auto"; "tls" when the server sent none.
      */
-    var `transport`: kotlin.String, 
+    var `transport`: kotlin.String
+    , 
     /**
      * 0 when the server sent none (resolve through DNS SRV).
      */
-    var `port`: kotlin.UShort, 
+    var `port`: kotlin.UShort
+    , 
     /**
      * `host` or `host:port`, lower-cased, without a `sip:` prefix.
      */
-    var `outboundProxy`: kotlin.String?, 
+    var `outboundProxy`: kotlin.String?
+    , 
     /**
      * Digits and `*#+` only.
      */
-    var `voicemail`: kotlin.String?, 
+    var `voicemail`: kotlin.String?
+    , 
     /**
      * "sdes" or "disabled"; absent otherwise.
      */
-    var `srtp`: kotlin.String?, 
-    var `tenantName`: kotlin.String, 
+    var `srtp`: kotlin.String?
+    , 
+    var `tenantName`: kotlin.String
+    , 
     /**
      * The username when the server sent no display name.
      */
-    var `displayName`: kotlin.String, 
+    var `displayName`: kotlin.String
+    , 
     /**
      * `host[:port]` of the setup server.
      */
     var `serverHost`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4385,11 +4625,19 @@ public object FfiConverterTypeProvisionedAccount: FfiConverterRustBuffer<Provisi
  * Push notification payload (parsed from APNs/FCM data).
  */
 data class PushCallPayload (
-    var `callToken`: kotlin.String, 
-    var `callerUri`: kotlin.String, 
-    var `callerName`: kotlin.String?, 
+    var `callToken`: kotlin.String
+    , 
+    var `callerUri`: kotlin.String
+    , 
+    var `callerName`: kotlin.String?
+    , 
     var `gatewayUrl`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4428,15 +4676,27 @@ public object FfiConverterTypePushCallPayload: FfiConverterRustBuffer<PushCallPa
  * SIP account credentials for device registration.
  */
 data class SipCredentials (
-    var `username`: kotlin.String, 
-    var `password`: kotlin.String, 
-    var `domain`: kotlin.String, 
-    var `registrar`: kotlin.String?, 
-    var `transport`: kotlin.String, 
-    var `port`: kotlin.UShort, 
-    var `authUsername`: kotlin.String?, 
+    var `username`: kotlin.String
+    , 
+    var `password`: kotlin.String
+    , 
+    var `domain`: kotlin.String
+    , 
+    var `registrar`: kotlin.String?
+    , 
+    var `transport`: kotlin.String
+    , 
+    var `port`: kotlin.UShort
+    , 
+    var `authUsername`: kotlin.String?
+    , 
     var `displayName`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4493,6 +4753,10 @@ enum class AudioCodec {
     PCMA,
     OPUS,
     G729;
+
+    
+
+
     companion object
 }
 
@@ -4526,6 +4790,10 @@ enum class CallDirection {
     
     INBOUND,
     OUTBOUND;
+
+    
+
+
     companion object
 }
 
@@ -4564,6 +4832,10 @@ enum class CallState {
     CONNECTED,
     ON_HOLD,
     ENDED;
+
+    
+
+
     companion object
 }
 
@@ -4633,6 +4905,10 @@ enum class EndReason {
      * The PBX released this handset into a Hold for me wait; the far party is still on the line.
      */
     HELD_FOR_YOU;
+
+    
+
+
     companion object
 }
 
@@ -4956,38 +5232,7 @@ public interface MobileEventHandler {
     companion object
 }
 
-// Magic number for the Rust proxy to call using the same mechanism as every other method,
-// to free the callback once it's dropped by Rust.
-internal const val IDX_CALLBACK_FREE = 0
-// Callback return codes
-internal const val UNIFFI_CALLBACK_SUCCESS = 0
-internal const val UNIFFI_CALLBACK_ERROR = 1
-internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
 
-/**
- * @suppress
- */
-public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
-    internal val handleMap = UniffiHandleMap<CallbackInterface>()
-
-    internal fun drop(handle: Long) {
-        handleMap.remove(handle)
-    }
-
-    override fun lift(value: Long): CallbackInterface {
-        return handleMap.get(value)
-    }
-
-    override fun read(buf: ByteBuffer) = lift(buf.getLong())
-
-    override fun lower(value: CallbackInterface) = handleMap.insert(value)
-
-    override fun allocationSize(value: CallbackInterface) = 8UL
-
-    override fun write(value: CallbackInterface, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
 
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceMobileEventHandler {
@@ -5073,14 +5318,21 @@ internal object uniffiCallbackInterfaceMobileEventHandler {
         }
     }
 
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeMobileEventHandler.handleMap.clone(handle)
+        }
+    }
+
     internal var vtable = UniffiVTableCallbackInterfaceMobileEventHandler.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
         `onRegistrationChanged`,
         `onIncomingCall`,
         `onCallStateChanged`,
         `onMediaStats`,
         `onError`,
         `onAuthRequired`,
-        uniffiFree,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -5159,10 +5411,17 @@ internal object uniffiCallbackInterfacePlatformAudioBridge {
         }
     }
 
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypePlatformAudioBridge.handleMap.clone(handle)
+        }
+    }
+
     internal var vtable = UniffiVTableCallbackInterfacePlatformAudioBridge.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
         `onPlaybackAudio`,
         `onCaptureAudio`,
-        uniffiFree,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -5695,7 +5954,8 @@ public object FfiConverterSequenceTypeAudioCodec: FfiConverterRustBuffer<List<Au
          */ fun `initRuntime`()
         = 
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_func_init_runtime(
+    UniffiLib.uniffi_aria_mobile_core_fn_func_init_runtime(
+    
         _status)
 }
     
@@ -5710,7 +5970,9 @@ public object FfiConverterSequenceTypeAudioCodec: FfiConverterRustBuffer<List<Au
          */ fun `isEmergencyNumber`(`dial`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_func_is_emergency_number(
+    UniffiLib.uniffi_aria_mobile_core_fn_func_is_emergency_number(
+    
+        
         FfiConverterString.lower(`dial`),_status)
 }
     )
@@ -5722,7 +5984,8 @@ public object FfiConverterSequenceTypeAudioCodec: FfiConverterRustBuffer<List<Au
          */ fun `newOutgoingCallId`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_func_new_outgoing_call_id(
+    UniffiLib.uniffi_aria_mobile_core_fn_func_new_outgoing_call_id(
+    
         _status)
 }
     )
@@ -5740,7 +6003,9 @@ public object FfiConverterSequenceTypeAudioCodec: FfiConverterRustBuffer<List<Au
     @Throws(ProvisionException::class) fun `provisionPreview`(`link`: kotlin.String): ProvisionPreview {
             return FfiConverterTypeProvisionPreview.lift(
     uniffiRustCallWithError(ProvisionException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_func_provision_preview(
+    UniffiLib.uniffi_aria_mobile_core_fn_func_provision_preview(
+    
+        
         FfiConverterString.lower(`link`),_status)
 }
     )
@@ -5758,7 +6023,9 @@ public object FfiConverterSequenceTypeAudioCodec: FfiConverterRustBuffer<List<Au
     @Throws(ProvisionException::class) fun `provisionRedeem`(`link`: kotlin.String): ProvisionedAccount {
             return FfiConverterTypeProvisionedAccount.lift(
     uniffiRustCallWithError(ProvisionException) { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_func_provision_redeem(
+    UniffiLib.uniffi_aria_mobile_core_fn_func_provision_redeem(
+    
+        
         FfiConverterString.lower(`link`),_status)
 }
     )
@@ -5770,7 +6037,8 @@ public object FfiConverterSequenceTypeAudioCodec: FfiConverterRustBuffer<List<Au
          */ fun `shutdownRuntime`()
         = 
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_aria_mobile_core_fn_func_shutdown_runtime(
+    UniffiLib.uniffi_aria_mobile_core_fn_func_shutdown_runtime(
+    
         _status)
 }
     

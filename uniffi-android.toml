@@ -1,14 +1,22 @@
 # UniFFI binding-generation settings for the Android app (passed to
-# uniffi-bindgen by build-rust.sh).
+# uniffi-bindgen by build-rust.sh). UniFFI 0.33 reads --config as a global
+# config file, so the settings sit under [defaults].
 #
 # The default (JVM) cleaner probes for java.lang.ref.Cleaner at runtime, which
 # works but is invisible to lint: it reports the API-33 calls as NewApi errors
 # against minSdk 26. The Android cleaner gates SystemCleaner behind an explicit
 # SDK_INT check and @RequiresApi, falling back to JNA's cleaner below it.
-[bindings.kotlin]
+[defaults.bindings.kotlin]
 android_cleaner = true
 #
 # The generated loader otherwise looks for "uniffi_aria_mobile", which forced
 # build-rust.sh to ship the cdylib twice under two names. Point it at the real
 # cdylib name so each ABI packages exactly one libaria_mobile_core.so.
 cdylib_name = "aria_mobile_core"
+#
+# UniFFI 0.33 fences each handle clone with java.lang.ref.Reference
+# .reachabilityFence, which is API 28; minSdk is 26, so Android 8.0/8.1 would
+# throw NoSuchMethodError on the first call into the core. The Java 8 mode uses
+# a volatile write instead, and JNA's cleaner (what the Android cleaner falls
+# back to below API 33 anyway).
+java_8_compatible = true

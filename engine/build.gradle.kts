@@ -35,7 +35,7 @@ dependencies {
     // JNA for UniFFI Rust bindings
     api("net.java.dev.jna:jna:5.19.1@aar")
 
-    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-ktx:1.19.1")
 
     testImplementation("junit:junit:4.13.2")
     // The android.jar stubs throw for org.json; tests need the real thing.

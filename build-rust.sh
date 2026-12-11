@@ -160,12 +160,17 @@ done
 # The aria-mobile-core crate has a uniffi-bindgen binary target
 echo "Generating UniFFI Kotlin bindings..."
 mkdir -p "$OUT_DIR"
-cargo run --manifest-path "$RUST_DIR/Cargo.toml" \
-    --bin uniffi-bindgen -- \
-    generate "$RUST_DIR/src/aria_mobile.udl" \
-    --config "$(pwd)/uniffi-android.toml" \
-    --language kotlin \
-    --out-dir "$OUT_DIR"
+# Run from the crate: UniFFI 0.33 locates the crate with `cargo metadata` in
+# the working directory, so the paths handed to it are absolute.
+APP_DIR="$(pwd)"
+(
+    cd "$RUST_DIR"
+    cargo run --bin uniffi-bindgen -- \
+        generate src/aria_mobile.udl \
+        --config "$APP_DIR/uniffi-android.toml" \
+        --language kotlin \
+        --out-dir "$APP_DIR/$OUT_DIR"
+)
 
 echo "=== Done ==="
 echo "JNI libraries: $JNI_DIR/"
