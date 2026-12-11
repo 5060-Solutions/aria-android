@@ -4240,6 +4240,28 @@ data class CallStats (
     var `micGaps`: kotlin.ULong
     , 
     /**
+     * 20 ms send slots the phone woke up for 10 ms or more late: the send
+     * thread could not run on time because the device was busy or
+     * throttled (heavy load, thermal or power limits), not because of the
+     * network. Zero on a healthy call.
+     */
+    var `lateSends`: kotlin.ULong
+    , 
+    /**
+     * CPU time this app used over the last few seconds, as a percentage of
+     * one core (can pass 100 on several cores); null until two reads a
+     * second apart, or where the platform does not report it.
+     */
+    var `cpuPercent`: kotlin.Double?
+    , 
+    /**
+     * The phone is too busy for clean audio: over the last few seconds, at
+     * least one send slot a second was late (`late_sends`). Audio may break
+     * up whatever the network does.
+     */
+    var `heavyLoad`: kotlin.Boolean
+    , 
+    /**
      * Milliseconds since the last incoming packet; null before the first.
      */
     var `msSinceLastPacket`: kotlin.ULong?
@@ -4299,6 +4321,9 @@ public object FfiConverterTypeCallStats: FfiConverterRustBuffer<CallStats> {
             FfiConverterOptionalDouble.read(buf),
             FfiConverterOptionalDouble.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalDouble.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterOptionalULong.read(buf),
             FfiConverterOptionalDouble.read(buf),
             FfiConverterString.read(buf),
@@ -4326,6 +4351,9 @@ public object FfiConverterTypeCallStats: FfiConverterRustBuffer<CallStats> {
             FfiConverterOptionalDouble.allocationSize(value.`sentPerSecond`) +
             FfiConverterOptionalDouble.allocationSize(value.`receivedPerSecond`) +
             FfiConverterULong.allocationSize(value.`micGaps`) +
+            FfiConverterULong.allocationSize(value.`lateSends`) +
+            FfiConverterOptionalDouble.allocationSize(value.`cpuPercent`) +
+            FfiConverterBoolean.allocationSize(value.`heavyLoad`) +
             FfiConverterOptionalULong.allocationSize(value.`msSinceLastPacket`) +
             FfiConverterOptionalDouble.allocationSize(value.`rttMs`) +
             FfiConverterString.allocationSize(value.`remoteAddress`) +
@@ -4352,6 +4380,9 @@ public object FfiConverterTypeCallStats: FfiConverterRustBuffer<CallStats> {
             FfiConverterOptionalDouble.write(value.`sentPerSecond`, buf)
             FfiConverterOptionalDouble.write(value.`receivedPerSecond`, buf)
             FfiConverterULong.write(value.`micGaps`, buf)
+            FfiConverterULong.write(value.`lateSends`, buf)
+            FfiConverterOptionalDouble.write(value.`cpuPercent`, buf)
+            FfiConverterBoolean.write(value.`heavyLoad`, buf)
             FfiConverterOptionalULong.write(value.`msSinceLastPacket`, buf)
             FfiConverterOptionalDouble.write(value.`rttMs`, buf)
             FfiConverterString.write(value.`remoteAddress`, buf)

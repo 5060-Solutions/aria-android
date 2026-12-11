@@ -183,6 +183,8 @@ data class CallContext(
     val stats: uniffi.aria_mobile.CallStats? = null,
     /** Mic gaps the last few seconds added ([MicGapWindow]); null until there is a window to judge. */
     val recentMicGaps: ULong? = null,
+    /** The phone's thermal status and Battery Saver, read with [stats]; hints only, never the rating. */
+    val device: DeviceConditions = DeviceConditions.UNKNOWN,
     /** The network the phone is on, for the stats sheet. */
     val network: com.solutions5060.aria.service.NetworkSnapshot? = null,
     /** Errors to show once each (call setup, merge/record failures). */
@@ -349,6 +351,7 @@ fun CallScreen(
         CallStatsSheet(
             stats = context.stats,
             recentMicGaps = context.recentMicGaps,
+            device = context.device,
             network = context.network,
             durationSeconds = elapsed,
             onDismiss = { showStats = false },
@@ -1532,7 +1535,7 @@ fun ManagedCallScreen(call: CallUiState) {
     val calls by CallManager.calls.collectAsState()
     val callError by CallManager.error.collectAsState()
     val actionError by CallManager.actionError.collectAsState()
-    val (stats, recentMicGaps) = rememberCallStats(call)
+    val (stats, recentMicGaps, device) = rememberCallStats(call)
     val network by com.solutions5060.aria.service.NetworkStatus.state.collectAsState()
     val moving by com.solutions5060.aria.move.CallMoveCoordinator.movingTo.collectAsState()
     // Only the call that was being moved shows it: a later call does not inherit it.
@@ -1586,6 +1589,7 @@ fun ManagedCallScreen(call: CallUiState) {
             errors = listOfNotNull(callError, actionError),
             stats = stats,
             recentMicGaps = recentMicGaps,
+            device = device,
             network = network,
             holdForMeAvailable = holdForMe,
             holdTranscript = holdTranscript,
@@ -1644,43 +1648,67 @@ fun ManagedCallScreen(call: CallUiState) {
     )
 }
 
+/** One read of the stats behind the bars and the sheet. */
+private data class LiveCallStats(
+    val stats: uniffi.aria_mobile.CallStats? = null,
+    val recentMicGaps: ULong? = null,
+    val device: DeviceConditions = DeviceConditions.UNKNOWN,
+)
+
 /**
  * Reads `call_stats` about once a second while the call has media (connected
- * or held) and this screen is started, off the main thread. The quality bars
- * and the stats sheet both follow it. Reading stops when the call ends, the
- * screen leaves, or the app goes to the background.
+ * or held) and this screen is started, off the main thread, with the phone's
+ * thermal status and Battery Saver. The quality bars and the stats sheet both
+ * follow it. Reading stops when the call ends, the screen leaves, or the app
+ * goes to the background.
  */
 @Composable
-private fun rememberCallStats(call: CallUiState): Pair<uniffi.aria_mobile.CallStats?, ULong?> {
+private fun rememberCallStats(call: CallUiState): LiveCallStats {
     val fixture = Fixtures.current
     if (Fixtures.active && fixture != null) {
-        if (call.phase != CallPhase.ACTIVE && call.phase != CallPhase.HELD) return null to null
-        val stats = com.solutions5060.aria.fixtures.FixtureData.callStats(fixture.scene, call)
-        return stats to com.solutions5060.aria.fixtures.FixtureData.recentMicGaps(fixture.scene)
+        if (call.phase != CallPhase.ACTIVE && call.phase != CallPhase.HELD) return LiveCallStats()
+        return LiveCallStats(
+            stats = com.solutions5060.aria.fixtures.FixtureData.callStats(fixture.scene, call),
+            recentMicGaps = com.solutions5060.aria.fixtures.FixtureData.recentMicGaps(fixture.scene),
+            device = com.solutions5060.aria.fixtures.FixtureData.deviceConditions,
+        )
     }
-    var live by remember(call.key) { mutableStateOf<Pair<uniffi.aria_mobile.CallStats?, ULong?>>(null to null) }
+    var live by remember(call.key) { mutableStateOf(LiveCallStats()) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val power = LocalContext.current.getSystemService(android.os.PowerManager::class.java)
     val hasMedia = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.HELD
     LaunchedEffect(call.callId, hasMedia, lifecycle) {
         val id = call.callId
         if (id == null || !hasMedia) {
-            live = null to null
+            live = LiveCallStats()
             return@LaunchedEffect
         }
 
         // A new call (or a new call id) never shows the previous one's figures.
-        live = null to null
+        live = LiveCallStats()
         val gaps = MicGapWindow()
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             while (true) {
-                val stats = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching { com.solutions5060.aria.service.SipEngineHolder.engine?.callStats(id) }.getOrNull()
+                val (stats, device) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { com.solutions5060.aria.service.SipEngineHolder.engine?.callStats(id) }.getOrNull() to
+                        readDeviceConditions(power)
                 }
                 // A failed read keeps the last figures rather than blanking the bars and the sheet.
-                if (stats != null) live = stats to gaps.add(SystemClock.elapsedRealtime(), stats.micGaps)
+                if (stats != null) live = LiveCallStats(stats, gaps.add(SystemClock.elapsedRealtime(), stats.micGaps), device)
                 delay(1_000)
             }
         }
     }
     return live
+}
+
+/** The phone's thermal status (API 29+) and Battery Saver; what cannot be read stays null. */
+private fun readDeviceConditions(power: android.os.PowerManager?): DeviceConditions {
+    if (power == null) return DeviceConditions.UNKNOWN
+    val thermal = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+        runCatching { power.currentThermalStatus }.getOrNull()
+    } else {
+        null
+    }
+    return DeviceConditions(thermalStatus = thermal, batterySaver = runCatching { power.isPowerSaveMode }.getOrNull())
 }

@@ -28,6 +28,26 @@ enum class NetworkKind {
 }
 
 /**
+ * What the phone reports about itself, read alongside each `call_stats`:
+ * conditions that can make the phone too slow for clean audio. Null means not
+ * known (an older Android, or not read yet). These only add hints; the core's
+ * quality rating stays the one source for the bars and the Quality row.
+ */
+data class DeviceConditions(
+    /** `PowerManager.getCurrentThermalStatus()` (API 29+), 0 (none) to 6 (shutdown); null below API 29. */
+    val thermalStatus: Int? = null,
+    /** `PowerManager.isPowerSaveMode`: Battery Saver is on. */
+    val batterySaver: Boolean? = null,
+) {
+    /** At or past `THERMAL_STATUS_SEVERE`: the phone throttles itself to cool down. */
+    val hot: Boolean get() = (thermalStatus ?: -1) >= CallStatsModel.SEVERE_THERMAL_STATUS
+
+    companion object {
+        val UNKNOWN = DeviceConditions()
+    }
+}
+
+/**
  * A plain-language warning shown above the stats when a figure crosses its
  * threshold. [id] is stable (support reads it in the copied stats and tests
  * tag by it), so renaming a constant does not change it.
@@ -69,6 +89,19 @@ enum class StatsHint(val id: String) {
 
     /** SRTP is not in use. */
     NOT_ENCRYPTED("not_encrypted"),
+
+    /**
+     * The core's `heavy_load`: the phone woke the 20 ms send slots late often
+     * over the last few seconds (busy or throttled), so audio may break up.
+     * Not on hold.
+     */
+    HEAVY_LOAD("heavy_load"),
+
+    /** The thermal status is severe or worse ([DeviceConditions.hot]): the phone slows itself down. */
+    DEVICE_HOT("device_hot"),
+
+    /** Battery Saver is on; it can slow the phone and delay its network. Information, not a fault. */
+    BATTERY_SAVER("battery_saver"),
 }
 
 /** The rows of the stats sheet, in order. */
@@ -82,6 +115,7 @@ enum class StatsRow {
     PACKET_RATE,
     LAST_PACKET,
     MIC_GAPS,
+    DEVICE_LOAD,
     ROUND_TRIP,
     NETWORK,
     MEDIA_SERVER,
@@ -104,15 +138,23 @@ object CallStatsModel {
     const val NO_AUDIO_MS = 3_000uL
     const val SLOW_SEND_PER_SECOND = 45.0
 
+    /** `PowerManager.THERMAL_STATUS_SEVERE`, kept here so the model stays free of Android types. */
+    const val SEVERE_THERMAL_STATUS = 3
+
     /** Silent frames (20 ms each) within [MicGapWindow.WINDOW_MS] that count as dropping out: 100 ms of missing mic audio. */
     const val MIC_GAPS_RECENT = 5uL
 
     /**
      * The warnings that apply to [stats], most serious first. [recentMicGaps]
      * is how many mic gaps the last few seconds added ([MicGapWindow]); null
-     * until there is a window to judge.
+     * until there is a window to judge. [device] adds the phone's own
+     * conditions; it never changes the quality rating.
      */
-    fun hints(stats: CallStats, recentMicGaps: ULong? = null): List<StatsHint> = buildList {
+    fun hints(
+        stats: CallStats,
+        recentMicGaps: ULong? = null,
+        device: DeviceConditions = DeviceConditions.UNKNOWN,
+    ): List<StatsHint> = buildList {
         val live = !stats.onHold
         val silentFor = stats.msSinceLastPacket
         // Poor without a MOS is the core's "no audio ever arrived, 3 s into the
@@ -129,11 +171,19 @@ object CallStatsModel {
         if (live && recentMicGaps != null && recentMicGaps >= MIC_GAPS_RECENT) add(StatsHint.MIC_GAPS)
         if (live && !nothingYet && silentFor != null && silentFor >= NO_AUDIO_MS) add(StatsHint.AUDIO_PAUSED)
         if (!stats.encrypted) add(StatsHint.NOT_ENCRYPTED)
+        // The phone itself: after the network and the call's own faults.
+        if (live && stats.heavyLoad) add(StatsHint.HEAVY_LOAD)
+        if (device.hot) add(StatsHint.DEVICE_HOT)
+        if (device.batterySaver == true) add(StatsHint.BATTERY_SAVER)
     }
 
     /** Whether a row's figure crossed its warning threshold, for an amber value. */
-    fun warns(row: StatsRow, stats: CallStats, recentMicGaps: ULong? = null): Boolean =
-        warns(row, stats, hints(stats, recentMicGaps))
+    fun warns(
+        row: StatsRow,
+        stats: CallStats,
+        recentMicGaps: ULong? = null,
+        device: DeviceConditions = DeviceConditions.UNKNOWN,
+    ): Boolean = warns(row, stats, hints(stats, recentMicGaps, device))
 
     /** [warns] with the [hints] already worked out, so the sheet computes them once per read. */
     fun warns(row: StatsRow, stats: CallStats, hints: List<StatsHint>): Boolean {
@@ -145,6 +195,7 @@ object CallStatsModel {
             StatsRow.JITTER -> StatsHint.UNSTEADY in hints
             StatsRow.PACKET_RATE -> StatsHint.SLOW_SEND in hints || StatsHint.NO_AUDIO in hints
             StatsRow.MIC_GAPS -> StatsHint.MIC_GAPS in hints
+            StatsRow.DEVICE_LOAD -> StatsHint.HEAVY_LOAD in hints || StatsHint.DEVICE_HOT in hints
             else -> false
         }
     }
@@ -171,6 +222,9 @@ object CallStatsModel {
         ms < 1_000uL -> ms.toString() to false
         else -> "%.1f".format(locale, ms.toDouble() / 1_000.0) to true
     }
+
+    /** "34" for the app's CPU use, in percent of one core (can pass 100 on several cores). */
+    fun cpu(value: Double, locale: Locale = Locale.getDefault()): String = "%.0f".format(locale, value)
 
     /** "6,120": a count with the locale's grouping. */
     fun count(value: ULong, locale: Locale = Locale.getDefault()): String = "%,d".format(locale, value.toLong())
@@ -199,6 +253,7 @@ object CallStatsModel {
     fun snapshot(
         stats: CallStats,
         recentMicGaps: ULong?,
+        device: DeviceConditions,
         network: NetworkKind,
         durationSeconds: Long,
         takenAt: String,
@@ -233,11 +288,19 @@ object CallStatsModel {
                 "last ${MicGapWindow.WINDOW_MS / 1_000} s: ${recentMicGaps ?: "measuring"}",
         )
         appendLine("Last packet: ${stats.msSinceLastPacket?.let { "$it ms ago" } ?: "none yet"}")
+        appendLine(
+            "Device load: ${if (stats.heavyLoad) "busy" else "normal"}; late sends ${stats.lateSends}; " +
+                "app CPU ${stats.cpuPercent?.let { "${f1(it)}% of one core" } ?: "not measured"}",
+        )
+        appendLine(
+            "Thermal status: ${device.thermalStatus?.let { "$it${if (device.hot) " (severe or worse)" else ""}" } ?: "not known"}",
+        )
+        appendLine("Battery Saver: ${when (device.batterySaver) { true -> "on"; false -> "off"; null -> "not known" }}")
         appendLine("Round trip: ${stats.rttMs?.let { "${f1(it)} ms" } ?: "not measured (no RTCP)"}")
         appendLine("Network: ${networkName(network)}")
         appendLine("Media server: ${stats.remoteAddress} (local port ${stats.localPort})")
         appendLine("Call duration: ${duration(durationSeconds)}")
-        val hints = hints(stats, recentMicGaps)
+        val hints = hints(stats, recentMicGaps, device)
         append("Warnings: ${if (hints.isEmpty()) "none" else hints.joinToString(", ") { it.id }}")
     }
 

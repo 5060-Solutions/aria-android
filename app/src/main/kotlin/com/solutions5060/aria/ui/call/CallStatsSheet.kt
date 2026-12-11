@@ -68,6 +68,7 @@ object CallStatsTags {
 internal fun CallStatsSheet(
     stats: CallStats?,
     recentMicGaps: ULong?,
+    device: DeviceConditions,
     network: NetworkSnapshot?,
     durationSeconds: Long,
     onDismiss: () -> Unit,
@@ -99,7 +100,7 @@ internal fun CallStatsSheet(
                 .testTag(CallStatsTags.SHEET),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            val hints = CallStatsModel.hints(stats, recentMicGaps)
+            val hints = CallStatsModel.hints(stats, recentMicGaps, device)
             // Always composed, so hints are read out as they appear, not only when the sheet opens.
             Column(
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -134,6 +135,7 @@ internal fun CallStatsSheet(
                     CallStatsModel.snapshot(
                         stats = stats,
                         recentMicGaps = recentMicGaps,
+                        device = device,
                         network = networkKind,
                         durationSeconds = durationSeconds,
                         takenAt = OffsetDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString(),
@@ -184,6 +186,13 @@ private fun rowValue(row: StatsRow, stats: CallStats, network: NetworkKind, dura
             CallStatsModel.count(stats.micGaps),
             CallStatsModel.count(stats.packetsSent),
         )
+        StatsRow.DEVICE_LOAD -> {
+            val load = stringResource(if (stats.heavyLoad) R.string.call_stats_device_busy else R.string.call_stats_device_normal)
+            val late = CallStatsModel.count(stats.lateSends)
+            stats.cpuPercent?.let {
+                stringResource(R.string.call_stats_device_load_value, load, late, CallStatsModel.cpu(it))
+            } ?: stringResource(R.string.call_stats_device_load_value_no_cpu, load, late)
+        }
         StatsRow.LAST_PACKET -> CallStatsModel.sinceLastPacket(stats.msSinceLastPacket)?.let { (value, seconds) ->
             stringResource(if (seconds) R.string.call_stats_seconds_ago else R.string.call_stats_ms_ago, value)
         } ?: stringResource(R.string.call_stats_none_yet)
@@ -211,6 +220,7 @@ private fun rowLabelRes(row: StatsRow): Int = when (row) {
     StatsRow.JITTER -> R.string.call_stats_row_jitter
     StatsRow.PACKET_RATE -> R.string.call_stats_row_packet_rate
     StatsRow.MIC_GAPS -> R.string.call_stats_row_mic_gaps
+    StatsRow.DEVICE_LOAD -> R.string.call_stats_row_device_load
     StatsRow.LAST_PACKET -> R.string.call_stats_row_last_packet
     StatsRow.ROUND_TRIP -> R.string.call_stats_row_round_trip
     StatsRow.NETWORK -> R.string.call_stats_row_network
@@ -227,6 +237,9 @@ private fun hintRes(hint: StatsHint): Int = when (hint) {
     StatsHint.AUDIO_PAUSED -> R.string.call_stats_hint_audio_paused
     StatsHint.MIC_GAPS -> R.string.call_stats_hint_mic_gaps
     StatsHint.NOT_ENCRYPTED -> R.string.call_stats_hint_not_encrypted
+    StatsHint.HEAVY_LOAD -> R.string.call_stats_hint_heavy_load
+    StatsHint.DEVICE_HOT -> R.string.call_stats_hint_device_hot
+    StatsHint.BATTERY_SAVER -> R.string.call_stats_hint_battery_saver
 }
 
 /** The label of a quality rating, as the capsule and the sheet show it. */
@@ -237,11 +250,14 @@ internal fun qualityLabelRes(q: CallQuality): Int = when (q) {
     CallQuality.Unknown -> R.string.call_stats_quality_unknown
 }
 
-/** One warning, amber like the unencrypted capsule; [StatsHint.AUDIO_PAUSED] is information, in neutral colors. */
+/**
+ * One warning, amber like the unencrypted capsule; [StatsHint.AUDIO_PAUSED]
+ * and [StatsHint.BATTERY_SAVER] are information, in neutral colors.
+ */
 @Composable
 private fun HintCard(hint: StatsHint) {
     val aria = LocalAriaColors.current
-    val info = hint == StatsHint.AUDIO_PAUSED
+    val info = hint == StatsHint.AUDIO_PAUSED || hint == StatsHint.BATTERY_SAVER
     Surface(
         shape = AriaShapes.card,
         color = if (info) MaterialTheme.colorScheme.surfaceContainerHigh else aria.warningContainer,
@@ -257,7 +273,7 @@ private fun HintCard(hint: StatsHint) {
             AriaIcon(
                 when (hint) {
                     StatsHint.NOT_ENCRYPTED -> AriaIcons.NotSecure
-                    StatsHint.AUDIO_PAUSED -> AriaIcons.Info
+                    StatsHint.AUDIO_PAUSED, StatsHint.BATTERY_SAVER -> AriaIcons.Info
                     else -> AriaIcons.Error
                 },
                 contentDescription = null,

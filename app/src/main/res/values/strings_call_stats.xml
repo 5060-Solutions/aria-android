@@ -44,4 +44,12 @@
     <string name="call_stats_hint_mic_gaps">Microphone audio is dropping out</string>
     <string name="call_stats_hint_audio_paused">No audio from the other side for a few seconds. They may be silent, muted or holding the call.</string>
     <string name="call_stats_hint_not_encrypted">Call is not encrypted</string>
+    <string name="call_stats_row_device_load">Device load</string>
+    <string name="call_stats_device_busy">Busy</string>
+    <string name="call_stats_device_normal">Normal</string>
+    <string name="call_stats_device_load_value">%1$s, %2$s late sends, app CPU %3$s%%</string>
+    <string name="call_stats_device_load_value_no_cpu">%1$s, %2$s late sends, app CPU not measured</string>
+    <string name="call_stats_hint_heavy_load">Your phone is busy: audio may break up</string>
+    <string name="call_stats_hint_device_hot">Your phone is hot and may be slowing down: audio may suffer</string>
+    <string name="call_stats_hint_battery_saver">Battery Saver is on: it can affect call audio</string>
 </resources>

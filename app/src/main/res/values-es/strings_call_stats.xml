@@ -43,4 +43,12 @@
     <string name="call_stats_hint_mic_gaps">El audio del micrófono se está cortando</string>
     <string name="call_stats_hint_audio_paused">No llega audio del otro lado desde hace unos segundos. Puede que esté en silencio, silenciado o con la llamada en espera.</string>
     <string name="call_stats_hint_not_encrypted">La llamada no está cifrada</string>
+    <string name="call_stats_row_device_load">Carga del dispositivo</string>
+    <string name="call_stats_device_busy">Alta</string>
+    <string name="call_stats_device_normal">Normal</string>
+    <string name="call_stats_device_load_value">%1$s, %2$s envíos con retraso, CPU de la app %3$s %%</string>
+    <string name="call_stats_device_load_value_no_cpu">%1$s, %2$s envíos con retraso, CPU de la app no medida</string>
+    <string name="call_stats_hint_heavy_load">Tu teléfono está muy ocupado: el audio puede cortarse</string>
+    <string name="call_stats_hint_device_hot">Tu teléfono está caliente y puede ir más lento: el audio puede verse afectado</string>
+    <string name="call_stats_hint_battery_saver">El Ahorro de batería está activado: puede afectar al audio de la llamada</string>
 </resources>
