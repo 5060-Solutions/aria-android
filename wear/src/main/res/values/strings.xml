@@ -142,4 +142,13 @@
         <item quantity="other">%1$d voicemail, %2$d missed calls</item>
     </plurals>
     <string name="wear_shortcut_badge_description">%1$s, %2$d new</string>
+    <string name="wear_key_star">Star</string>
+    <string name="wear_key_pound">Pound</string>
+    <string name="wear_key_plus">Plus</string>
+    <string name="wear_keypad_as_list">Show keys as a list</string>
+    <string name="wear_keypad_as_ring">Show the ring</string>
+    <string name="wear_keypad_lift_to_send">Lift to send</string>
+    <string name="wear_keypad_tap_to_send">Tap to send</string>
+    <string name="wear_keypad_timer">Keypad · %1$s</string>
+    <string name="wear_keypad_close">Close keypad</string>
 </resources>

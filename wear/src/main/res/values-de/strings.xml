@@ -142,4 +142,13 @@
         <item quantity="other">Neue Sprachnachrichten: %1$d, verpasste Anrufe: %2$d</item>
     </plurals>
     <string name="wear_shortcut_badge_description">%1$s, %2$d neu</string>
+    <string name="wear_key_star">Stern</string>
+    <string name="wear_key_pound">Raute</string>
+    <string name="wear_key_plus">Plus</string>
+    <string name="wear_keypad_as_list">Tasten als Liste anzeigen</string>
+    <string name="wear_keypad_as_ring">Ring anzeigen</string>
+    <string name="wear_keypad_lift_to_send">Zum Senden loslassen</string>
+    <string name="wear_keypad_tap_to_send">Zum Senden tippen</string>
+    <string name="wear_keypad_timer">Tastatur · %1$s</string>
+    <string name="wear_keypad_close">Tastatur schließen</string>
 </resources>

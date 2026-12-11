@@ -143,4 +143,13 @@
         <item quantity="other">Mensajes de voz: %1$d, llamadas perdidas: %2$d</item>
     </plurals>
     <string name="wear_shortcut_badge_description">%1$s, %2$d nuevos</string>
+    <string name="wear_key_star">Asterisco</string>
+    <string name="wear_key_pound">Almohadilla</string>
+    <string name="wear_key_plus">Más</string>
+    <string name="wear_keypad_as_list">Mostrar las teclas en una lista</string>
+    <string name="wear_keypad_as_ring">Mostrar el anillo</string>
+    <string name="wear_keypad_lift_to_send">Suelte para enviar</string>
+    <string name="wear_keypad_tap_to_send">Toque para enviar</string>
+    <string name="wear_keypad_timer">Teclado · %1$s</string>
+    <string name="wear_keypad_close">Cerrar el teclado</string>
 </resources>
