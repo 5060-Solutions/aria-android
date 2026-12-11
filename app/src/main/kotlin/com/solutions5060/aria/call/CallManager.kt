@@ -277,7 +277,14 @@ object CallManager {
     private val records = LinkedHashMap<String, CallRecord>()
 
     /** The local ringback tone for an outgoing call that is ringing. Main-thread only. */
-    private val ringback = RingbackController(ToneGeneratorRingback())
+    private val ringback = RingbackController(
+        // Telecom normally has the call in MODE_IN_COMMUNICATION by now; make
+        // sure of it so the tone takes the call's route, not the media one.
+        // Only when the tone really starts, so a call that fails at once
+        // never touches the audio mode.
+        ToneGeneratorRingback { SipEngineHolder.audioBridge?.enterCommunicationMode() },
+        MainLooperScheduler(),
+    )
 
     /** Originate ids already dialed; kept on disk so a relaunch cannot dial one again. */
     private val handledOriginateIds by lazy { com.solutions5060.aria.originate.PrefsHandledOriginateIds(appContext) }
@@ -1869,15 +1876,14 @@ object CallManager {
     }
 
     /**
-     * Plays ringback while an outgoing call rings and stops it on any other
-     * state: answered, ended, failed or hung up here. Runs on every published
-     * change, so no single path has to remember to stop it.
+     * Plays ringback while an outgoing call rings, from
+     * [RingbackController.START_DELAY_MS] after it is dialed, and stops it (or
+     * the pending start) on any other state: answered, ended, failed or hung
+     * up here. Runs on every published change, so no single path has to
+     * remember to stop it.
      */
     private fun syncRingback() {
         val play = RingbackPolicy.shouldPlay(liveRecords().filterNot { it.endedDuringDial }.map { it.toUiState() })
-        // Telecom normally has the call in MODE_IN_COMMUNICATION by now; make
-        // sure of it so the tone takes the call's route, not the media one.
-        if (play && !ringback.wanted) SipEngineHolder.audioBridge?.enterCommunicationMode()
         ringback.update(play) { RingbackPolicy.patternFor(ToneGeneratorRingback.countryIso(appContext)) }
     }
 }
