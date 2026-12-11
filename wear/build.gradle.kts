@@ -96,6 +96,40 @@ kotlin {
     }
 }
 
+// ── Release check: the Data Layer capability survives resource shrinking ─────
+// The phone and the watch find each other through android_wear_capabilities. Resource
+// shrinking once removed it from release builds (res/raw/keep.xml keeps it now), so a
+// release whose shrunk resources lack it fails here. The shrunk resources feed both the
+// APK and the bundle.
+val checkReleaseWearCapability = tasks.register("checkReleaseWearCapability") {
+    val shrunk = layout.buildDirectory.dir("intermediates/shrunk_resources_proto_format/release")
+    val sdk = androidComponents.sdkComponents.sdkDirectory
+    val buildTools = android.buildToolsVersion
+    val capability = "aria_wear_app"
+    doLast {
+        val toolsDir = sdk.get().asFile.resolve("build-tools")
+        val aapt2 = toolsDir.resolve("$buildTools/aapt2").takeIf { it.isFile }
+            ?: toolsDir.listFiles().orEmpty().map { it.resolve("aapt2") }.filter { it.isFile }.maxByOrNull { it.parentFile.name }
+            ?: error("aapt2 not found under $toolsDir")
+        val tables = shrunk.get().asFile.walk().filter { it.isFile && it.name.endsWith(".ap_") }.toList()
+        check(tables.isNotEmpty()) { "No shrunk release resources under ${shrunk.get()}" }
+        val entry = Regex("""array/android_wear_capabilities\s*\n[^\n]*\n\s*\[([^\]]*)]""")
+        tables.forEach { table ->
+            val process = ProcessBuilder(aapt2.path, "dump", "resources", table.path).redirectErrorStream(true).start()
+            val dump = process.inputStream.bufferedReader().readText()
+            check(process.waitFor() == 0) { "aapt2 could not read $table:\n$dump" }
+            val items = entry.find(dump)?.groupValues?.get(1)
+            check(items != null && "\"$capability\"" in items) {
+                "array/android_wear_capabilities with \"$capability\" is missing from $table; " +
+                    "resource shrinking removed it (see res/raw/keep.xml)."
+            }
+        }
+    }
+}
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+    finalizedBy(checkReleaseWearCapability)
+}
+
 dependencies {
     // The UniFFI bindings, native libraries and audio bridge; exposes :shared via api
     implementation(project(":engine"))

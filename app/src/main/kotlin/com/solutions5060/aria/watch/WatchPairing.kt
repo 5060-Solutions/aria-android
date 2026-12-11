@@ -1,5 +1,6 @@
 package com.solutions5060.aria.watch
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -131,7 +132,10 @@ object WatchPairing {
         return result
     }
 
-    /** The user turned the watch off in Settings: do not offer that watch again on the home screen. */
+    /**
+     * The user removed the watch in Settings: do not offer that watch again on the
+     * home screen, nor set it up automatically right back.
+     */
     suspend fun unpairByUser(context: Context) {
         val appContext = context.applicationContext
         val controller = controller(appContext)
@@ -151,7 +155,40 @@ object WatchPairing {
                 status = controller(appContext).status,
                 dismissals = PrefsWatchSetupDismissals(appContext),
                 pair = { nodeId -> pairAndReport(appContext, nodeId) },
+                connected = WatchPresence.connected,
             ).also { offerInstance = it }
+        }
+    }
+
+    @Volatile
+    private var autoSetupSettingInstance: WatchAutoSetupSetting? = null
+
+    /** "Set up watches automatically" in Settings. */
+    fun autoSetupSetting(context: Context): WatchAutoSetupSetting {
+        val appContext = context.applicationContext
+        return autoSetupSettingInstance ?: synchronized(this) {
+            autoSetupSettingInstance ?: PrefsWatchAutoSetupSetting(appContext).also { autoSetupSettingInstance = it }
+        }
+    }
+
+    @Volatile
+    private var autoSetupInstance: WatchAutoSetup? = null
+
+    /** Sets up a connected watch with Aria without a tap, when the setting is on. */
+    fun autoSetup(context: Context): WatchAutoSetup {
+        val appContext = context.applicationContext
+        return autoSetupInstance ?: synchronized(this) {
+            autoSetupInstance ?: WatchAutoSetup(
+                setting = autoSetupSetting(appContext),
+                signedIn = { currentAccountId(appContext) != null },
+                // Pairing hands the account to the watch: never from a locked phone. A watch
+                // found while locked is set up the next time Aria is open.
+                unlocked = { appContext.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != true },
+                dismissed = { setupOffer(appContext).turnedDown.value },
+                status = { controller(appContext).status.value },
+                pair = { nodeId -> pairAndReport(appContext, nodeId) },
+                notifyPaired = { watch -> AndroidWatchSetupNotifier(appContext).paired(watch) },
+            ).also { autoSetupInstance = it }
         }
     }
 

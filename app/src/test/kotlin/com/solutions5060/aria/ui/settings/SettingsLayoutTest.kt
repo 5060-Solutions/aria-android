@@ -55,9 +55,12 @@ class SettingsLayoutTest {
     }
 
     @Test
-    fun watchGroupHidesWithNoWatch() {
+    fun watchGroupShowsOutsideFixtureMode() {
+        // Shown even signed out or with no watch: the row says so instead of hiding.
+        assertTrue(SettingsGroup.WATCH in order(signedOut.copy(watchShown = true)))
+        // Fixture mode never touches the Data Layer, so it has no Watch group.
         assertFalse(SettingsGroup.WATCH in order(signedIn.copy(watchShown = false)))
-        assertEquals(listOf(SettingsRow.ADD_WATCH), SettingsLayout.rows(SettingsGroup.WATCH, signedIn))
+        assertEquals(listOf(SettingsRow.WATCH_STATUS, SettingsRow.WATCH_AUTO_SETUP), SettingsLayout.rows(SettingsGroup.WATCH, signedIn))
     }
 
     @Test

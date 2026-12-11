@@ -26,6 +26,10 @@ class GmsWatchLink(context: Context) : WatchLink {
         return WatchNode(node.id, node.displayName)
     }
 
+    /** Every connected watch, whether or not it has Aria. */
+    suspend fun connectedNodes(): List<WatchNode> =
+        Wearable.getNodeClient(appContext).connectedNodes.await().map { WatchNode(it.id, it.displayName) }
+
     override suspend fun reachableNodes(): List<WatchNode> = reachable().map { WatchNode(it.id, it.displayName) }
 
     override suspend fun send(nodeId: String, path: String, bytes: ByteArray) {

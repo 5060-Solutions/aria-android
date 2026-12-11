@@ -267,9 +267,12 @@ class WatchPairingController(
         clearPairing()
     }
 
-    /** The watch signed itself out: turn the switch off, unless a newer pairing exists. */
-    fun onWatchSignedOut(state: WatchPairingState) {
-        if (!store.paired || !WatchPairingRules.mustWipe(state, store.generation)) return
+    /**
+     * The watch signed itself out: turn the switch off, unless a newer pairing exists.
+     * Returns true when that unpaired the watch.
+     */
+    fun onWatchSignedOut(state: WatchPairingState): Boolean {
+        if (!store.paired || !WatchPairingRules.mustWipe(state, store.generation)) return false
         val id = store.deviceId
         clearPairing()
         if (id != null) {
@@ -281,6 +284,7 @@ class WatchPairingController(
                 }
             }
         }
+        return true
     }
 
     private fun clearPairing() {

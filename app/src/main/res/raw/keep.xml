@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nothing in code reads android_wear_capabilities: Play services reads it by name to
+     advertise this app's Data Layer capability. Resource shrinking would strip it from
+     release builds, and the phone and the watch would no longer find each other.
+     checkReleaseWearCapability fails a release build that loses it. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@array/android_wear_capabilities" />
