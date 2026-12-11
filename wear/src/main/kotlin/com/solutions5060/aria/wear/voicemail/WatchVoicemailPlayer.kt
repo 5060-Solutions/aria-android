@@ -63,6 +63,22 @@ class WatchVoicemailPlayer(context: Context) {
         }
     }
 
+    /** How far into the message playback is, in milliseconds; 0 when nothing is loaded. */
+    fun positionMs(): Int = try {
+        val mp = player
+        if (mp != null && prepared) mp.currentPosition else 0
+    } catch (_: IllegalStateException) {
+        0
+    }
+
+    /** The audio's own length in milliseconds, or 0 when nothing is loaded. */
+    fun durationMs(): Int = try {
+        val mp = player
+        if (mp != null && prepared) mp.duration.coerceAtLeast(0) else 0
+    } catch (_: IllegalStateException) {
+        0
+    }
+
     fun pause() {
         val mp = player ?: return
         if (prepared && mp.isPlaying) mp.pause()

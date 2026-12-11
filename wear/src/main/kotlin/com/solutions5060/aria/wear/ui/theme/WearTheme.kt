@@ -50,6 +50,9 @@ object AriaWearColors {
     /** Call red: End and Decline only. White on it is about 3.9:1, so it carries icons, never text. */
     val CallRed = Color(0xFFE5484D)
     val OnCallRed = Color.White
+
+    /** A missed call's title on a list row: a light red, 4.5:1 or better on the row surface (#1B211D). */
+    val MissedText = Color(0xFFFF8A8F)
 }
 
 /** WCAG 2.x contrast ratio between two colors, 1.0 (identical) to 21.0 (black on white). */

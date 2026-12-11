@@ -188,4 +188,10 @@
     <string name="wear_last_used">Last used</string>
     <string name="wear_nearby">Nearby</string>
     <string name="wear_volume_level">Volume %1$d%%</string>
+    <string name="wear_messages_chat_preview">Chat · %1$s</string>
+    <string name="wear_messages_you_preview">You: %1$s</string>
+    <string name="wear_voicemail_output_speaker">Speaker</string>
+    <string name="wear_voicemail_output_headphones">Headphones</string>
+    <string name="wear_dnd_on_summary">Calls go to voicemail</string>
+    <string name="wear_forward_off">Off</string>
 </resources>

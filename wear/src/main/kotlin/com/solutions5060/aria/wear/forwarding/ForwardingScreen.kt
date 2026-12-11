@@ -4,25 +4,30 @@ import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PhoneForwarded
+import androidx.compose.material.icons.automirrored.filled.PhoneMissed
+import androidx.compose.material.icons.filled.DoNotDisturbOn
+import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.wear.compose.foundation.lazy.AutoCenteringParams
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SplitSwitchButton
 import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
@@ -32,6 +37,8 @@ import com.solutions5060.aria.pbx.SelfServiceRepository
 import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.wear.R
 import com.solutions5060.aria.wear.account.WatchApi
+import com.solutions5060.aria.wear.ui.components.AriaScreen
+import com.solutions5060.aria.wear.ui.components.StateNote
 
 /**
  * One ForwardingViewModel for the forwarding screen and its destination picker, so the
@@ -75,48 +82,45 @@ fun ForwardingContent(
     onToggle: (type: ForwardType, forward: CallForward?, on: Boolean) -> Unit,
     onPickDestination: (ForwardType) -> Unit,
 ) {
-    // No header: the first item rests in the center, not half under the clock.
-    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val message = when {
         state.loadFailed -> stringResource(R.string.wear_forward_load_failed)
         state.error != null -> state.error.orEmpty().ifEmpty { stringResource(R.string.wear_forward_save_failed) }
         else -> null
     }
 
-    ScreenScaffold(scrollState = listState) {
-        ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth(), autoCentering = AutoCenteringParams(itemIndex = 0)) {
-            // Above the chips so a refused change shows its reason without scrolling.
-            message?.let { text ->
-                item {
+    AriaScreen(title = stringResource(R.string.wear_home_forwarding)) {
+        // Above the rows so a refused change shows its reason without scrolling.
+        message?.let { text ->
+            item { StateNote(text, onTap = if (state.loadFailed) onRetry else null, error = true) }
+        }
+        item {
+            // Checked rows take the tonal green fill, so Do Not Disturb reads as on at a glance.
+            SwitchButton(
+                checked = state.dnd == true,
+                onCheckedChange = onDnd,
+                enabled = state.dnd != null && !state.busy,
+                modifier = Modifier.fillMaxWidth(),
+                icon = { Icon(Icons.Filled.DoNotDisturbOn, contentDescription = null, modifier = Modifier.size(24.dp)) },
+                label = { Text(stringResource(R.string.wear_dnd), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                secondaryLabel = {
                     Text(
-                        text = text,
-                        modifier = Modifier.fillMaxWidth().then(if (state.loadFailed) Modifier.clickable { onRetry() } else Modifier),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center,
+                        stringResource(if (state.dnd == true) R.string.wear_dnd_on_summary else R.string.wear_forward_off),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-            }
-            item {
-                SwitchButton(
-                    checked = state.dnd == true,
-                    onCheckedChange = onDnd,
-                    enabled = state.dnd != null && !state.busy,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.wear_dnd), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                },
+            )
+        }
+        for (type in ForwardingRules.ORDER) {
+            item(key = type.wire) {
+                val forward = state.forwards.firstOrNull { it.type == type }
+                ForwardRow(
+                    type = type,
+                    forward = forward,
+                    enabled = !state.busy,
+                    onToggle = { on -> onToggle(type, forward, on) },
+                    onPick = { onPickDestination(type) },
                 )
-            }
-            for (type in ForwardingRules.ORDER) {
-                item(key = type.wire) {
-                    val forward = state.forwards.firstOrNull { it.type == type }
-                    ForwardRow(
-                        type = type,
-                        forward = forward,
-                        enabled = !state.busy,
-                        onToggle = { on -> onToggle(type, forward, on) },
-                        onPick = { onPickDestination(type) },
-                    )
-                }
             }
         }
     }
@@ -137,6 +141,11 @@ private fun ForwardRow(
             ForwardType.NO_ANSWER -> R.string.wear_forward_no_answer
         },
     )
+    val icon = when (type) {
+        ForwardType.UNCONDITIONAL -> Icons.AutoMirrored.Filled.PhoneForwarded
+        ForwardType.BUSY -> Icons.Filled.PhoneInTalk
+        ForwardType.NO_ANSWER -> Icons.AutoMirrored.Filled.PhoneMissed
+    }
     val destination = forward?.destination?.takeIf { it.isNotBlank() }?.let { PhoneFormat.display(it) }
     val secondary = when {
         destination == null -> stringResource(R.string.wear_forward_not_set)
@@ -151,8 +160,21 @@ private fun ForwardRow(
         enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
         // The title may wrap at a word ("Always / forward") but is never cut; the destination keeps to one
-        // line and ends in an ellipsis (the picker shows it whole).
-        label = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        secondaryLabel = { Text(secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        // line and ends in an ellipsis (the picker shows it whole). The split button has no icon slot,
+        // so the icon leads the label.
+        label = {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
     )
 }

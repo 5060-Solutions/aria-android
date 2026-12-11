@@ -189,4 +189,10 @@
     <string name="wear_last_used">Último usado</string>
     <string name="wear_nearby">Cerca</string>
     <string name="wear_volume_level">Volumen %1$d %%</string>
+    <string name="wear_messages_chat_preview">Chat · %1$s</string>
+    <string name="wear_messages_you_preview">Tú: %1$s</string>
+    <string name="wear_voicemail_output_speaker">Altavoz</string>
+    <string name="wear_voicemail_output_headphones">Auriculares</string>
+    <string name="wear_dnd_on_summary">Las llamadas van al buzón de voz</string>
+    <string name="wear_forward_off">Desactivado</string>
 </resources>

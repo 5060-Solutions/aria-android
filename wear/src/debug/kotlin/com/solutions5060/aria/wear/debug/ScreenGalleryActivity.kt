@@ -32,7 +32,12 @@ import com.solutions5060.aria.wear.call.TalkOnReason
 import com.solutions5060.aria.wear.call.WatchCall
 import com.solutions5060.aria.wear.call.WatchCallDirection
 import com.solutions5060.aria.wear.call.WatchCallPhase
+import com.solutions5060.aria.wear.forwarding.ForwardDestinationContent
 import com.solutions5060.aria.wear.forwarding.ForwardingContent
+import com.solutions5060.aria.wear.recents.RecentCall
+import com.solutions5060.aria.wear.recents.RecentDirection
+import com.solutions5060.aria.wear.recents.RecentsContent
+import com.solutions5060.aria.wear.recents.RecentsState
 import com.solutions5060.aria.wear.forwarding.ForwardingUiState
 import com.solutions5060.aria.wear.glance.WatchGlance
 import com.solutions5060.aria.wear.home.ForwardingSummary
@@ -177,6 +182,20 @@ class ScreenGalleryActivity : ComponentActivity() {
                 failed = OriginateState.Failed(OriginateError.entries.first()),
                 onPick = {},
             )
+            "recents" -> RecentsContent(RecentsState.Loaded(RECENTS), onOpenNumber = { _, _ -> }, onRetry = {})
+            "forward_destination" -> ForwardDestinationContent(RECENTS, refusal = null, onChoose = {}, onEnterNumber = {})
+            "voicemail_playing" -> VoicemailDetailContent(
+                message = VOICEMAILS.first(),
+                output = AudioOutput.SPEAKER,
+                playback = PlaybackState.PLAYING,
+                deleteFailed = false,
+                onBluetoothSettings = {},
+                onPlay = {},
+                onCallBack = {},
+                onDelete = {},
+                positionMs = 31_000,
+                durationMs = 74_000,
+            )
             "voicemail" -> VoicemailListContent(VoicemailState.Loaded(VOICEMAILS), onOpen = {}, onRetry = {})
             "voicemail_detail" -> VoicemailDetailContent(
                 message = VOICEMAILS.first(),
@@ -231,7 +250,7 @@ class ScreenGalleryActivity : ComponentActivity() {
                 onQuickReply = {},
                 onDictate = {},
             )
-            "thread_replying" -> ThreadContent(
+            "thread_replying", "reply" -> ThreadContent(
                 number = "+13035550199",
                 state = MESSAGES.copy(thread = THREAD, error = "Recipient has opted out"),
                 replying = true,
@@ -305,6 +324,13 @@ class ScreenGalleryActivity : ComponentActivity() {
             remoteName = "Alexandra Montgomery-Smith",
             direction = WatchCallDirection.INCOMING,
             phase = WatchCallPhase.Ringing,
+        )
+
+        val RECENTS = listOf(
+            RecentCall("r1", "Alexandra Montgomery-Smith", "+13035550142", "+13035550142", RecentDirection.IN, missed = true, startedAt = "2026-12-11T09:41:00Z"),
+            RecentCall("r2", null, "+17205550123", "+17205550123", RecentDirection.OUT, missed = false, startedAt = "2026-12-11T08:10:00Z"),
+            RecentCall("r3", "Maria Gonzalez-Whitfield", "102", "102", RecentDirection.IN, missed = false, startedAt = "2026-12-10T16:00:00Z"),
+            RecentCall("r4", null, "anonymous", null, RecentDirection.IN, missed = true, startedAt = "2026-12-09T12:00:00Z"),
         )
 
         val VOICEMAILS = listOf(
