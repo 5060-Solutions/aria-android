@@ -4,10 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,30 +13,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.wear.compose.foundation.lazy.AutoCenteringParams
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material3.Button
-import androidx.wear.compose.material3.ListHeader
-import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.Text
 import com.solutions5060.aria.messaging.DraftKeys
-import com.solutions5060.aria.messaging.MessagingJson
 import com.solutions5060.aria.messaging.MessagingRepository
 import com.solutions5060.aria.messaging.UnreadTracker
 import com.solutions5060.aria.wear.glance.update
 import com.solutions5060.aria.wear.glance.PrefsGlanceStore
 import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.wear.R
+import com.solutions5060.aria.wear.ui.components.AriaListRow
+import com.solutions5060.aria.wear.ui.components.AriaScreen
+import com.solutions5060.aria.wear.ui.components.ListAvatar
+import com.solutions5060.aria.wear.ui.components.StateNote
 import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchApi
 import kotlinx.coroutines.Dispatchers
@@ -90,90 +80,49 @@ fun MessagesContent(
     onOpenChat: (peerId: String) -> Unit,
     onRetry: () -> Unit,
 ) {
-    val conversations = remember(state.conversations) { state.allConversations() }
-    val chats = state.chats
+    val items = remember(state) { MessageList.merge(state) }
 
     if (!state.loaded) {
         Box(Modifier.fillMaxSize())
         return
     }
 
-    // No header: the first item rests in the center, not half under the clock.
-    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
-    ScreenScaffold(scrollState = listState) {
-        ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth(), autoCentering = AutoCenteringParams(itemIndex = 0)) {
-            // First, so a failed load says so without scrolling.
-            if (state.loadFailed) {
-                item {
-                    Text(
-                        text = stringResource(R.string.wear_error_load),
-                        modifier = Modifier.fillMaxWidth().clickable { onRetry() },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center,
+    AriaScreen(title = stringResource(R.string.wear_home_messages)) {
+        // First, so a failed load says so without scrolling.
+        if (state.loadFailed) {
+            item { StateNote(stringResource(R.string.wear_error_load), onTap = onRetry, error = true) }
+        }
+        // Chat is listed unless this user has no access; its failure is stated once, above the list.
+        if (state.chatAccess && state.chatFailed) {
+            item { StateNote(stringResource(R.string.wear_chat_unavailable), onTap = onRetry, error = true) }
+        }
+        if (items.isEmpty() && !state.loadFailed) {
+            item { StateNote(stringResource(R.string.wear_messages_empty)) }
+        }
+        items(items.size, key = { items[it].key }) { i ->
+            when (val item = items[i]) {
+                is MessageListItem.Sms -> {
+                    val c = item.conversation
+                    val preview = if (c.lastIsInbound) c.lastBody else stringResource(R.string.wear_messages_you_preview, c.lastBody)
+                    AriaListRow(
+                        title = PhoneFormat.display(c.remoteNumber),
+                        subtitle = preview,
+                        onClick = { onOpenThread(item.didId, c.remoteNumber) },
+                        leading = { ListAvatar(name = null, number = c.remoteNumber) },
+                        unread = item.unread,
                     )
                 }
-            }
-            if (conversations.isEmpty() && !state.loadFailed) {
-                item {
-                    Text(
-                        text = stringResource(R.string.wear_messages_empty),
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
+                is MessageListItem.Chat -> {
+                    val peer = item.peer
+                    val name = peer.name.ifBlank { peer.number }
+                    AriaListRow(
+                        title = name,
+                        subtitle = stringResource(R.string.wear_messages_chat_preview, peer.lastBody),
+                        onClick = { onOpenChat(peer.extensionId) },
+                        leading = { ListAvatar(name = peer.name, number = peer.number) },
+                        unread = item.unread,
                     )
                 }
-            }
-            items(conversations.size, key = { i -> unreadKey(conversations[i].first, conversations[i].second.remoteNumber) }) { i ->
-                val (didId, conversation) = conversations[i]
-                val weight = if (unreadKey(didId, conversation.remoteNumber) in state.unread) FontWeight.Bold else FontWeight.Normal
-                Button(
-                    onClick = { onOpenThread(didId, conversation.remoteNumber) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = {
-                        Text(PhoneFormat.display(conversation.remoteNumber), fontWeight = weight, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    },
-                    secondaryLabel = {
-                        Text(
-                            "${MessagingJson.displayTime(conversation.lastAt)} · ${conversation.lastBody}",
-                            fontWeight = weight,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-            }
-            // Chat is listed unless this user has no access; its failure or emptiness is stated under the header.
-            if (state.chatAccess) item { ListHeader { Text(stringResource(R.string.wear_messages_chat)) } }
-            if (state.chatAccess && state.chatFailed) {
-                item {
-                    Text(
-                        text = stringResource(R.string.wear_chat_unavailable),
-                        modifier = Modifier.fillMaxWidth().clickable { onRetry() },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            } else if (state.chatAccess && chats.isEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.wear_chat_empty),
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-            items(chats.size, key = { i -> "chat|" + chats[i].extensionId }) { i ->
-                val peer = chats[i]
-                val weight = if (peer.unread > 0) FontWeight.Bold else FontWeight.Normal
-                Button(
-                    onClick = { onOpenChat(peer.extensionId) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = {
-                        Text(peer.name.ifBlank { peer.number }, fontWeight = weight, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    },
-                    secondaryLabel = { Text(peer.lastBody, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
             }
         }
     }

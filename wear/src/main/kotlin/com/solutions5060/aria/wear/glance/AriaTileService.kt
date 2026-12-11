@@ -84,14 +84,17 @@ class AriaTileService : TileService() {
                 val store = PrefsGlanceStore(context)
                 val prefs = context.getSharedPreferences(EnginePrefs.NAME, Context.MODE_PRIVATE)
                 var changed = false
+                // One fetch of the recent calls serves the count and the last missed call.
+                val recents by lazy {
+                    val repo = SelfServiceRepository(WatchApi.client(context), WatchApi.auth(context))
+                    val own = WatchAccountStore(context).extensionId().orEmpty()
+                    Recents.from(repo.serverCalls(limit = RECENT_CALLS), own)
+                }
                 val refresher = GlanceRefresher(
                     store = store,
                     unreadVoicemail = { WatchVoicemailRepository(WatchApi.client(context), WatchApi.auth(context)).unreadCount() },
-                    missedSince = { since ->
-                        val repo = SelfServiceRepository(WatchApi.client(context), WatchApi.auth(context))
-                        val own = WatchAccountStore(context).extensionId().orEmpty()
-                        Recents.missedSince(Recents.from(repo.serverCalls(limit = RECENT_CALLS), own), since)
-                    },
+                    missedSince = { since -> Recents.missedSince(recents, since) },
+                    lastMissed = { LastMissed.of(Recents.lastMissed(recents)) },
                     // Messages are counted when the Messages screen loads; the tile shows that count.
                     unreadMessages = { store.load().unreadMessages },
                     onChanged = { changed = true },

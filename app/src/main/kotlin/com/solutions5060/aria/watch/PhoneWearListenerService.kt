@@ -11,6 +11,8 @@ class PhoneWearListenerService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         val controller = WatchPairing.controller(this)
         when (event.path) {
+            WatchPaths.CALL_TAKE_RESULT ->
+                WatchCallTakeResult.fromBytes(event.data)?.let { WatchHandoff.results.tryEmit(it) }
             WatchPaths.PAIR_RESULT ->
                 controller.onPairResult(WatchPairResult.fromBytes(event.data) ?: return)
             WatchPaths.WATCH_SIGNED_OUT -> {

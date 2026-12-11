@@ -44,6 +44,16 @@ object Recents {
     fun missedSince(recents: List<RecentCall>, sinceIso: String?): Int =
         recents.count { it.missed && (sinceIso == null || isAfter(it.startedAt, sinceIso)) }
 
+    /** The most recent missed inbound call, or null when there is none. */
+    fun lastMissed(recents: List<RecentCall>): RecentCall? =
+        recents.filter { it.missed }.maxWithOrNull(compareBy { instant(it.startedAt) })
+
+    private fun instant(iso: String): java.time.Instant = try {
+        OffsetDateTime.parse(iso).toInstant()
+    } catch (_: java.time.format.DateTimeParseException) {
+        java.time.Instant.EPOCH
+    }
+
     /** The user part of a SIP or tel URI, without scheme, display name or parameters. */
     private fun userPart(uri: String): String? {
         var s = uri.trim()

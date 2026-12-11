@@ -65,4 +65,18 @@ class CallPushTest {
         assertNull(CallPush.forWatch(data, hasAccount = false))
         assertEquals("t1", CallPush.forWatch(data, hasAccount = true)?.callToken)
     }
+
+    @Test
+    fun readsTheMoveMarkerInBothSpellings() {
+        val base = mapOf("callToken" to "t1", "callerUri" to "sip:102@pbx")
+        val camel = CallPush.from(base + mapOf("moveId" to "m-1", "moveFrom" to "Pixel 9 Pro"))!!
+        assertEquals("m-1", camel.moveId)
+        assertEquals("Pixel 9 Pro", camel.moveFrom)
+        val snake = CallPush.from(base + mapOf("move_id" to "m-2", "move_from" to "Desk"))!!
+        assertEquals("m-2", snake.moveId)
+        assertEquals("Desk", snake.moveFrom)
+        val none = CallPush.from(base + mapOf("moveId" to " "))!!
+        assertNull(none.moveId)
+        assertNull(none.moveFrom)
+    }
 }

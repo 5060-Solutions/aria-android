@@ -115,4 +115,17 @@ class RecentsTest {
         assertEquals("alice", dial(fromUri = "\"Alice\" <sip:alice@pbx>").dialable)
         assertEquals("bob", dial(fromUri = "sips:bob@pbx").dialable)
     }
+
+    @Test fun lastMissedIsTheNewestMissedInboundCall() {
+        val calls = listOf(
+            call(fromNumber = "+13035550100", fromName = "Ann", answeredAt = null, disposition = "no_answer", startedAt = "2026-12-01T09:00:00Z"),
+            call(fromNumber = "+13035550101", fromName = "Bo", answeredAt = null, disposition = "no_answer", startedAt = "2026-12-01T11:00:00Z"),
+            call(fromNumber = "+13035550102", fromName = "Cy", startedAt = "2026-12-01T12:00:00Z"),
+        )
+        assertEquals("Bo", Recents.lastMissed(Recents.from(calls, "101"))?.name)
+    }
+
+    @Test fun lastMissedIsNullWithoutMissedCalls() {
+        assertNull(Recents.lastMissed(Recents.from(listOf(call(fromNumber = "+13035550100")), "101")))
+    }
 }

@@ -37,13 +37,38 @@ private val WearColors = ColorScheme(
     onSurfaceVariant = Color(0xFFC8D2C9),
     outline = Color(0xFF8A938C),
     outlineVariant = Color(0xFF404943),
-    background = Color(0xFF0F1511),
+    background = Color(0xFF000000),
     onBackground = Color(0xFFE8EDE8),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD6),
 )
+
+/** Watch-only tokens that Wear Material 3 has no role for. */
+object AriaWearColors {
+    /** Call red: End and Decline only. White on it is about 3.9:1, so it carries icons, never text. */
+    val CallRed = Color(0xFFE5484D)
+    val OnCallRed = Color.White
+
+    /** A missed call's title on a list row: a light red, 4.5:1 or better on the row surface (#1B211D). */
+    val MissedText = Color(0xFFFF8A8F)
+}
+
+/** WCAG 2.x contrast ratio between two colors, 1.0 (identical) to 21.0 (black on white). */
+object Contrast {
+    private fun channel(c: Float): Double =
+        if (c <= 0.03928f) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+
+    private fun luminance(c: Color): Double =
+        0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue)
+
+    fun ratio(fg: Color, bg: Color): Double {
+        val a = luminance(fg)
+        val b = luminance(bg)
+        return (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
+    }
+}
 
 /** The watch is always dark: there is no light scheme. */
 @Composable

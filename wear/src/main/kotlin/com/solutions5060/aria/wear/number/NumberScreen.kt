@@ -1,23 +1,38 @@
 package com.solutions5060.aria.wear.number
 
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.runtime.Composable
+import com.solutions5060.aria.wear.ui.components.AriaTimeText
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Message
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material3.Button
-import androidx.wear.compose.material3.FilledTonalButton
+import androidx.compose.ui.unit.dp
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.wear.R
+import com.solutions5060.aria.wear.call.CallAvatar
+import com.solutions5060.aria.wear.call.CallSubline
+import com.solutions5060.aria.wear.call.CallerName
+import com.solutions5060.aria.wear.ui.components.AriaEdgeButton
 
-/** Call is tap = [onCall], long-press = [onQuickCall]. Message shows only when [onMessage] is given. */
+/**
+ * One number: initials, the name (two lines at most) and number, a Message chip when
+ * [onMessage] is given, and Call as the edge button: tap = [onCall], long-press = [onQuickCall].
+ */
 @Composable
 fun NumberScreen(
     number: String,
@@ -27,45 +42,46 @@ fun NumberScreen(
     onMessage: (() -> Unit)?,
 ) {
     val formatted = PhoneFormat.display(number)
-    val listState = rememberScalingLazyListState()
-    ScreenScaffold(scrollState = listState) {
-        ScalingLazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxWidth(),
+    // A fixed layout rather than a list: in a list the edge button only shows once the content is
+    // scrolled to its end, and on a 41 mm round Call must be in view at once.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val side = maxWidth
+        val small = side < 200.dp
+        AriaTimeText()
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(start = side * 0.1f, end = side * 0.1f, top = side * 0.12f, bottom = 62.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            item {
-                Text(
-                    text = if (name.isNullOrEmpty()) formatted else name,
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+            // On a 41 mm round the name needs the avatar's room to keep its two lines.
+            if (!small) {
+                CallAvatar(name = name, number = number, size = 36.dp)
+                Spacer(Modifier.height(2.dp))
+            }
+            CallerName(if (name.isNullOrEmpty()) formatted else name, Modifier.weight(1f, fill = false))
+            if (!name.isNullOrEmpty()) CallSubline(formatted)
+            if (onMessage != null) {
+                Spacer(Modifier.height(4.dp))
+                CompactButton(
+                    onClick = onMessage,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    icon = { Icon(Icons.AutoMirrored.Filled.Message, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    label = { Text(stringResource(R.string.wear_message)) },
                 )
             }
-            if (!name.isNullOrEmpty()) {
-                item {
-                    Text(
-                        text = formatted,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                    )
-                }
-            }
-            item {
-                Button(onClick = onCall, onLongClick = onQuickCall, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.wear_call))
-                }
-            }
-            if (onMessage != null) {
-                item {
-                    FilledTonalButton(onClick = onMessage, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.wear_message))
-                    }
-                }
-            }
         }
+        AriaEdgeButton(
+            text = stringResource(R.string.wear_call),
+            icon = Icons.Filled.Call,
+            onClick = onCall,
+            onLongClick = onQuickCall,
+            onLongClickLabel = stringResource(R.string.wear_call_quick),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 }

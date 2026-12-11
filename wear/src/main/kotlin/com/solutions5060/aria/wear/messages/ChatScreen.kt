@@ -1,42 +1,34 @@
 package com.solutions5060.aria.wear.messages
 
 import android.app.Application
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.Text
 import com.solutions5060.aria.messaging.DraftKeys
 import com.solutions5060.aria.messaging.MessagingJson
 import com.solutions5060.aria.service.PbxApiClient
 import com.solutions5060.aria.wear.R
+import com.solutions5060.aria.wear.ui.components.AriaEdgeButton
+import com.solutions5060.aria.wear.ui.components.AriaScreen
+import com.solutions5060.aria.wear.ui.components.StateNote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -178,12 +170,16 @@ fun ChatScreen(peerId: String) {
         problem = problem,
         onRetry = { model.open(peerId) },
         onStartReply = { replying = true },
+        onCancelReply = {
+            replying = false
+            problem = null
+        },
         onQuickReply = ::submit,
         onDictate = { dictate.launch(ReplyInput.intent(context, prompt)) },
     )
 }
 
-/** The conversation as drawn, resting on Reply once messages are in. */
+/** The conversation as drawn, resting on the newest message with Reply below. */
 @Composable
 fun ChatContent(
     peerId: String,
@@ -195,57 +191,33 @@ fun ChatContent(
     onStartReply: () -> Unit,
     onQuickReply: (String) -> Unit,
     onDictate: () -> Unit,
+    onCancelReply: () -> Unit = {},
 ) {
-    val listState = rememberScalingLazyListState()
-    // The Reply item (and the reason a send failed, just above it) follows the header and the messages.
-    val replyIndex = (if (state.loadFailed) 1 else 0) + 1 + state.messages.size
-    LaunchedEffect(state.messages.size, state.error) {
-        if (state.messages.isNotEmpty()) listState.scrollToItem(replyIndex)
+    BackHandler(enabled = replying, onBack = onCancelReply)
+    if (replying) {
+        ReplyContent(problem = problem, onQuickReply = onQuickReply, onDictate = onDictate)
+        return
     }
-    ScreenScaffold(scrollState = listState) {
-        ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (state.loadFailed) item { Failure(stringResource(R.string.wear_error_load), onTap = onRetry) }
-            item {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            items(state.messages.size, key = { state.messages[it].id }) { i ->
-                val message = state.messages[i]
-                val mine = message.fromExtensionId != peerId
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = if (mine) 16.dp else 0.dp, end = if (mine) 0.dp else 16.dp)
-                        .background(
-                            if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                            RoundedCornerShape(12.dp),
-                        )
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(message.body, style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        MessagingJson.displayTime(message.createdAt),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            replyItems(
-                sending = state.sending,
-                error = state.error,
-                noTenant = state.noTenant,
-                replying = replying,
-                problem = problem,
-                onStart = onStartReply,
-                onQuickReply = onQuickReply,
-                onDictate = onDictate,
-            )
+    val listState = rememberScalingLazyListState()
+    val itemCount = (if (state.loadFailed) 1 else 0) + state.messages.size +
+        (if (state.error != null) 1 else 0) + (if (state.sending) 1 else 0)
+    LaunchedEffect(state.messages.size, state.error, state.sending) {
+        if (itemCount > 0) listState.scrollToItem(itemCount - 1)
+    }
+    AriaScreen(
+        title = title,
+        edgeButton = if (!state.sending) {
+            { AriaEdgeButton(text = stringResource(R.string.wear_reply), icon = Icons.AutoMirrored.Filled.Reply, onClick = onStartReply) }
+        } else {
+            null
+        },
+        listState = listState,
+    ) {
+        if (state.loadFailed) item { StateNote(stringResource(R.string.wear_error_load), onTap = onRetry, error = true) }
+        items(state.messages.size, key = { state.messages[it].id }) { i ->
+            val message = state.messages[i]
+            Bubble(text = message.body, outbound = message.fromExtensionId != peerId)
         }
+        sendStatusItems(sending = state.sending, error = state.error, noTenant = state.noTenant)
     }
 }

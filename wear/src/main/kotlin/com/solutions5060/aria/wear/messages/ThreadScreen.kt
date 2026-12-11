@@ -1,11 +1,17 @@
 package com.solutions5060.aria.wear.messages
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,15 +28,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.Text
 import com.solutions5060.aria.messaging.DeliveryStatus
 import com.solutions5060.aria.messaging.MessageNumbers
@@ -39,6 +45,9 @@ import com.solutions5060.aria.messaging.PhoneLinks
 import com.solutions5060.aria.messaging.ThreadMessage
 import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.wear.R
+import com.solutions5060.aria.wear.ui.components.AriaEdgeButton
+import com.solutions5060.aria.wear.ui.components.AriaScreen
+import com.solutions5060.aria.wear.ui.components.StateNote
 
 /** One line of the thread: a message, or a number found in the message above it. */
 private sealed interface ThreadRow {
@@ -97,12 +106,16 @@ fun ThreadScreen(didId: String, number: String, onCall: (String) -> Unit) {
         onRetry = { model.openThread(didId, number) },
         onCall = onCall,
         onStartReply = { replying = true },
+        onCancelReply = {
+            replying = false
+            problem = null
+        },
         onQuickReply = ::submit,
         onDictate = { dictate.launch(ReplyInput.intent(context, prompt)) },
     )
 }
 
-/** The thread as drawn from [state]'s thread, resting on Reply once messages are in. */
+/** The thread as drawn from [state]'s thread, resting on the newest message with Reply below. */
 @Composable
 fun ThreadContent(
     number: String,
@@ -114,52 +127,49 @@ fun ThreadContent(
     onStartReply: () -> Unit,
     onQuickReply: (String) -> Unit,
     onDictate: () -> Unit,
+    onCancelReply: () -> Unit = {},
 ) {
+    BackHandler(enabled = replying, onBack = onCancelReply)
+    if (replying) {
+        ReplyContent(problem = problem, onQuickReply = onQuickReply, onDictate = onDictate)
+        return
+    }
     val thread = state.thread
     val rows = remember(thread) { thread?.let { rowsOf(it.messages) }.orEmpty() }
     val listState = rememberScalingLazyListState()
+    // A short code cannot be replied to.
+    val canReply = !MessageNumbers.isShortCode(number)
+    val itemCount = (if (state.threadLoadFailed) 1 else 0) + rows.size +
+        (if (state.error != null) 1 else 0) + (if (state.sending) 1 else 0)
     // The newest message is at the bottom: start there.
-    // The Reply item (and the reason a send failed, just above it) is the first one after the
-    // header and the messages; the header is item 0 and a failed load adds one before it.
-    val replyIndex = (if (state.threadLoadFailed) 1 else 0) + 1 + rows.size
-    LaunchedEffect(rows.size, state.error) {
-        if (rows.isNotEmpty()) listState.scrollToItem(replyIndex)
+    LaunchedEffect(rows.size, state.error, state.sending) {
+        if (itemCount > 0) listState.scrollToItem(itemCount - 1)
     }
-    ScreenScaffold(scrollState = listState) {
-        ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (state.threadLoadFailed) {
-                item { Failure(stringResource(R.string.wear_error_load), onTap = onRetry) }
-            }
-            item {
-                Text(
-                    text = PhoneFormat.display(number),
-                    style = MaterialTheme.typography.titleSmall,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            items(rows.size, key = { rows[it].key }) { i ->
-                when (val row = rows[i]) {
-                    is ThreadRow.Message -> MessageBubble(row.message)
-                    is ThreadRow.Link -> FilledTonalButton(onClick = { onCall(row.number) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("${stringResource(R.string.wear_call)} ${PhoneFormat.display(row.number)}", maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
+    AriaScreen(
+        title = PhoneFormat.display(number),
+        edgeButton = if (canReply && !state.sending) {
+            { AriaEdgeButton(text = stringResource(R.string.wear_reply), icon = Icons.AutoMirrored.Filled.Reply, onClick = onStartReply) }
+        } else {
+            null
+        },
+        listState = listState,
+    ) {
+        if (state.threadLoadFailed) {
+            item { StateNote(stringResource(R.string.wear_error_load), onTap = onRetry, error = true) }
+        }
+        items(rows.size, key = { rows[it].key }) { i ->
+            when (val row = rows[i]) {
+                is ThreadRow.Message -> MessageBubble(row.message)
+                is ThreadRow.Link -> FilledTonalButton(
+                    onClick = { onCall(row.number) },
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = { Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                ) {
+                    Text("${stringResource(R.string.wear_call)} ${PhoneFormat.display(row.number)}", maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            // A short code cannot be replied to.
-            if (!MessageNumbers.isShortCode(number)) {
-                replyItems(
-                    sending = state.sending,
-                    error = state.error,
-                    replying = replying,
-                    problem = problem,
-                    onStart = onStartReply,
-                    onQuickReply = onQuickReply,
-                    onDictate = onDictate,
-                )
-            }
         }
+        sendStatusItems(sending = state.sending, error = state.error)
     }
 }
 
@@ -168,78 +178,101 @@ internal fun notSentText(reason: String): String =
     if (reason.isEmpty()) stringResource(R.string.wear_message_failed_generic) else stringResource(R.string.wear_message_failed, reason)
 
 @Composable
-internal fun Failure(text: String, onTap: (() -> Unit)? = null) {
-    Text(
-        text = text,
-        modifier = Modifier.fillMaxWidth().let { if (onTap != null) it.clickable { onTap() } else it },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
-        textAlign = TextAlign.Center,
+private fun MessageBubble(message: ThreadMessage) {
+    Bubble(
+        text = message.body.ifEmpty { "…" },
+        outbound = message.outbound,
+        failure = if (message.status == DeliveryStatus.FAILED) notSentText(message.errorMessage.orEmpty()) else null,
     )
 }
 
+/**
+ * One chat bubble: inbound (#252B27) on the left, outbound (#005138) on the right, each hugging
+ * its text. A [failure] reads in light red under the bubble, on black.
+ */
 @Composable
-private fun MessageBubble(message: ThreadMessage) {
-    val failed = message.status == DeliveryStatus.FAILED
+internal fun Bubble(text: String, outbound: Boolean, failure: String? = null) {
+    val scheme = MaterialTheme.colorScheme
     Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = if (message.outbound) 16.dp else 0.dp, end = if (message.outbound) 0.dp else 16.dp)
-            .background(
-                if (message.outbound) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                RoundedCornerShape(12.dp),
-            )
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (outbound) Alignment.End else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(message.body.ifEmpty { "…" }, style = MaterialTheme.typography.bodySmall)
         Text(
-            text = if (failed) {
-                notSentText(message.errorMessage.orEmpty())
-            } else {
-                MessagingJson.displayTime(message.createdAt)
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            text = text,
+            modifier = Modifier
+                .background(
+                    if (outbound) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                    RoundedCornerShape(16.dp),
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            color = if (outbound) scheme.onPrimaryContainer else scheme.onSurface,
+            fontSize = 14.sp,
         )
+        if (failure != null) {
+            Text(
+                text = failure,
+                modifier = Modifier.padding(horizontal = 4.dp),
+                color = scheme.error,
+                fontSize = 12.sp,
+                textAlign = if (outbound) TextAlign.End else TextAlign.Start,
+            )
+        }
     }
 }
 
-/** Reply, then the quick replies above dictation and the keyboard. Shared by SMS threads and chat. */
-internal fun ScalingLazyListScope.replyItems(
-    sending: Boolean,
-    error: String?,
-    replying: Boolean,
-    problem: Int?,
-    onStart: () -> Unit,
-    onQuickReply: (String) -> Unit,
-    onDictate: () -> Unit,
-    noTenant: Boolean = false,
-) {
-    // Beside Reply, where the list rests, so a refusal is read without scrolling.
+/** The send in progress, or why the last one failed, after the newest message. */
+internal fun ScalingLazyListScope.sendStatusItems(sending: Boolean, error: String?, noTenant: Boolean = false) {
     error?.let {
-        item { Failure(if (noTenant) stringResource(R.string.wear_chat_not_set_up) else notSentText(it)) }
+        item { StateNote(if (noTenant) stringResource(R.string.wear_chat_not_set_up) else notSentText(it), error = true) }
     }
-    when {
-        sending -> item {
-            Text(stringResource(R.string.wear_message_sending), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-        }
-        !replying -> item {
-            Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.wear_reply)) }
-        }
-        else -> {
-            problem?.let { item { Failure(stringResource(it)) } }
-            items(QuickReplies.DEFAULTS.size, key = { "quick|$it" }) { i ->
-                val text = stringResource(QuickReplies.DEFAULTS[i])
-                FilledTonalButton(onClick = { onQuickReply(text) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+    if (sending) item { StateNote(stringResource(R.string.wear_message_sending)) }
+}
+
+/**
+ * The reply screen: dictation or the keyboard first (the primary action), then quick replies.
+ * Shared by SMS threads and chat.
+ */
+@Composable
+internal fun ReplyContent(problem: Int?, onQuickReply: (String) -> Unit, onDictate: () -> Unit) {
+    val quick = QuickReplies.DEFAULTS.map { stringResource(it) }
+    AriaScreen(title = stringResource(R.string.wear_reply)) {
+        item {
+            Button(
+                onClick = onDictate,
+                modifier = Modifier.fillMaxWidth(),
+                icon = { Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(20.dp)) },
+            ) {
+                Text(stringResource(R.string.wear_reply_dictate), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            item {
-                Button(onClick = onDictate, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.wear_reply_dictate), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        problem?.let { item { StateNote(stringResource(it), error = true) } }
+        var i = 0
+        while (i < quick.size) {
+            val text = quick[i]
+            // Two short answers (Yes, No) share a row; the rest take the full width.
+            val next = quick.getOrNull(i + 1)
+            if (text.length <= SHORT_REPLY && next != null && next.length <= SHORT_REPLY) {
+                item(key = "quick|$i") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        QuickChip(text, onQuickReply, Modifier.weight(1f))
+                        QuickChip(next, onQuickReply, Modifier.weight(1f))
+                    }
                 }
+                i += 2
+            } else {
+                item(key = "quick|$i") { QuickChip(text, onQuickReply, Modifier.fillMaxWidth()) }
+                i += 1
             }
         }
+    }
+}
+
+private const val SHORT_REPLY = 4
+
+@Composable
+private fun QuickChip(text: String, onQuickReply: (String) -> Unit, modifier: Modifier) {
+    FilledTonalButton(onClick = { onQuickReply(text) }, modifier = modifier) {
+        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }

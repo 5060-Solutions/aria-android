@@ -1,5 +1,7 @@
 package com.solutions5060.aria.wear.call
 
+import com.solutions5060.aria.move.PendingMove
+import com.solutions5060.aria.watch.WatchCallTake
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,6 +83,47 @@ class WatchCallStepsTest {
             WatchCallEvent.Failed(WatchEndReason.FAILED),
             WatchCallSteps.pushFailure("incoming-t1", MobileException.GatewayException("500")),
         )
+    }
+
+    @Test
+    fun theWatchsOwnMoveIsNeverLeftSilentlyRinging() {
+        // No ring and no Answer to try again: a move the engine was not told about ends, with a reason.
+        assertEquals(
+            WatchCallEvent.Failed(WatchEndReason.NO_NETWORK),
+            WatchCallSteps.pushFailure("incoming-t1", MobileException.NetworkException("down"), accepting = true),
+        )
+        assertEquals(
+            WatchCallEvent.Failed(WatchEndReason.NO_NETWORK),
+            WatchCallSteps.pushFailure("incoming-t1", IOException("reset"), accepting = true),
+        )
+        assertEquals(
+            WatchCallEvent.Engine("incoming-t1", CallState.ENDED, EndReason.CALLER_CANCELLED),
+            WatchCallSteps.pushFailure("incoming-t1", MobileException.CallFailed("no call offer"), accepting = true),
+        )
+        assertEquals(
+            WatchCallEvent.Failed(WatchEndReason.FAILED),
+            WatchCallSteps.pushFailure("incoming-t1", MobileException.GatewayException("500"), accepting = true),
+        )
+    }
+
+    private val take = WatchCallTake(null, "+13035550142", "Alex", null, "Pixel 9 Pro")
+
+    @Test
+    fun aMovePushForTheCallBeingPulledWaitsForThePullsRequest() {
+        // The PBX can send its INVITE before the move request's answer reaches the watch.
+        assertTrue(WatchCallSteps.waitsForPull("m-1", "sip:+13035550142@pbx", pending = null, pulling = take))
+        assertTrue(WatchCallSteps.waitsForPull("m-1", "sip:3035550142@pbx", PendingMove("m-0", "c0", null, 0L), take))
+    }
+
+    @Test
+    fun anyOtherPushDoesNotWaitForThePull() {
+        // Not a move, or no pull under way: decided at once.
+        assertFalse(WatchCallSteps.waitsForPull(null, "sip:+13035550142@pbx", null, take))
+        assertFalse(WatchCallSteps.waitsForPull("m-1", "sip:+13035550142@pbx", null, null))
+        // Another caller's move (a desk phone's): rings at once, labeled.
+        assertFalse(WatchCallSteps.waitsForPull("m-1", "sip:+13035550199@pbx", null, take))
+        // The request already came back: the pending move decides.
+        assertFalse(WatchCallSteps.waitsForPull("M-1", "sip:+13035550142@pbx", PendingMove("m-1", "c1", null, 0L), take))
     }
 
     @Test

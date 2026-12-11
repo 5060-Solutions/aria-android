@@ -10,6 +10,10 @@ data class CallPush(
     val gatewayUrl: String,
     /** The PBX ringing the watch so the user can place a call from it; dial only on its REFER. */
     val originate: OriginatePush?,
+    /** `X-Aria-Move`: the PBX is moving one of the user's calls here; the id of that move. */
+    val moveId: String? = null,
+    /** The device the call is moving from, for "Moving call from …". */
+    val moveFrom: String? = null,
 ) {
     companion object {
         private const val DEFAULT_GATEWAY_URL = "https://push.ariaroute.com"
@@ -23,6 +27,8 @@ data class CallPush(
                 callerName = (data["callerName"] ?: data["caller_name"])?.ifBlank { null },
                 gatewayUrl = data["gatewayUrl"] ?: data["gateway_url"] ?: DEFAULT_GATEWAY_URL,
                 originate = OriginatePush.from(data),
+                moveId = (data["moveId"] ?: data["move_id"])?.trim()?.ifEmpty { null },
+                moveFrom = (data["moveFrom"] ?: data["move_from"])?.trim()?.ifEmpty { null },
             )
         }
 

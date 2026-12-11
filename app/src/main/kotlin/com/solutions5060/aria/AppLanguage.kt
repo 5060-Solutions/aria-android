@@ -2,8 +2,10 @@ package com.solutions5060.aria
 
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.ConfigurationCompat
 import androidx.core.os.LocaleListCompat
 import java.util.Locale
 
@@ -32,6 +34,17 @@ object AppLanguage {
     /** Current choice: a tag from [TAGS], or null for System default. */
     fun current(): String? =
         indexOf(AppCompatDelegate.getApplicationLocales().toLanguageTags())?.let { TAGS[it] }
+
+    /**
+     * The language the app shows: [chosen] (from [TAGS]), else the first of the system's
+     * languages ([systemTags], a comma-separated list) that the app has, else null.
+     */
+    fun effective(chosen: String?, systemTags: String): String? =
+        chosen ?: systemTags.split(',').firstNotNullOfOrNull { tag -> indexOf(tag.trim())?.let { TAGS[it] } }
+
+    /** The language the app shows now, for the watch, which follows it. */
+    fun effective(): String? =
+        effective(current(), ConfigurationCompat.getLocales(Resources.getSystem().configuration).toLanguageTags())
 
     /** Null is System default. Recreates the running activities. */
     fun set(tag: String?) {

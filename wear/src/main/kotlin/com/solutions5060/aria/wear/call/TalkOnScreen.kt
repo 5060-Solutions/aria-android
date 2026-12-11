@@ -1,6 +1,8 @@
 package com.solutions5060.aria.wear.call
 
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -8,26 +10,28 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material3.Button
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import com.solutions5060.aria.move.MoveDevice
 import com.solutions5060.aria.originate.OriginateState
 import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.wear.R
 import com.solutions5060.aria.wear.status.WatchStatus
+import com.solutions5060.aria.wear.ui.components.AriaScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -49,10 +53,12 @@ fun TalkOnScreen(destination: String, onRoute: (CallRoute) -> Unit, quick: Boole
     var awaitingList by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<TalkOnReason?>(null) }
     var noteLabel by remember { mutableStateOf("") }
+    var lastUsed by remember { mutableStateOf<TalkOn?>(null) }
 
     // The emergency check runs first and needs neither the watch status nor the PBX.
     LaunchedEffect(Unit) {
         val last = withContext(Dispatchers.IO) { store.load() }
+        lastUsed = last
         val quickPick = quick && !watchDisabled
         var step = TalkOnEntry.start(destination, quickPick, last, null, WatchEmergency::isEmergency)
         if (step == TalkOnStart.Go(CallRoute.Emergency(destination))) {
@@ -107,6 +113,8 @@ fun TalkOnScreen(destination: String, onRoute: (CallRoute) -> Unit, quick: Boole
         note = note,
         noteLabel = noteLabel,
         failed = state as? OriginateState.Failed,
+        lastUsed = lastUsed,
+        devices = devices,
     ) { option ->
         val route = CallRouter.chosen(destination, option.target, devices, WatchEmergency::isEmergency)
         when (route) {
@@ -123,7 +131,11 @@ fun TalkOnScreen(destination: String, onRoute: (CallRoute) -> Unit, quick: Boole
     }
 }
 
-/** The picker as drawn: [options] in order, [note] in red above them, [failed] (the device list did not load) below. */
+/**
+ * The picker as drawn: [options] in order (each with its device icon; "Last used" with a check
+ * on the remembered choice, "Nearby" on a device the PBX says is near, the reason on one that
+ * cannot be used), [note] in red above them, [failed] (the device list did not load) below.
+ */
 @Composable
 fun TalkOnContent(
     destination: String,
@@ -131,74 +143,83 @@ fun TalkOnContent(
     note: TalkOnReason?,
     noteLabel: String,
     failed: OriginateState.Failed?,
+    lastUsed: TalkOn? = null,
+    devices: List<MoveDevice> = emptyList(),
     onPick: (TalkOnOption) -> Unit,
 ) {
-    val listState = rememberScalingLazyListState()
-    ScreenScaffold(scrollState = listState) {
-        ScalingLazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+    AriaScreen(title = stringResource(R.string.wear_talk_on)) {
+        item {
+            Text(
+                text = PhoneFormat.display(destination),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        note?.let { reason ->
             item {
                 Text(
-                    text = stringResource(R.string.wear_talk_on),
-                    style = MaterialTheme.typography.titleMedium,
+                    text = reasonText(reason, noteLabel),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center,
                 )
             }
+        }
+        // The watch can always be offered at once; devices appear when the PBX has answered.
+        items(options) { option ->
+            val device = (option.target as? TalkOn.Device)?.let { target -> devices.firstOrNull { it.registrationId == target.registrationId } }
+            OptionRow(
+                option = option,
+                last = option.target == lastUsed,
+                nearby = device?.nearby == true,
+                userAgent = device?.userAgent,
+            ) { onPick(option) }
+        }
+        failed?.let { failure ->
             item {
                 Text(
-                    text = PhoneFormat.display(destination),
+                    text = originateErrorText(failure.error, failure.detail),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-            }
-            note?.let { reason ->
-                item {
-                    Text(
-                        text = reasonText(reason, noteLabel),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-            // The watch can always be offered at once; devices appear when the PBX has answered.
-            items(options) { option -> OptionButton(option) { onPick(option) } }
-            failed?.let { failure ->
-                item {
-                    Text(
-                        text = originateErrorText(failure.error, failure.detail),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
             }
         }
     }
 }
 
 @Composable
-private fun OptionButton(option: TalkOnOption, onClick: () -> Unit) {
+private fun OptionRow(option: TalkOnOption, last: Boolean, nearby: Boolean, userAgent: String?, onClick: () -> Unit) {
     val label = when (val target = option.target) {
         TalkOn.Watch -> stringResource(R.string.wear_talk_on_watch)
         is TalkOn.Device -> target.label
     }
-    Button(
-        onClick = onClick,
-        enabled = option.enabled,
-        modifier = Modifier.fillMaxWidth(),
-        secondaryLabel = option.reason?.let { reason ->
-            { Text(reasonText(reason, label), maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        },
-    ) {
-        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val kind = if (option.target == TalkOn.Watch) DeviceKind.WATCH else DeviceKinds.of(label, userAgent)
+    val subtitle = when {
+        option.reason != null -> reasonText(option.reason, label)
+        last && option.enabled -> stringResource(R.string.wear_last_used)
+        nearby -> stringResource(R.string.wear_nearby)
+        else -> null
     }
+    val chosen = last && option.enabled
+    CallRow(
+        title = label,
+        subtitle = subtitle,
+        icon = deviceIcon(kind),
+        onClick = onClick,
+        emphasized = chosen,
+        enabled = option.enabled,
+        trailing = if (chosen) {
+            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(22.dp)) }
+        } else {
+            null
+        },
+        modifier = Modifier.semantics { selected = chosen },
+    )
 }
 
 @Composable

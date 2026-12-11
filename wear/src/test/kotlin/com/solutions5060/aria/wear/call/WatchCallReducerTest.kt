@@ -1,5 +1,8 @@
 package com.solutions5060.aria.wear.call
 
+import com.solutions5060.aria.move.CallMovePolicy
+import com.solutions5060.aria.move.MoveDecision
+import com.solutions5060.aria.move.PendingMove
 import com.solutions5060.aria.originate.OriginatePush
 import com.solutions5060.aria.originate.ReferOutcome
 import org.junit.Assert.assertEquals
@@ -218,5 +221,117 @@ class WatchCallReducerTest {
         assertTrue(reduce(call, WatchCallEvent.Muted(true)).call!!.muted)
         // Events for some other call are ignored.
         assertEquals(call, reduce(call, WatchCallEvent.Engine("other", CallState.ENDED, EndReason.REMOTE_HANGUP)).call)
+    }
+
+    // ── Moves to the watch ──────────────────────────────────────────
+
+    private fun movePush(moveId: String? = "m-1", from: String? = "Pixel 9 Pro") =
+        push().copy(moveId = moveId, moveFrom = from)
+
+    @Test
+    fun theWatchsOwnMoveIsAcceptedWithoutRinging() {
+        val update = reduce(null, WatchCallEvent.Push(movePush(), MoveDecision.AutoAnswer(5_000L)))
+        val call = update.call!!
+        assertTrue(call.movedHere)
+        assertEquals("Pixel 9 Pro", call.movingFrom)
+        assertEquals(5_000L, call.originalStartMillis)
+        assertEquals(listOf<WatchCallEffect>(WatchCallEffect.AcceptMove(call)), update.effects)
+        assertFalse(update.effects.any { it is WatchCallEffect.ShowIncoming })
+        // Accepting it goes straight to connecting, like Answer.
+        val connecting = reduce(call, WatchCallEvent.Answer).call!!
+        assertEquals(WatchCallPhase.Connecting, connecting.phase)
+        assertTrue(connecting.movedHere)
+    }
+
+    @Test
+    fun anotherDevicesMoveRingsLabeled() {
+        val update = reduce(null, WatchCallEvent.Push(movePush(from = "Desk phone"), MoveDecision.RingMoving))
+        val call = update.call!!
+        assertEquals("Desk phone", call.movingFrom)
+        assertFalse(call.movedHere)
+        assertEquals(listOf<WatchCallEffect>(WatchCallEffect.ShowIncoming(call)), update.effects)
+    }
+
+    @Test
+    fun aMoveFromAnUnknownDeviceRingsWithAnEmptyLabel() {
+        val call = reduce(null, WatchCallEvent.Push(movePush(from = null), MoveDecision.RingMoving)).call!!
+        assertEquals("", call.movingFrom)
+    }
+
+    @Test
+    fun aFailedOwnMoveIsRefusedNotRungOrMissed() {
+        val update = reduce(null, WatchCallEvent.Push(movePush(), MoveDecision.Reject))
+        assertNull(update.call)
+        assertEquals(listOf<WatchCallEffect>(WatchCallEffect.RejectBusy("token1")), update.effects)
+    }
+
+    @Test
+    fun anOfferThatNamesTheOwnMoveStopsTheRingAndAccepts() {
+        val ringing = ringing()
+        val update = reduce(ringing, WatchCallEvent.MoveOffer("token1", MoveDecision.AutoAnswer(null), "Pixel 9 Pro"))
+        val call = update.call!!
+        assertTrue(call.movedHere)
+        assertEquals(listOf(WatchCallEffect.StopRinging, WatchCallEffect.AcceptMove(call)), update.effects)
+    }
+
+    @Test
+    fun anOfferForAnotherCallChangesNothing() {
+        val ringing = ringing()
+        val update = reduce(ringing, WatchCallEvent.MoveOffer("other", MoveDecision.AutoAnswer(null), null))
+        assertEquals(ringing, update.call)
+        assertTrue(update.effects.isEmpty())
+    }
+
+    @Test
+    fun aMoveThatReachesABusyWatchIsRefusedButNotMissed() {
+        val current = active()
+        val update = reduce(current, WatchCallEvent.Push(movePush().copy(callToken = "token2"), MoveDecision.RingMoving))
+        assertEquals(current, update.call)
+        // The call is still up on the device it was moving from: not a missed call.
+        assertEquals(listOf<WatchCallEffect>(WatchCallEffect.RejectBusy("token2")), update.effects)
+    }
+
+    @Test
+    fun aMovingRingThatEndsIsNotAMissedCall() {
+        for (reason in listOf(EndReason.CALLER_CANCELLED, EndReason.REMOTE_HANGUP)) {
+            val moving = reduce(null, WatchCallEvent.Push(movePush(from = "Desk phone"), MoveDecision.RingMoving)).call!!
+            val ended = reduce(moving, WatchCallEvent.Engine(moving.callId!!, CallState.ENDED, reason))
+            assertTrue(WatchCallEffect.StopRinging in ended.effects)
+            assertFalse(ended.effects.any { it is WatchCallEffect.PostMissed })
+        }
+    }
+
+    @Test
+    fun theWatchsOwnMoveThatFailsBeforeItIsAnsweredIsNotAMissedCall() {
+        val moved = reduce(null, WatchCallEvent.Push(movePush(), MoveDecision.AutoAnswer(null))).call!!
+        val failed = reduce(moved, WatchCallEvent.Failed(WatchEndReason.ENGINE_UNAVAILABLE))
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.ENGINE_UNAVAILABLE), failed.call!!.phase)
+        assertFalse(failed.effects.any { it is WatchCallEffect.PostMissed })
+    }
+
+    /** The decision itself is the shared policy: only the watch's own, still-live move is auto-answered. */
+    @Test
+    fun policyOnlyAutoAnswersTheWatchsOwnLiveMove() {
+        val pending = PendingMove("m-1", "c1", 5_000L, requestedAtMillis = 100_000L, remoteNumber = "+13035550100")
+        assertEquals(MoveDecision.AutoAnswer(5_000L), CallMovePolicy.decide("M-1", pending, 110_000L))
+        // Started from a desk phone: not this watch's move.
+        assertEquals(MoveDecision.RingMoving, CallMovePolicy.decide("m-9", pending, 110_000L))
+        // Asked for 31 s ago: expired.
+        assertEquals(MoveDecision.RingMoving, CallMovePolicy.decide("m-1", pending, 131_000L))
+        assertEquals(MoveDecision.Reject, CallMovePolicy.decide("m-1", pending, 110_000L, recentlyFailed = true))
+        assertEquals(MoveDecision.Ring, CallMovePolicy.decide(null, pending, 110_000L))
+    }
+
+    @Test
+    fun pendingMoveStoreClaimsAndRemembersFailures() {
+        WatchPendingMove.clear()
+        WatchPendingMove.set(PendingMove("m-1", "c1", null, 0L))
+        WatchPendingMove.claim("other")
+        assertEquals("m-1", WatchPendingMove.get()?.moveId)
+        WatchPendingMove.markFailed("M-1", nowMillis = 1_000L)
+        assertNull(WatchPendingMove.get())
+        assertTrue(WatchPendingMove.recentlyFailed("m-1", nowMillis = 2_000L))
+        assertFalse(WatchPendingMove.recentlyFailed("m-1", nowMillis = 1_000L + WatchPendingMove.FAILED_KEEP_MS + 1))
+        WatchPendingMove.clear()
     }
 }

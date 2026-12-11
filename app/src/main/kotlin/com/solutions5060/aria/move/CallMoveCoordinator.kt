@@ -355,6 +355,28 @@ object CallMoveCoordinator {
         }
     }
 
+    /** "Move to watch" was tapped: "Moving to <watch>…" shows at once, before the watch answers. */
+    fun startMovingTo(localRemoteNumber: String?, label: String) {
+        _movingTo.value = MovingTo(localRemoteNumber, label)
+    }
+
+    /**
+     * The watch moved this phone's call to itself with [moveId]: follow it like a move started
+     * here, so the leg here ends as "Moved to <watch>" (and a failure is told).
+     */
+    fun followWatchPull(moveId: String, callId: String?, localRemoteNumber: String?, label: String) {
+        val id = callId ?: _calls.value.let { CallMovePolicy.ownCall(it, ownRegistrationId, emptySet(), localRemoteNumber) }?.id ?: moveId
+        _movingTo.update { it?.copy(callId = id) }
+        session.begin(
+            PendingMove(moveId, id, null, System.currentTimeMillis(), localRemoteNumber),
+            asPending = false,
+            label = localRemoteNumber to label,
+        )
+    }
+
+    /** A move that could not start: "Moving to…" goes, and the call screen says it failed. */
+    fun failMovingTo() = tell(MoveNotice(MoveMessage.FAILED))
+
     /** "Move to…": send this device's own call to [target]; the leg here then ends as "Moved to …". */
     fun moveTo(localRemoteNumber: String?, target: MoveDevice) {
         // At once, so the call screen answers the tap before the network does.

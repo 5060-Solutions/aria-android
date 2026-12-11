@@ -59,6 +59,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -160,6 +161,8 @@ data class CallActions(
     /** The user's other online devices this call can move to. */
     val loadMoveTargets: suspend () -> List<com.solutions5060.aria.move.MoveDevice> = { emptyList() },
     val onMoveTo: (com.solutions5060.aria.move.MoveDevice) -> Unit = {},
+    /** "Move to watch": the paired watch takes the call to itself. */
+    val onMoveToWatch: () -> Unit = {},
     /** Hold for me's settings, for its greeting sheet. */
     val loadHoldSettings: suspend () -> com.solutions5060.aria.hold.HoldSettings = { com.solutions5060.aria.hold.HoldSettings.Fallback },
     /** Start Hold for me on this call with the greeting the user picked, or null for the account's default. */
@@ -197,6 +200,8 @@ data class CallContext(
     val holdMaxWaitSecs: Int? = null,
     /** The device this phone's call is being moved to, while the move is under way; else null. */
     val movingTo: String? = null,
+    /** The paired watch's name while it is connected and has Aria: "Move to watch" shows; else null. */
+    val watchName: String? = null,
 )
 
 /**
@@ -612,6 +617,9 @@ fun CallScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     context.movingTo?.let { MovingStatus(it, Modifier.padding(bottom = Spacing.md)) }
+                    if (context.movingTo == null && context.watchName != null && !showKeypad && call.phase == CallPhase.ACTIVE) {
+                        MoveToWatchButton(onClick = actions.onMoveToWatch, modifier = Modifier.padding(bottom = Spacing.md))
+                    }
                     if (showKeypad) {
                         InCallKeypad(
                             sent = sentDigits,
@@ -984,6 +992,7 @@ object CallScreenTags {
 
     /** The capsule's quality bars, which open the stats sheet. */
     const val QUALITY = "call_quality"
+    const val MOVE_TO_WATCH = "call_move_to_watch"
 }
 
 /**
@@ -1308,6 +1317,17 @@ private fun ControlGrid(
     }
 }
 
+/** One tap to send the call to the paired watch, above the controls while the watch is connected. */
+@Composable
+private fun MoveToWatchButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    AriaButton(
+        text = stringResource(R.string.move_to_watch),
+        onClick = onClick,
+        modifier = modifier.testTag(CallScreenTags.MOVE_TO_WATCH),
+        icon = R.drawable.ic_watch,
+    )
+}
+
 /** "Moving to <device>…" with a spinner, in place of the controls' header while a move is under way. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -1537,6 +1557,9 @@ fun ManagedCallScreen(call: CallUiState) {
     val moving by com.solutions5060.aria.move.CallMoveCoordinator.movingTo.collectAsState()
     // Only the call that was being moved shows it: a later call does not inherit it.
     val movingTo = moving?.takeIf { it.appliesTo(call.remoteUri) }?.label
+    // "Move to watch" while the paired watch is connected (kept current while the call is on screen).
+    DisposableEffect(Unit) { onDispose(com.solutions5060.aria.watch.WatchPresence.listen(context)) }
+    val watchName by remember { com.solutions5060.aria.watch.WatchHandoff.watchName(context) }.collectAsState(initial = null)
     val key = call.key
     // The button follows the flag and the PBX's list of calls, which arrive after the call does.
     val holdAvailable by com.solutions5060.aria.hold.HoldForMeCoordinator.available.collectAsState()
@@ -1592,6 +1615,7 @@ fun ManagedCallScreen(call: CallUiState) {
             holdRingReason = holdWait?.ringReason,
             holdMaxWaitSecs = holdWait?.maxWaitSecs,
             movingTo = movingTo,
+            watchName = watchName,
         ),
         onDismissError = { message ->
             if (message == callError) CallManager.clearError()
@@ -1622,6 +1646,13 @@ fun ManagedCallScreen(call: CallUiState) {
                 Fixtures.current?.moveTargets ?: com.solutions5060.aria.move.CallMoveCoordinator.targets(call.remoteUri)
             },
             onMoveTo = { if (!Fixtures.active) com.solutions5060.aria.move.CallMoveCoordinator.moveTo(call.remoteUri, it) },
+            onMoveToWatch = {
+                val watch = watchName
+                if (!Fixtures.active && watch != null) {
+                    val started = call.connectedAtElapsed?.let { System.currentTimeMillis() - (SystemClock.elapsedRealtime() - it) }
+                    com.solutions5060.aria.watch.WatchHandoff.moveToWatch(context, call.remoteUri, call.remoteName, started, watch)
+                }
+            },
             loadHoldSettings = { com.solutions5060.aria.hold.HoldForMeCoordinator.service()?.settings() ?: com.solutions5060.aria.hold.HoldSettings.Fallback },
             onHoldForMe = { com.solutions5060.aria.hold.HoldForMeCoordinator.startAsync(call, it) },
             holdGreetingMirror = { com.solutions5060.aria.hold.PrefsGreetingMirror(context).get() },

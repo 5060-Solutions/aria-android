@@ -30,6 +30,21 @@ sealed interface MoveOutcome {
     data object NotFound : MoveOutcome
 }
 
+/** How a "Move here" (the watch pulling one of the user's calls to itself) began. */
+sealed interface PullOutcome {
+    /** The PBX took the request; its INVITE carries [moveId]. */
+    data class Requested(val moveId: String, val callId: String, val callStartedAtMillis: Long?) : PullOutcome
+
+    /** No call of the user's on another device matches. */
+    data object NotFound : PullOutcome
+
+    /** 409: the PBX refused to move it right now. */
+    data object NotMovable : PullOutcome
+
+    /** Anything else (no registration for the watch yet, network, another status). */
+    data class Failed(val detail: String?) : PullOutcome
+}
+
 /**
  * Moves the watch's answered call to another of the user's devices over the
  * PBX's REST API, then follows the move until it is done. Polls only while a
@@ -73,6 +88,38 @@ class WatchMove(
         }
     } catch (_: Exception) {
         MoveOutcome.Failed(null)
+    }
+
+    /**
+     * "Move here": asks the PBX to move the user's call with [remoteNumber] (or the call [callId])
+     * from another device to this watch. Only asks: the INVITE that follows is answered by the
+     * call manager when its move id matches.
+     */
+    suspend fun pullHere(remoteNumber: String, callId: String?): PullOutcome = try {
+        val own = ownRegistrationId()
+        if (own == null) {
+            PullOutcome.Failed("no_registration")
+        } else {
+            val calls = MoveJson.activeCalls(auth.withAuth { client().activeCalls(it) })
+            val call = calls.firstOrNull { callId != null && it.id == callId && it.deviceRegistrationId != own }
+                ?: calls.firstOrNull { it.deviceRegistrationId != own && CallMovePolicy.sameNumber(remoteNumber, it.remoteNumber) }
+            if (call == null) {
+                PullOutcome.NotFound
+            } else {
+                val moveId = MoveJson.moveId(auth.withAuth { client().moveCall(it, call.id, own) })
+                PullOutcome.Requested(moveId, call.id, call.startedAtMillis)
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: PbxApiClient.HttpException) {
+        when (e.code) {
+            404 -> PullOutcome.NotFound
+            409 -> PullOutcome.NotMovable
+            else -> PullOutcome.Failed(null)
+        }
+    } catch (_: Exception) {
+        PullOutcome.Failed(null)
     }
 
     private suspend fun follow(moveId: String, target: MoveDevice): MoveOutcome {

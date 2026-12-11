@@ -1,88 +1,150 @@
 package com.solutions5060.aria.wear.call
 
+import com.solutions5060.aria.wear.directory.WatchDirectory
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Watch
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material3.Button
-import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TimeText
+import androidx.wear.compose.material3.TimeTextDefaults
+import androidx.wear.compose.material3.timeTextCurvedText
 import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.wear.R
-import com.solutions5060.aria.wear.directory.DirectoryAvatar
-import com.solutions5060.aria.wear.directory.WatchDirectory
-import com.solutions5060.aria.wear.ui.FitText
+import com.solutions5060.aria.wear.ui.components.RoundIconButton
+import com.solutions5060.aria.wear.ui.components.RoundStyle
+import kotlinx.coroutines.delay
 
-/** The ring: who is calling, Answer and Decline. Nothing else (no "answer on phone", no Move). */
+/**
+ * The ring: curved "Incoming call", the caller's initials (or a colleague's directory photo),
+ * name (two lines at most, never clipped) and number, then round Decline (red) and Answer
+ * (green). A move of one of the user's calls rings as "Moving call" with the device it comes
+ * from below the name, says how long the call has run, and offers
+ * "Take call" (with a watch) instead of Answer.
+ */
 @Composable
 fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> Unit) {
     val context = LocalContext.current
-    // At large font sizes a two-line name pushes Answer and Decline into the round edge: keep it to one line there.
-    val nameLines = if (LocalDensity.current.fontScale > LARGE_FONT_SCALE) 1 else 2
-    Box(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 24.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = stringResource(R.string.wear_incoming_call),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val company = remember(call.remote, call.originate) {
-                if (call.originate == null) WatchDirectory.match(context, call.remote) else null
-            }
-            DirectoryAvatar(company, size = 40.dp)
-            val title = IncomingCallNotification.title(context, call)
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-                maxLines = nameLines,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (call.originate == null && title != PhoneFormat.display(call.remote)) {
-                Text(
-                    text = PhoneFormat.display(call.remote),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            // Answer and Decline shrink their words to fit rather than end in an ellipsis.
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(
-                    onClick = onDecline,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = ButtonPadding,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) {
-                    FitText(stringResource(R.string.wear_decline), Modifier.fillMaxWidth())
+    val scheme = MaterialTheme.colorScheme
+    val moving = call.movingFrom != null
+    val from = call.movingFrom?.ifBlank { null } ?: stringResource(R.string.wear_another_device)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val side = maxWidth
+        // The whole "Moving call from <device>" runs down the side and over the avatar on both
+        // watch sizes: the curve says "Moving call" and the device goes on its own line below the name.
+        val title = stringResource(if (moving) R.string.wear_moving_call else R.string.wear_incoming_call)
+        val titleStyle = TimeTextDefaults.timeTextStyle(color = if (moving) scheme.primary else scheme.onSurface)
+        TimeText { _ -> timeTextCurvedText(title, style = titleStyle) }
+        // Proportions from the approved mockup, so a 192 dp and a 227 dp round both keep the
+        // buttons inside the circle: the round buttons sit low, but their outer edges stay
+        // within the bezel (checked for 52 dp buttons on 192 dp).
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(start = side * 0.12f, end = side * 0.12f, top = side * 0.13f, bottom = side * 0.07f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                // On a 41 mm round the moving ring's extra line (the device) needs the avatar's room,
+                // so the name keeps its two lines.
+                if (!(moving && side < SMALL_SCREEN)) {
+                    // A colleague's directory photo and name (never on the originate ring, which is the user's own call).
+                    val colleague = remember(call.remote, call.originate) {
+                        if (call.originate == null) WatchDirectory.match(context, call.remote) else null
+                    }
+                    CallAvatar(
+                        name = colleague?.displayName ?: call.remoteName,
+                        number = call.remote,
+                        size = if (side < SMALL_SCREEN) 34.dp else 40.dp,
+                        ringed = !moving,
+                        moving = moving,
+                        colleague = colleague,
+                    )
+                    Spacer(Modifier.height(4.dp))
                 }
-                Button(onClick = onAnswer, modifier = Modifier.weight(1f), contentPadding = ButtonPadding) {
-                    FitText(stringResource(R.string.wear_answer), Modifier.fillMaxWidth())
+                CallerName(IncomingCallNotification.title(context, call), Modifier.weight(1f, fill = false))
+                val start = call.originalStartMillis
+                if (moving) CallSubline(stringResource(R.string.wear_moving_here_from, from), color = scheme.primary)
+                when {
+                    moving && start != null -> CallSubline(stringResource(R.string.wear_already_in, runningFor(start)))
+                    call.originate == null && IncomingCallNotification.title(context, call) != PhoneFormat.display(call.remote) -> CallSubline(PhoneFormat.display(call.remote))
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            val buttonSize = if (side < SMALL_SCREEN) 52.dp else 56.dp
+            Row(horizontalArrangement = Arrangement.spacedBy(if (side < SMALL_SCREEN) 12.dp else 18.dp)) {
+                if (moving) {
+                    RoundIconButton(
+                        icon = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.wear_decline),
+                        onClick = onDecline,
+                        size = buttonSize,
+                    )
+                    RoundIconButton(
+                        icon = Icons.Filled.Watch,
+                        contentDescription = stringResource(R.string.wear_take_call),
+                        onClick = onAnswer,
+                        size = buttonSize,
+                        style = RoundStyle.Primary,
+                    )
+                } else {
+                    RoundIconButton(
+                        icon = Icons.Filled.CallEnd,
+                        contentDescription = stringResource(R.string.wear_decline),
+                        onClick = onDecline,
+                        size = buttonSize,
+                        style = RoundStyle.Danger,
+                    )
+                    RoundIconButton(
+                        icon = Icons.Filled.Call,
+                        contentDescription = stringResource(R.string.wear_answer),
+                        onClick = onAnswer,
+                        size = buttonSize,
+                        style = RoundStyle.Primary,
+                    )
                 }
             }
         }
     }
 }
 
-private val ButtonPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+/** "1:27" since [startMillis] (epoch), ticking each second. */
+@Composable
+internal fun runningFor(startMillis: Long): String {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(startMillis) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1_000L)
+        }
+    }
+    return CallClock.format(CallClock.elapsedSeconds(null, 0L, startMillis, now) ?: 0L)
+}
 
-private const val LARGE_FONT_SCALE = 1.15f
+/** Below this width (a 41 mm class watch) the call screens use their smaller sizes. */
+internal val SMALL_SCREEN = 210.dp

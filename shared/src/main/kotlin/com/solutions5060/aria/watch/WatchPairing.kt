@@ -24,6 +24,18 @@ object WatchPaths {
 
     /** Message, phone to watch: a [WatchSetupAnswer] to [SETUP_REQUEST]. */
     const val SETUP_REQUEST_RESULT = "/aria/setup-request-result"
+
+    /** Message, phone to watch: a [WatchCallTake]; the watch moves the phone's call to itself. */
+    const val CALL_TAKE = "/aria/call/take"
+
+    /** Message, watch to phone: a [WatchCallTakeResult] for [CALL_TAKE]. */
+    const val CALL_TAKE_RESULT = "/aria/call/take-result"
+
+    /** Data item owned by the phone: a [PhoneCallState], the call the phone has now (if any). */
+    const val PHONE_CALL = "/aria/phone-call"
+
+    /** Data item owned by the phone: [PhoneSettings] the watch follows (its app language). */
+    const val PHONE_SETTINGS = "/aria/phone-settings"
 }
 
 /**

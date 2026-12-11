@@ -62,12 +62,28 @@
                     android:host="*"
                     android:path="/aria/setup-request-result" />
             </intent-filter>
+            <!-- The phone's "Move to watch". -->
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:path="/aria/call/take" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
                 <data
                     android:scheme="wear"
                     android:host="*"
                     android:path="/aria/pairing" />
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:path="/aria/phone-call" />
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:path="/aria/phone-settings" />
             </intent-filter>
         </service>
 

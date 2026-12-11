@@ -545,6 +545,7 @@ private fun LanguagePicker() {
                                 .clickable {
                                     open = false
                                     AppLanguage.set(tag)
+                                    com.solutions5060.aria.watch.WatchHandoff.publishSettings(context)
                                     (context.applicationContext as? AriaApplication)?.createNotificationChannels()
                                 }
                                 .padding(vertical = Spacing.sm),

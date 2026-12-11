@@ -1,6 +1,7 @@
 package com.solutions5060.aria.wear.debug
 
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -14,7 +15,16 @@ import com.solutions5060.aria.originate.OriginateState
 import com.solutions5060.aria.pbx.CallForward
 import com.solutions5060.aria.pbx.ForwardType
 import com.solutions5060.aria.voicemail.VoicemailMessage
+import com.solutions5060.aria.move.MoveDevice
+import com.solutions5060.aria.watch.WatchCallTake
+import com.solutions5060.aria.wear.call.InCallActions
+import com.solutions5060.aria.wear.call.InCallPane
+import com.solutions5060.aria.wear.call.InCallScreen
 import com.solutions5060.aria.wear.call.IncomingCallScreen
+import com.solutions5060.aria.wear.call.MoveOutcome
+import com.solutions5060.aria.wear.call.MovingHereScreen
+import com.solutions5060.aria.wear.call.WatchEndReason
+import com.solutions5060.aria.wear.number.NumberScreen
 import com.solutions5060.aria.wear.call.TalkOn
 import com.solutions5060.aria.wear.call.TalkOnContent
 import com.solutions5060.aria.wear.call.TalkOnOption
@@ -22,12 +32,24 @@ import com.solutions5060.aria.wear.call.TalkOnReason
 import com.solutions5060.aria.wear.call.WatchCall
 import com.solutions5060.aria.wear.call.WatchCallDirection
 import com.solutions5060.aria.wear.call.WatchCallPhase
+import com.solutions5060.aria.wear.forwarding.ForwardDestinationContent
 import com.solutions5060.aria.wear.forwarding.ForwardingContent
+import com.solutions5060.aria.wear.recents.RecentCall
+import com.solutions5060.aria.wear.recents.RecentDirection
+import com.solutions5060.aria.wear.recents.RecentsContent
+import com.solutions5060.aria.wear.recents.RecentsState
 import com.solutions5060.aria.wear.forwarding.ForwardingUiState
 import com.solutions5060.aria.wear.glance.WatchGlance
+import com.solutions5060.aria.wear.home.ForwardingSummary
 import com.solutions5060.aria.wear.home.HomeScreen
 import com.solutions5060.aria.wear.home.HomeState
 import com.solutions5060.aria.wear.keypad.KeypadScreen
+import com.solutions5060.aria.wear.account.SetupAsk
+import com.solutions5060.aria.wear.settings.LanguageScreen
+import com.solutions5060.aria.wear.settings.SettingsScreen
+import com.solutions5060.aria.wear.settings.WatchLanguageChoice
+import com.solutions5060.aria.wear.ui.PairFromPhoneContent
+import com.solutions5060.aria.watch.PhoneCallState
 import com.solutions5060.aria.wear.messages.ChatContent
 import com.solutions5060.aria.wear.messages.ChatMessage
 import com.solutions5060.aria.wear.messages.ChatPeer
@@ -55,19 +77,85 @@ class ScreenGalleryActivity : ComponentActivity() {
         val screen = intent?.getStringExtra(EXTRA_SCREEN) ?: "home"
         setContent {
             WearTheme {
-                if (screen == "incoming") {
-                    // The ring is drawn by the call activity, outside the app scaffold.
-                    IncomingCallScreen(call = RINGING, onAnswer = {}, onDecline = {})
-                } else {
-                    AppScaffold { Screen(screen) }
-                }
+                // The call screens are drawn by the call activity, outside the app scaffold.
+                if (screen in CALL_SCREENS) CallScreen(screen) else AppScaffold { Screen(screen) }
             }
         }
     }
 
     @Composable
+    private fun CallScreen(screen: String) {
+        val active = WatchCall(
+            key = "k2",
+            callId = "c2",
+            callToken = null,
+            remote = "+13035550142",
+            remoteName = "Alexandra Montgomery-Smith",
+            direction = WatchCallDirection.INCOMING,
+            phase = WatchCallPhase.Active,
+            connectedAtElapsed = SystemClock.elapsedRealtime() - 87_000L,
+        )
+        val inCall: @Composable (WatchCall, InCallPane, Float?) -> Unit = { call, pane, volume ->
+            InCallScreen(
+                call = call,
+                offer = null,
+                movedTo = null,
+                connecting = false,
+                onTalkElsewhere = {},
+                onClose = {},
+                actions = GalleryActions,
+                initialPane = pane,
+                initialVolume = volume,
+            )
+        }
+        when (screen) {
+            "incoming_moving" -> IncomingCallScreen(
+                call = RINGING.copy(movingFrom = "Pixel 9 Pro", originalStartMillis = System.currentTimeMillis() - 87_000L),
+                onAnswer = {},
+                onDecline = {},
+            )
+            "incall" -> inCall(active, InCallPane.CONTROLS, null)
+            "incall_muted" -> inCall(active.copy(muted = true), InCallPane.CONTROLS, null)
+            "incall_volume" -> inCall(active, InCallPane.CONTROLS, 0.6f)
+            "incall_more" -> inCall(active, InCallPane.MORE, null)
+            "incall_moved" -> inCall(
+                active.copy(movingFrom = "Pixel 9 Pro", movedHere = true, originalStartMillis = System.currentTimeMillis() - 87_000L),
+                InCallPane.CONTROLS,
+                null,
+            )
+            "dtmf" -> inCall(active, InCallPane.KEYPAD, null)
+            "ended" -> inCall(active.copy(phase = WatchCallPhase.Ended(WatchEndReason.REMOTE_HUNG_UP)), InCallPane.CONTROLS, null)
+            "moving_here" -> MovingHereScreen(take = TAKE, failed = false, onTryAgain = {}, onClose = {})
+            "moving_here_failed" -> MovingHereScreen(take = TAKE, failed = true, onTryAgain = {}, onClose = {})
+            else -> IncomingCallScreen(call = RINGING, onAnswer = {}, onDecline = {})
+        }
+    }
+
+    /** Stands in for the call: a nearby phone and a desk phone to move to, and nothing sent. */
+    private object GalleryActions : InCallActions {
+        override fun setMuted(muted: Boolean) = Unit
+        override fun setHold(on: Boolean) = Unit
+        override fun sendDtmf(digit: Char) = Unit
+        override fun hangup() = Unit
+        override fun adjustVolume(direction: Int): Float? = null
+        override fun audioOutput(): AudioOutput = AudioOutput.SPEAKER
+        override suspend fun moveTargets(): List<MoveDevice> = listOf(
+            MoveDevice("r1", "Pixel 9 Pro", null, null, online = true, canPlaceCalls = true, nearby = true),
+            MoveDevice("r2", "Desk phone", "Yealink SIP-T54W", null, online = true, canPlaceCalls = true),
+        )
+        override suspend fun moveTo(device: MoveDevice): MoveOutcome = MoveOutcome.Moved(device.label)
+    }
+
+    @Composable
     private fun Screen(screen: String) {
         when (screen) {
+            "number" -> NumberScreen(
+                number = "+13035550142",
+                name = "Alexandra Montgomery-Smith",
+                onCall = {},
+                onQuickCall = {},
+                onMessage = {},
+            )
             "keypad" -> KeypadScreen(onCall = {}, onQuickCall = {})
             "talkon" -> TalkOnContent(
                 destination = "+13035550142",
@@ -79,6 +167,11 @@ class ScreenGalleryActivity : ComponentActivity() {
                 note = null,
                 noteLabel = "",
                 failed = null,
+                lastUsed = TalkOn.Watch,
+                devices = listOf(
+                    MoveDevice("r1", "Pixel 9 Pro", null, null, online = true, canPlaceCalls = true, nearby = true),
+                    MoveDevice("r2", "Desk phone", "Yealink SIP-T54W", null, online = false, canPlaceCalls = true),
+                ),
                 onPick = {},
             )
             "talkon_failed" -> TalkOnContent(
@@ -88,6 +181,20 @@ class ScreenGalleryActivity : ComponentActivity() {
                 noteLabel = "Pixel 9 Pro",
                 failed = OriginateState.Failed(OriginateError.entries.first()),
                 onPick = {},
+            )
+            "recents" -> RecentsContent(RecentsState.Loaded(RECENTS), onOpenNumber = { _, _ -> }, onRetry = {})
+            "forward_destination" -> ForwardDestinationContent(RECENTS, refusal = null, onChoose = {}, onEnterNumber = {})
+            "voicemail_playing" -> VoicemailDetailContent(
+                message = VOICEMAILS.first(),
+                output = AudioOutput.SPEAKER,
+                playback = PlaybackState.PLAYING,
+                deleteFailed = false,
+                onBluetoothSettings = {},
+                onPlay = {},
+                onCallBack = {},
+                onDelete = {},
+                positionMs = 31_000,
+                durationMs = 74_000,
             )
             "voicemail" -> VoicemailListContent(VoicemailState.Loaded(VOICEMAILS), onOpen = {}, onRetry = {})
             "voicemail_detail" -> VoicemailDetailContent(
@@ -143,7 +250,7 @@ class ScreenGalleryActivity : ComponentActivity() {
                 onQuickReply = {},
                 onDictate = {},
             )
-            "thread_replying" -> ThreadContent(
+            "thread_replying", "reply" -> ThreadContent(
                 number = "+13035550199",
                 state = MESSAGES.copy(thread = THREAD, error = "Recipient has opted out"),
                 replying = true,
@@ -165,16 +272,49 @@ class ScreenGalleryActivity : ComponentActivity() {
                 onQuickReply = {},
                 onDictate = {},
             )
-            else -> HomeScreen(
-                state = HomeState(WatchLineStatus.READY, WatchGlance(unreadVoicemail = 1, missedCalls = 2, unreadMessages = 3)),
+            "home_callbanner" -> HomeScreen(
+                state = HOME.copy(phoneCall = PhoneCallState(true, "c1", "+13035550142", "Alexandra Montgomery-Smith", 1_765_000_000_000L, "Pixel 9 Pro")),
                 onOpen = {},
+                onMoveHere = {},
+            )
+            "settings" -> SettingsScreen(
+                languageSummary = "Same as phone (English)",
+                lineStatus = "Ready · ext. 101",
+                onLanguage = {},
                 onSignOut = {},
             )
+            "language" -> LanguageScreen(
+                choice = WatchLanguageChoice.SameAsPhone,
+                phoneLanguage = "English",
+                watchLanguage = "Deutsch",
+                onChoose = {},
+            )
+            "setup" -> PairFromPhoneContent(ask = SetupAsk.IDLE, onSetUp = {})
+            else -> HomeScreen(state = HOME, onOpen = {}, onMoveHere = {})
         }
     }
 
     private companion object {
         const val EXTRA_SCREEN = "screen"
+
+        val CALL_SCREENS = setOf(
+            "incoming", "incoming_moving", "incall", "incall_muted", "incall_volume", "incall_more",
+            "incall_moved", "dtmf", "ended", "moving_here", "moving_here_failed",
+        )
+
+        val TAKE = WatchCallTake(
+            callId = "c9",
+            remoteNumber = "+13035550142",
+            name = "Alexandra Montgomery-Smith",
+            startedAtMillis = null,
+            fromLabel = "Pixel 9 Pro",
+        )
+
+        val HOME = HomeState(
+            WatchLineStatus.READY,
+            WatchGlance(unreadVoicemail = 1, missedCalls = 2, unreadMessages = 3),
+            forwarding = ForwardingSummary.DND,
+        )
 
         val RINGING = WatchCall(
             key = "k1",
@@ -184,6 +324,13 @@ class ScreenGalleryActivity : ComponentActivity() {
             remoteName = "Alexandra Montgomery-Smith",
             direction = WatchCallDirection.INCOMING,
             phase = WatchCallPhase.Ringing,
+        )
+
+        val RECENTS = listOf(
+            RecentCall("r1", "Alexandra Montgomery-Smith", "+13035550142", "+13035550142", RecentDirection.IN, missed = true, startedAt = "2026-12-11T09:41:00Z"),
+            RecentCall("r2", null, "+17205550123", "+17205550123", RecentDirection.OUT, missed = false, startedAt = "2026-12-11T08:10:00Z"),
+            RecentCall("r3", "Maria Gonzalez-Whitfield", "102", "102", RecentDirection.IN, missed = false, startedAt = "2026-12-10T16:00:00Z"),
+            RecentCall("r4", null, "anonymous", null, RecentDirection.IN, missed = true, startedAt = "2026-12-09T12:00:00Z"),
         )
 
         val VOICEMAILS = listOf(
