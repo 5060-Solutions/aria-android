@@ -42,5 +42,6 @@
     <string name="call_stats_hint_poor_quality">Poor audio: some of the other side\'s audio is lost or arrives late</string>
     <string name="call_stats_hint_slow_send">Sending audio slower than real time</string>
     <string name="call_stats_hint_mic_gaps">Microphone audio is dropping out</string>
+    <string name="call_stats_hint_audio_paused">No audio from the other side for a few seconds. They may be silent, muted or holding the call.</string>
     <string name="call_stats_hint_not_encrypted">Call is not encrypted</string>
 </resources>

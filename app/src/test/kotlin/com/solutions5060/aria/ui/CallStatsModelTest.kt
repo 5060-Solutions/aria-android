@@ -96,12 +96,16 @@ class CallStatsModelTest {
     }
 
     @Test
-    fun noAudioAfterThreeSecondsUnlessOnHold() {
-        assertFalse(StatsHint.NO_AUDIO in CallStatsModel.hints(s(msSinceLastPacket = 2_999u)))
-        assertTrue(StatsHint.NO_AUDIO in CallStatsModel.hints(s(msSinceLastPacket = 3_000u)))
-        assertFalse(StatsHint.NO_AUDIO in CallStatsModel.hints(s(msSinceLastPacket = 9_000u, onHold = true)))
+    fun audioThatStopsAfterFlowingIsAPauseNotAFault() {
+        // The core rates a far end gone quiet (its hold, VAD, DTX) Unknown, not Poor.
+        val paused = { ms: ULong -> CallStatsFixtures.stats(quality = CallQuality.UNKNOWN, mos = null, msSinceLastPacket = ms) }
+        assertEquals(emptyList<StatsHint>(), CallStatsModel.hints(paused(2_999u)))
+        assertEquals(listOf(StatsHint.AUDIO_PAUSED), CallStatsModel.hints(paused(4_000u)))
+        assertEquals(emptyList<StatsHint>(), CallStatsModel.hints(s(msSinceLastPacket = 9_000u, onHold = true)))
+        // Information only: no amber rows.
+        StatsRow.entries.forEach { assertFalse(it.name, CallStatsModel.warns(it, paused(4_000u))) }
         // Before the first packet there is nothing to time.
-        assertFalse(StatsHint.NO_AUDIO in CallStatsModel.hints(s(msSinceLastPacket = null)))
+        assertEquals(emptyList<StatsHint>(), CallStatsModel.hints(s(msSinceLastPacket = null)))
     }
 
     @Test
@@ -122,7 +126,7 @@ class CallStatsModelTest {
     @Test
     fun hintIdsAreStable() {
         assertEquals(
-            listOf("no_audio", "high_loss", "unsteady", "poor_quality", "slow_send", "mic_gaps", "not_encrypted"),
+            listOf("no_audio", "high_loss", "unsteady", "poor_quality", "slow_send", "mic_gaps", "audio_paused", "not_encrypted"),
             StatsHint.entries.map { it.id },
         )
     }
@@ -159,6 +163,17 @@ class CallStatsModelTest {
     }
 
     @Test
+    fun micGapWindowForgetsGapsFromAPauseInReading() {
+        val w = MicGapWindow()
+        w.add(0, 100u)
+        w.add(1_000, 100u)
+        // A minute in the background: the gaps it added are not "recent".
+        assertNull(w.add(60_000, 400u))
+        assertNull(w.add(61_000, 400u))
+        assertEquals(0uL, w.add(62_000, 400u))
+    }
+
+    @Test
     fun micGapWindowRestartsWhenTheCounterGoesBackward() {
         val w = MicGapWindow()
         w.add(0, 100u)
@@ -181,8 +196,12 @@ class CallStatsModelTest {
             sentPerSecond = 20.0,
             msSinceLastPacket = 5_000u,
         )
-        // Poor quality is only the fallback for a Poor rating nothing else explains.
-        assertEquals(StatsHint.entries - StatsHint.POOR_QUALITY, CallStatsModel.hints(all, recentMicGaps = 20u))
+        // Poor quality is only the fallback for a Poor rating nothing else explains,
+        // and no audio (none ever) and a pause (after audio flowed) exclude each other.
+        assertEquals(
+            StatsHint.entries - StatsHint.POOR_QUALITY - StatsHint.NO_AUDIO,
+            CallStatsModel.hints(all, recentMicGaps = 20u),
+        )
     }
 
     @Test
@@ -199,9 +218,9 @@ class CallStatsModelTest {
         assertEquals(emptyList<StatsHint>(), CallStatsModel.hints(CallStatsFixtures.stats(quality = CallQuality.FAIR, mos = 3.8)))
         assertEquals(emptyList<StatsHint>(), CallStatsModel.hints(CallStatsFixtures.stats(quality = CallQuality.UNKNOWN, mos = null)))
         assertEquals(emptyList<StatsHint>(), CallStatsModel.hints(CallStatsFixtures.stats(quality = CallQuality.POOR, mos = 3.4, onHold = true)))
-        // A far end that paused after audio flowed: the core says Unknown, and only the no-audio hint shows.
+        // A far end that paused after audio flowed: the core says Unknown, and only the pause note shows.
         val paused = CallStatsFixtures.stats(quality = CallQuality.UNKNOWN, mos = null, msSinceLastPacket = 6_000u)
-        assertEquals(listOf(StatsHint.NO_AUDIO), CallStatsModel.hints(paused))
+        assertEquals(listOf(StatsHint.AUDIO_PAUSED), CallStatsModel.hints(paused))
     }
 
     @Test
@@ -211,7 +230,7 @@ class CallStatsModelTest {
         assertEquals("999" to false, CallStatsModel.sinceLastPacket(999u, Locale.US))
         assertEquals("1.0" to true, CallStatsModel.sinceLastPacket(1_000u, Locale.US))
         assertEquals("4,2" to true, CallStatsModel.sinceLastPacket(4_200u, Locale.GERMANY))
-        assertTrue(CallStatsModel.warns(StatsRow.LAST_PACKET, s(msSinceLastPacket = 3_000u)))
+        assertTrue(CallStatsModel.warns(StatsRow.LAST_PACKET, CallStatsFixtures.stats(quality = CallQuality.POOR, mos = null, msSinceLastPacket = null)))
         assertFalse(CallStatsModel.warns(StatsRow.LAST_PACKET, s(msSinceLastPacket = 2_999u)))
     }
 

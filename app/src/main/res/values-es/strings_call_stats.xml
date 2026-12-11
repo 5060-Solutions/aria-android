@@ -41,5 +41,6 @@
     <string name="call_stats_hint_poor_quality">Audio deficiente: parte del audio del otro lado se pierde o llega tarde</string>
     <string name="call_stats_hint_slow_send">El audio se envía más lento que en tiempo real</string>
     <string name="call_stats_hint_mic_gaps">El audio del micrófono se está cortando</string>
+    <string name="call_stats_hint_audio_paused">No llega audio del otro lado desde hace unos segundos. Puede que esté en silencio, silenciado o con la llamada en espera.</string>
     <string name="call_stats_hint_not_encrypted">La llamada no está cifrada</string>
 </resources>

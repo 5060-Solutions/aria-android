@@ -100,14 +100,12 @@ internal fun CallStatsSheet(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             val hints = CallStatsModel.hints(stats, recentMicGaps)
-            if (hints.isNotEmpty()) {
-                // Read out as they appear, not only when the sheet opens.
-                Column(
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                ) {
-                    hints.forEach { HintCard(it) }
-                }
+            // Always composed, so hints are read out as they appear, not only when the sheet opens.
+            Column(
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                hints.forEach { HintCard(it) }
             }
             Surface(shape = AriaShapes.card, color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.padding(horizontal = Spacing.md)) {
@@ -116,7 +114,7 @@ internal fun CallStatsSheet(
                         StatRow(
                             row = row,
                             value = rowValue(row, stats, networkKind, durationSeconds),
-                            warn = CallStatsModel.warns(row, stats, recentMicGaps),
+                            warn = CallStatsModel.warns(row, stats, hints),
                             last = i == rows.lastIndex,
                         )
                     }
@@ -226,6 +224,7 @@ private fun hintRes(hint: StatsHint): Int = when (hint) {
     StatsHint.UNSTEADY -> R.string.call_stats_hint_unsteady
     StatsHint.POOR_QUALITY -> R.string.call_stats_hint_poor_quality
     StatsHint.SLOW_SEND -> R.string.call_stats_hint_slow_send
+    StatsHint.AUDIO_PAUSED -> R.string.call_stats_hint_audio_paused
     StatsHint.MIC_GAPS -> R.string.call_stats_hint_mic_gaps
     StatsHint.NOT_ENCRYPTED -> R.string.call_stats_hint_not_encrypted
 }
@@ -238,13 +237,14 @@ internal fun qualityLabelRes(q: CallQuality): Int = when (q) {
     CallQuality.Unknown -> R.string.call_stats_quality_unknown
 }
 
-/** One warning, amber like the unencrypted capsule. */
+/** One warning, amber like the unencrypted capsule; [StatsHint.AUDIO_PAUSED] is information, in neutral colors. */
 @Composable
 private fun HintCard(hint: StatsHint) {
     val aria = LocalAriaColors.current
+    val info = hint == StatsHint.AUDIO_PAUSED
     Surface(
         shape = AriaShapes.card,
-        color = aria.warningContainer,
+        color = if (info) MaterialTheme.colorScheme.surfaceContainerHigh else aria.warningContainer,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(CallStatsTags.hint(hint)),
@@ -255,11 +255,19 @@ private fun HintCard(hint: StatsHint) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AriaIcon(
-                if (hint == StatsHint.NOT_ENCRYPTED) AriaIcons.NotSecure else AriaIcons.Error,
+                when (hint) {
+                    StatsHint.NOT_ENCRYPTED -> AriaIcons.NotSecure
+                    StatsHint.AUDIO_PAUSED -> AriaIcons.Info
+                    else -> AriaIcons.Error
+                },
                 contentDescription = null,
-                tint = aria.warning,
+                tint = if (info) MaterialTheme.colorScheme.onSurfaceVariant else aria.warning,
             )
-            Text(stringResource(hintRes(hint)), style = MaterialTheme.typography.bodyLarge, color = aria.onWarningContainer)
+            Text(
+                stringResource(hintRes(hint)),
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (info) MaterialTheme.colorScheme.onSurface else aria.onWarningContainer,
+            )
         }
     }
 }

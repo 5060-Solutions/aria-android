@@ -5,7 +5,7 @@
     <string name="call_stats_quality_unknown">Noch nicht bewertet</string>
     <string name="call_stats_quality_unknown_description">Anrufqualität noch nicht bewertet</string>
     <string name="call_stats_quality_mos">%1$s (MOS %2$s)</string>
-    <string name="call_stats_waiting">Warte auf Audiostatistik…</string>
+    <string name="call_stats_waiting">Audiostatistik wird abgerufen…</string>
     <string name="call_stats_row_quality">Qualität</string>
     <string name="call_stats_row_codec">Codec</string>
     <string name="call_stats_codec_value">%1$s, %2$s kHz</string>
@@ -41,5 +41,6 @@
     <string name="call_stats_hint_poor_quality">Schlechte Audioqualität: Ein Teil des Tons der Gegenseite geht verloren oder kommt verspätet an</string>
     <string name="call_stats_hint_slow_send">Audio wird langsamer als in Echtzeit gesendet</string>
     <string name="call_stats_hint_mic_gaps">Mikrofonaudio setzt aus</string>
+    <string name="call_stats_hint_audio_paused">Seit einigen Sekunden kommt kein Audio von der Gegenseite. Möglicherweise schweigt sie, ist stummgeschaltet oder hält den Anruf.</string>
     <string name="call_stats_hint_not_encrypted">Anruf ist nicht verschlüsselt</string>
 </resources>

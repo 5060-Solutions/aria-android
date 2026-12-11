@@ -1090,7 +1090,8 @@ private fun CapsuleBody(
         ) { body() }
     } else {
         Surface(
-            modifier = semanticsModifier,
+            // Room for the quality button's 48dp touch target, as the amber capsule has.
+            modifier = semanticsModifier.minimumInteractiveComponentSize(),
             shape = AriaShapes.chip,
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
         ) { body() }
@@ -1111,6 +1112,7 @@ private fun QualitySegment(quality: CallQuality, onOpenStats: () -> Unit) {
     Row(
         Modifier
             .fillMaxHeight()
+            .clip(AriaShapes.chip)
             .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpenStats)
             .semantics(mergeDescendants = true) { contentDescription = description }
             .testTag(CallScreenTags.QUALITY)
@@ -1674,7 +1676,8 @@ private fun rememberCallStats(call: CallUiState): Pair<uniffi.aria_mobile.CallSt
                 val stats = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching { com.solutions5060.aria.service.SipEngineHolder.engine?.callStats(id) }.getOrNull()
                 }
-                live = stats to stats?.let { gaps.add(SystemClock.elapsedRealtime(), it.micGaps) }
+                // A failed read keeps the last figures rather than blanking the bars and the sheet.
+                if (stats != null) live = stats to gaps.add(SystemClock.elapsedRealtime(), stats.micGaps)
                 delay(1_000)
             }
         }

@@ -41,5 +41,6 @@
     <string name="call_stats_hint_poor_quality">Audio de mauvaise qualité : une partie du son de l\'interlocuteur est perdue ou arrive en retard</string>
     <string name="call_stats_hint_slow_send">Envoi de l\'audio plus lent que le temps réel</string>
     <string name="call_stats_hint_mic_gaps">L\'audio du micro se coupe</string>
+    <string name="call_stats_hint_audio_paused">Aucun son de l\'interlocuteur depuis quelques secondes. Il est peut-être silencieux, en sourdine ou a mis l\'appel en attente.</string>
     <string name="call_stats_hint_not_encrypted">L\'appel n\'est pas chiffré</string>
 </resources>

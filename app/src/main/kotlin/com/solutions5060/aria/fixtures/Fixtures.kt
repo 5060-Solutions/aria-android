@@ -489,7 +489,7 @@ object FixtureData {
             lossPercent = 0.03,
             recentLossPercent = 0.0,
             jitterMs = 3.2,
-            sentPerSecond = if (held) 0.0 else 50.0,
+            sentPerSecond = 50.0, // The core keeps sending silence frames on hold.
             receivedPerSecond = if (held) 0.0 else 49.9,
             micGaps = 3u,
             msSinceLastPacket = 18u,

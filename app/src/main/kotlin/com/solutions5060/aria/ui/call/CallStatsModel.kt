@@ -34,10 +34,9 @@ enum class NetworkKind {
  */
 enum class StatsHint(val id: String) {
     /**
-     * No packet for [CallStatsModel.NO_AUDIO_MS] on a live, unheld call, or
-     * none ever: the core rates a call Poor with no MOS when no audio has
-     * arrived 3 s in (`ms_since_last_packet` is still null then). Audio that
-     * stops after it has flowed rates Unknown, so the silence timer covers it.
+     * No audio has ever arrived: the core rates a call Poor with no MOS when
+     * nothing has come in 3 s into the call (`ms_since_last_packet` is still
+     * null then). Not on hold.
      */
     NO_AUDIO("no_audio"),
 
@@ -60,6 +59,13 @@ enum class StatsHint(val id: String) {
 
     /** At least [CallStatsModel.MIC_GAPS_RECENT] frames went out as silence over the last few seconds. */
     MIC_GAPS("mic_gaps"),
+
+    /**
+     * Audio flowed, then nothing for [CallStatsModel.NO_AUDIO_MS]. The core
+     * rates this Unknown, not Poor: the far end may be silent (VAD/DTX),
+     * muted or holding the call. Shown as information, not as a fault.
+     */
+    AUDIO_PAUSED("audio_paused"),
 
     /** SRTP is not in use. */
     NOT_ENCRYPTED("not_encrypted"),
@@ -112,7 +118,7 @@ object CallStatsModel {
         // Poor without a MOS is the core's "no audio ever arrived, 3 s into the
         // call", while ms_since_last_packet is still null.
         val nothingYet = stats.quality == uniffi.aria_mobile.CallQuality.POOR && stats.mos == null
-        if (live && ((silentFor != null && silentFor >= NO_AUDIO_MS) || nothingYet)) add(StatsHint.NO_AUDIO)
+        if (live && nothingYet) add(StatsHint.NO_AUDIO)
         // On hold the core freezes loss and jitter: the last values say nothing about now.
         if (live && stats.recentLossPercent >= HIGH_LOSS_PERCENT) add(StatsHint.HIGH_LOSS)
         if (live && stats.jitterMs >= HIGH_JITTER_MS) add(StatsHint.UNSTEADY)
@@ -121,12 +127,16 @@ object CallStatsModel {
         val sent = stats.sentPerSecond
         if (live && sent != null && sent < SLOW_SEND_PER_SECOND) add(StatsHint.SLOW_SEND)
         if (live && recentMicGaps != null && recentMicGaps >= MIC_GAPS_RECENT) add(StatsHint.MIC_GAPS)
+        if (live && !nothingYet && silentFor != null && silentFor >= NO_AUDIO_MS) add(StatsHint.AUDIO_PAUSED)
         if (!stats.encrypted) add(StatsHint.NOT_ENCRYPTED)
     }
 
     /** Whether a row's figure crossed its warning threshold, for an amber value. */
-    fun warns(row: StatsRow, stats: CallStats, recentMicGaps: ULong? = null): Boolean {
-        val hints = hints(stats, recentMicGaps)
+    fun warns(row: StatsRow, stats: CallStats, recentMicGaps: ULong? = null): Boolean =
+        warns(row, stats, hints(stats, recentMicGaps))
+
+    /** [warns] with the [hints] already worked out, so the sheet computes them once per read. */
+    fun warns(row: StatsRow, stats: CallStats, hints: List<StatsHint>): Boolean {
         return when (row) {
             StatsRow.QUALITY -> CallQuality.of(stats) == CallQuality.Poor
             StatsRow.LAST_PACKET -> StatsHint.NO_AUDIO in hints
@@ -258,7 +268,9 @@ class MicGapWindow {
     fun add(nowMs: Long, micGaps: ULong): ULong? {
         if (samples.lastOrNull()?.let { micGaps < it.second } == true) samples.clear()
         samples.addLast(nowMs to micGaps)
-        while (samples.size > 1 && nowMs - samples[1].first >= WINDOW_MS) samples.removeFirst()
+        // Only reads inside the window: after a pause in reading (the app in the
+        // background, a slow read) older gaps must not count as recent.
+        while (nowMs - samples.first().first > WINDOW_MS) samples.removeFirst()
         val (oldestAt, oldest) = samples.first()
         return if (nowMs - oldestAt < MIN_SPAN_MS) null else micGaps - oldest
     }
