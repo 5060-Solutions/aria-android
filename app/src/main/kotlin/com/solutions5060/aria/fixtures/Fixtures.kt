@@ -28,6 +28,8 @@ import com.solutions5060.aria.move.MoveEvent
 import com.solutions5060.aria.ui.contacts.Contact
 import com.solutions5060.aria.voicemail.VoicemailMessage
 import uniffi.aria_mobile.CallDirection
+import uniffi.aria_mobile.CallQuality
+import uniffi.aria_mobile.CallStats
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 
@@ -65,7 +67,7 @@ object Fixtures {
     /** `--ez aria.fixture.playing true`: the first voicemail is expanded and playing. */
     const val EXTRA_PLAYING = "aria.fixture.playing"
 
-    /** `--es aria.fixture.sheet <name>`: a sheet open on top of the scene ("connection", "keypad", "move"). */
+    /** `--es aria.fixture.sheet <name>`: a sheet open on top of the scene ("connection", "keypad", "move", "stats"). */
     const val EXTRA_SHEET = "aria.fixture.sheet"
 
     /** `--ez aria.fixture.noHoldForMe true`: the PBX does not offer Hold for me (its `features` lacks the flag). */
@@ -181,6 +183,9 @@ enum class FixtureScene(val id: String) {
 
     /** One connected call with the Move call sheet open, listing the seat's other devices. */
     MOVE_TO("move-to"),
+
+    /** One connected call losing packets, with the call stats sheet open on its warnings. */
+    IN_CALL_POOR_AUDIO("in-call-poor-audio"),
 }
 
 data class FixtureAccount(
@@ -219,7 +224,11 @@ data class FixtureSet(
 ) {
     /** The sheet open over the scene: an explicit `aria.fixture.sheet`, else the one the scene is about. */
     val openSheet: String?
-        get() = sheet ?: if (scene == FixtureScene.MOVE_TO) "move" else null
+        get() = sheet ?: when (scene) {
+            FixtureScene.MOVE_TO -> "move"
+            FixtureScene.IN_CALL_POOR_AUDIO -> "stats"
+            else -> null
+        }
 
     /** The conversation open on start, as (inbox id, remote number). */
     val openThread: Pair<String, String>?
@@ -458,6 +467,60 @@ object FixtureData {
         TranscriptLine("caller", "Hi, this is Dana from Acme."),
     )
 
+    /**
+     * The live stats of a fixture [call]: a healthy call, or for
+     * `in-call-poor-audio` one losing packets with unsteady, thin audio.
+     * Round trip is null as on a real phone (no RTCP).
+     */
+    fun callStats(scene: FixtureScene, call: CallUiState): CallStats {
+        val held = call.phase == CallPhase.HELD
+        val healthy = CallStats(
+            callId = call.callId ?: call.key,
+            codec = call.codec ?: "opus",
+            clockRate = if ((call.codec ?: "opus").equals("opus", ignoreCase = true)) 48_000u else 8_000u,
+            encrypted = call.encrypted != false,
+            onHold = held,
+            packetsSent = 37_700u,
+            packetsReceived = 37_652u,
+            bytesSent = 3_016_000u,
+            bytesReceived = 3_012_160u,
+            packetsExpected = 37_664u,
+            packetsLost = 12u,
+            lossPercent = 0.03,
+            recentLossPercent = 0.0,
+            jitterMs = 3.2,
+            sentPerSecond = 50.0, // The core keeps sending silence frames on hold.
+            receivedPerSecond = if (held) 0.0 else 49.9,
+            micGaps = 3u,
+            msSinceLastPacket = 18u,
+            rttMs = null,
+            remoteAddress = "203.0.113.24:31204",
+            localPort = 40_112u,
+            mos = if (held) null else 4.4,
+            quality = if (held) CallQuality.UNKNOWN else CallQuality.GOOD,
+        )
+        return if (scene == FixtureScene.IN_CALL_POOR_AUDIO) {
+            healthy.copy(
+                packetsReceived = 35_120u,
+                packetsExpected = 37_664u,
+                packetsLost = 2_544u,
+                lossPercent = 6.75,
+                recentLossPercent = 8.4,
+                jitterMs = 46.8,
+                sentPerSecond = 41.0,
+                receivedPerSecond = 45.6,
+                micGaps = 2_260u,
+                mos = 2.9,
+                quality = CallQuality.POOR,
+            )
+        } else {
+            healthy
+        }
+    }
+
+    /** Mic gaps over the last few seconds: a dropping-out mic in `in-call-poor-audio`, none elsewhere. */
+    fun recentMicGaps(scene: FixtureScene): ULong = if (scene == FixtureScene.IN_CALL_POOR_AUDIO) 40u else 0u
+
     fun calls(scene: FixtureScene, nowElapsed: Long): List<CallUiState> {
         val amelia = CallUiState(
             key = "fixture-a",
@@ -493,7 +556,7 @@ object FixtureData {
                     holdReturnName = "Acme Bank",
                 ),
             )
-            FixtureScene.IN_CALL, FixtureScene.IN_CALL_HOLD_FOR_ME, FixtureScene.MOVE_TO -> listOf(amelia)
+            FixtureScene.IN_CALL, FixtureScene.IN_CALL_HOLD_FOR_ME, FixtureScene.MOVE_TO, FixtureScene.IN_CALL_POOR_AUDIO -> listOf(amelia)
             FixtureScene.IN_CALL_UNENCRYPTED -> listOf(amelia.copy(encrypted = false))
             FixtureScene.TWO_CALLS -> listOf(
                 amelia.copy(phase = CallPhase.HELD, onHold = true),

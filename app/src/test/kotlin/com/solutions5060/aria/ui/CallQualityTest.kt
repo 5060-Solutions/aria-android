@@ -3,8 +3,6 @@ package com.solutions5060.aria.ui
 import com.solutions5060.aria.service.ConnectionState
 import com.solutions5060.aria.service.ConnectionStatus
 import com.solutions5060.aria.ui.call.CallQuality
-import com.solutions5060.aria.ui.call.CallQualityGrader
-import com.solutions5060.aria.ui.call.MediaSample
 import com.solutions5060.aria.ui.call.codecDisplayName
 import com.solutions5060.aria.ui.components.RegistrationStatus
 import com.solutions5060.aria.ui.connection.nodeHost
@@ -12,30 +10,18 @@ import com.solutions5060.aria.ui.connection.toRegistrationStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import uniffi.aria_mobile.CallQuality as CoreQuality
 
 class CallQualityTest {
 
-    private fun s(rx: Long, lost: Long, jitter: Double = 5.0, rtt: Double = 80.0) = MediaSample(rx, lost, jitter, rtt)
-
     @Test
-    fun needsTwoSamplesWithTraffic() {
-        assertNull(CallQualityGrader.grade(null, s(100, 0)))
-        assertNull(CallQualityGrader.grade(s(100, 0), null))
-        assertNull(CallQualityGrader.grade(s(100, 0), s(100, 0)))
-    }
-
-    @Test
-    fun gradesLossJitterAndDelay() {
-        assertEquals(CallQuality.Good, CallQualityGrader.grade(s(0, 0), s(100, 1)))
-        assertEquals(CallQuality.Fair, CallQualityGrader.grade(s(0, 0), s(97, 3)))
-        assertEquals(CallQuality.Poor, CallQualityGrader.grade(s(0, 0), s(90, 10)))
-        assertEquals(CallQuality.Fair, CallQualityGrader.grade(s(0, 0), s(100, 0, jitter = 45.0)))
-        assertEquals(CallQuality.Poor, CallQualityGrader.grade(s(0, 0), s(100, 0, rtt = 700.0)))
-    }
-
-    @Test
-    fun lossCountersThatResetDoNotGoNegative() {
-        assertEquals(CallQuality.Good, CallQualityGrader.grade(s(0, 50), s(100, 0)))
+    fun theCoresRatingMapsToTheBars() {
+        assertEquals(CallQuality.Unknown, CallQuality.of(null))
+        assertEquals(0, CallQuality.Unknown.bars)
+        assertEquals(CallQuality.Good, CallQuality.of(CallStatsFixtures.stats(quality = CoreQuality.GOOD)))
+        assertEquals(CallQuality.Fair, CallQuality.of(CallStatsFixtures.stats(quality = CoreQuality.FAIR)))
+        assertEquals(CallQuality.Poor, CallQuality.of(CallStatsFixtures.stats(quality = CoreQuality.POOR)))
+        assertEquals(CallQuality.Unknown, CallQuality.of(CallStatsFixtures.stats(quality = CoreQuality.UNKNOWN)))
     }
 
     @Test

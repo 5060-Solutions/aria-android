@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_stats_title">Anrufqualität</string>
+    <string name="call_stats_open">Anrufstatistik anzeigen</string>
+    <string name="call_stats_quality_unknown">Noch nicht bewertet</string>
+    <string name="call_stats_quality_unknown_description">Anrufqualität noch nicht bewertet</string>
+    <string name="call_stats_quality_mos">%1$s (MOS %2$s)</string>
+    <string name="call_stats_waiting">Audiostatistik wird abgerufen…</string>
+    <string name="call_stats_row_quality">Qualität</string>
+    <string name="call_stats_row_codec">Codec</string>
+    <string name="call_stats_codec_value">%1$s, %2$s kHz</string>
+    <string name="call_stats_row_encrypted">Verschlüsselt</string>
+    <string name="call_stats_yes">Ja</string>
+    <string name="call_stats_no">Nein</string>
+    <string name="call_stats_row_loss_in">Paketverlust eingehend</string>
+    <string name="call_stats_loss_in_value">%1$s %% zuletzt, %2$s %% gesamter Anruf</string>
+    <string name="call_stats_row_loss_out">Paketverlust ausgehend</string>
+    <string name="call_stats_not_measured">Nicht gemessen</string>
+    <string name="call_stats_row_jitter">Jitter</string>
+    <string name="call_stats_ms">%1$s ms</string>
+    <string name="call_stats_row_packet_rate">Pakete pro Sekunde</string>
+    <string name="call_stats_packet_rate_value">%1$s gesendet, %2$s empfangen</string>
+    <string name="call_stats_measuring">wird gemessen</string>
+    <string name="call_stats_row_mic_gaps">Mikrofonlücken</string>
+    <string name="call_stats_mic_gaps_value">%1$s von %2$s Frames</string>
+    <string name="call_stats_row_last_packet">Letztes Paket empfangen</string>
+    <string name="call_stats_ms_ago">vor %1$s ms</string>
+    <string name="call_stats_seconds_ago">vor %1$s s</string>
+    <string name="call_stats_none_yet">Noch keines</string>
+    <string name="call_stats_row_round_trip">Umlaufzeit</string>
+    <string name="call_stats_row_network">Netzwerk</string>
+    <string name="call_stats_network_other">Andere</string>
+    <string name="call_stats_row_media_server">Medienserver</string>
+    <string name="call_stats_row_duration">Anrufdauer</string>
+    <string name="call_stats_footnote">Auf diesem Gerät gemessen. Wie gut Ihr Audio bei der Gegenseite ankommt, wird nicht gemessen.</string>
+    <string name="call_stats_copy">Statistik kopieren</string>
+    <string name="call_stats_copied">Statistik kopiert</string>
+    <string name="call_stats_hint_no_audio">Von der Gegenseite kommt kein Audio an</string>
+    <string name="call_stats_hint_high_loss">Hoher Paketverlust: Audio kann aussetzen</string>
+    <string name="call_stats_hint_unsteady">Instabile Verbindung: Audio kann abgehackt klingen</string>
+    <string name="call_stats_hint_poor_quality">Schlechte Audioqualität: Ein Teil des Tons der Gegenseite geht verloren oder kommt verspätet an</string>
+    <string name="call_stats_hint_slow_send">Audio wird langsamer als in Echtzeit gesendet</string>
+    <string name="call_stats_hint_mic_gaps">Mikrofonaudio setzt aus</string>
+    <string name="call_stats_hint_audio_paused">Seit einigen Sekunden kommt kein Audio von der Gegenseite. Möglicherweise schweigt sie, ist stummgeschaltet oder hält den Anruf.</string>
+    <string name="call_stats_hint_not_encrypted">Anruf ist nicht verschlüsselt</string>
+</resources>
