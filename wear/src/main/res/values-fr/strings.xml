@@ -166,7 +166,6 @@
     <string name="wear_language_footer">Modifiez la langue du téléphone dans Aria, sur le téléphone.</string>
     <string name="wear_tile_last_missed">%1$s · %2$s</string>
     <string name="wear_language_watch_value">Langue de la montre (%1$s)</string>
-    <string name="wear_moving_call_from">Appel transféré depuis %1$s</string>
     <string name="wear_another_device">un autre appareil</string>
     <string name="wear_already_in">En cours depuis %1$s</string>
     <string name="wear_take_call">Prendre l’appel</string>

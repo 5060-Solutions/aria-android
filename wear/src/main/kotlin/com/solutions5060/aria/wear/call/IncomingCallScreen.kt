@@ -49,14 +49,9 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
     val from = call.movingFrom?.ifBlank { null } ?: stringResource(R.string.wear_another_device)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = maxWidth
-        // On a 41 mm round the whole "Moving call from <device>" runs down the side and over the
-        // avatar: the curve says "Moving call" and the device goes on its own line below the name.
-        val shortTitle = moving && side < SMALL_SCREEN
-        val title = when {
-            !moving -> stringResource(R.string.wear_incoming_call)
-            shortTitle -> stringResource(R.string.wear_moving_call)
-            else -> stringResource(R.string.wear_moving_call_from, from)
-        }
+        // The whole "Moving call from <device>" runs down the side and over the avatar on both
+        // watch sizes: the curve says "Moving call" and the device goes on its own line below the name.
+        val title = stringResource(if (moving) R.string.wear_moving_call else R.string.wear_incoming_call)
         val titleStyle = TimeTextDefaults.timeTextStyle(color = if (moving) scheme.primary else scheme.onSurface)
         TimeText { _ -> timeTextCurvedText(title, style = titleStyle) }
         // Proportions from the approved mockup, so a 192 dp and a 227 dp round both keep the
@@ -73,8 +68,9 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                // The 41 mm moving ring has an extra line (the device): the avatar gives way so the name keeps two lines.
-                if (!shortTitle) {
+                // On a 41 mm round the moving ring's extra line (the device) needs the avatar's room,
+                // so the name keeps its two lines.
+                if (!(moving && side < SMALL_SCREEN)) {
                     CallAvatar(
                         name = call.remoteName,
                         number = call.remote,
@@ -86,7 +82,7 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
                 }
                 CallerName(IncomingCallNotification.title(context, call), Modifier.weight(1f, fill = false))
                 val start = call.originalStartMillis
-                if (shortTitle) CallSubline(stringResource(R.string.wear_moving_here_from, from), color = scheme.primary)
+                if (moving) CallSubline(stringResource(R.string.wear_moving_here_from, from), color = scheme.primary)
                 when {
                     moving && start != null -> CallSubline(stringResource(R.string.wear_already_in, runningFor(start)))
                     call.remoteName != null && call.originate == null -> CallSubline(PhoneFormat.display(call.remote))

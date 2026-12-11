@@ -165,7 +165,6 @@
     <string name="wear_language_footer">Ändern Sie die Sprache des Telefons in Aria auf dem Telefon.</string>
     <string name="wear_tile_last_missed">%1$s · %2$s</string>
     <string name="wear_language_watch_value">Sprache der Uhr (%1$s)</string>
-    <string name="wear_moving_call_from">Anruf wird von %1$s verschoben</string>
     <string name="wear_another_device">einem anderen Gerät</string>
     <string name="wear_already_in">Läuft seit %1$s</string>
     <string name="wear_take_call">Anruf übernehmen</string>
