@@ -236,4 +236,13 @@
     <string name="ui_pane_call_title">Anruf auswählen</string>
     <string name="ui_pane_call_body">Wähle links einen Anruf, um hier die Details zu sehen.</string>
     <string name="notif_hang_up">Auflegen</string>
+
+    <!-- Store updates (updates/StoreUpdates.kt) -->
+    <string name="update_available_title">Eine neue Version von Aria ist verfügbar</string>
+    <string name="update_action">Aktualisieren</string>
+    <string name="update_restart_message">Zum Aktualisieren neu starten</string>
+    <string name="update_restart_action">Neu starten</string>
+    <string name="update_required_title">Update erforderlich</string>
+    <string name="update_required_body">Diese Version von Aria wird nicht mehr unterstützt. Aktualisieren Sie sie über Google Play, um Aria weiter zu nutzen.</string>
+    <string name="update_required_emergency">Notruf</string>
 </resources>

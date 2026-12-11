@@ -262,4 +262,13 @@
     <string name="ui_pane_call_title">Select a call</string>
     <string name="ui_pane_call_body">Choose a call from the list to see its details here.</string>
     <string name="notif_hang_up">Hang up</string>
+
+    <!-- Store updates (updates/StoreUpdates.kt) -->
+    <string name="update_available_title">A new version of Aria is available</string>
+    <string name="update_action">Update</string>
+    <string name="update_restart_message">Restart to update</string>
+    <string name="update_restart_action">Restart</string>
+    <string name="update_required_title">Update required</string>
+    <string name="update_required_body">This version of Aria is no longer supported. Update it from Google Play to keep using Aria.</string>
+    <string name="update_required_emergency">Emergency call</string>
 </resources>
