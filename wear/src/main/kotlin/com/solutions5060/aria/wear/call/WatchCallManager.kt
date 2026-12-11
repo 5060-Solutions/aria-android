@@ -8,7 +8,11 @@ import android.os.SystemClock
 import android.telecom.DisconnectCause
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.solutions5060.aria.move.CallMovePolicy
+import com.solutions5060.aria.move.MoveDecision
 import com.solutions5060.aria.move.MoveDevice
+import com.solutions5060.aria.move.PendingMove
+import com.solutions5060.aria.watch.WatchCallTake
 import com.solutions5060.aria.originate.OriginatePush
 import com.solutions5060.aria.originate.OriginateReferWatcher
 import com.solutions5060.aria.originate.PrefsHandledOriginateIds
@@ -163,13 +167,26 @@ object WatchCallManager {
 
     // ── Incoming ────────────────────────────────────────────────────
 
+    /** What to do with a call that may be a move: see [CallMovePolicy.decide]. */
+    private fun moveDecision(moveId: String?): MoveDecision {
+        val now = System.currentTimeMillis()
+        return CallMovePolicy.decide(moveId, WatchPendingMove.get(), now, WatchPendingMove.recentlyFailed(moveId, now))
+    }
+
     /** A call push: ring first, then hand the push to the engine so it knows the call. Blocks; FCM's thread. */
-    fun onPush(context: Context, push: CallPush) {
+    fun onPush(context: Context, incoming: CallPush) {
         init(context)
-        val effects = dispatch(WatchCallEvent.Push(push))
+        // The watch's own pull knows where the call comes from even when the push does not say.
+        val push = if (incoming.moveId != null && incoming.moveFrom == null) {
+            incoming.copy(moveFrom = _pulling.value?.take?.fromLabel?.ifEmpty { null })
+        } else {
+            incoming
+        }
+        val effects = dispatch(WatchCallEvent.Push(push, moveDecision(push.moveId)))
         val rings = effects.any { it is WatchCallEffect.ShowIncoming }
+        var accept = effects.any { it is WatchCallEffect.AcceptMove }
         val busy = effects.any { it is WatchCallEffect.RejectBusy }
-        if (!rings && !busy) return
+        if (!rings && !busy && !accept) return
         val app = context.applicationContext
         val engine = WatchEngine.ensureEngine(app)
         if (engine == null) {
@@ -181,6 +198,24 @@ object WatchCallManager {
             val offer = WatchEngine.withAuthRetry(app) { engine.handlePushNotification(payload) }
             OriginatePush.fromOffer(offer.originate)?.let { offerOriginates[offer.callToken] = it }
             if (busy) WatchEngine.withAuthRetry(app) { engine.rejectIncomingCall(push.callToken) }
+            // An older gateway may leave the move id out of the push: the INVITE's own header decides then.
+            val offerMove = offer.moveId?.trim()?.ifEmpty { null }
+            if (rings && push.moveId == null && offerMove != null) {
+                val from = _pulling.value?.take?.fromLabel?.ifEmpty { null }
+                val more = dispatch(WatchCallEvent.MoveOffer(push.callToken, moveDecision(offerMove), from))
+                accept = more.any { it is WatchCallEffect.AcceptMove }
+                if (more.any { it is WatchCallEffect.RejectBusy }) WatchEngine.withAuthRetry(app) { engine.rejectIncomingCall(push.callToken) }
+            }
+            if (accept) {
+                val call = _call.value?.takeIf { it.callToken == push.callToken && it.movedHere && it.phase == WatchCallPhase.Ringing }
+                if (call != null) {
+                    (push.moveId ?: offerMove)?.let { WatchPendingMove.claim(it) }
+                    pullTimeout?.cancel()
+                    _pulling.value = null
+                    WatchCallActivity.show(app)
+                    withMicrophone(call.key) { startAnswer(call.key) }
+                }
+            }
         } catch (e: Exception) {
             Log.w(TAG, "The push could not be handed to the engine: ${e.javaClass.simpleName}")
             if (!rings) return
@@ -444,6 +479,52 @@ object WatchCallManager {
         return outcome
     }
 
+    /** A "Move here" under way: the call being pulled, and whether the pull failed. */
+    data class PullProgress(val take: WatchCallTake, val failed: Boolean = false)
+
+    private val _pulling = MutableStateFlow<PullProgress?>(null)
+
+    /** Drives "Moving here…": set from the request until the call is answered here, or failed. */
+    val pulling: StateFlow<PullProgress?> = _pulling.asStateFlow()
+
+    @Volatile
+    private var pullTimeout: Job? = null
+
+    /**
+     * "Move here" (from watch Home, or the phone's "Move to watch"): asks the PBX to move the
+     * call to this watch and keeps the move id, so its INVITE is answered with no ring.
+     */
+    suspend fun pullHere(context: Context, take: WatchCallTake): PullOutcome {
+        init(context)
+        val app = context.applicationContext
+        if (_call.value?.isLive == true) return PullOutcome.Failed("busy")
+        pullTimeout?.cancel()
+        _pulling.value = PullProgress(take)
+        val outcome = withContext(Dispatchers.IO) { watchMove(app).pullHere(take.remoteNumber, take.callId) }
+        if (outcome is PullOutcome.Requested) {
+            WatchPendingMove.set(
+                PendingMove(outcome.moveId, outcome.callId, outcome.callStartedAtMillis ?: take.startedAtMillis, System.currentTimeMillis(), take.remoteNumber),
+            )
+            pullTimeout = WatchScope.scope.launch {
+                delay(CallMovePolicy.PENDING_TTL_MS)
+                // The INVITE never came: the move is over, and a late one is refused rather than rung.
+                if (_pulling.value?.take == take) {
+                    WatchPendingMove.markFailed(outcome.moveId)
+                    _pulling.value = PullProgress(take, failed = true)
+                }
+            }
+        } else if (_pulling.value?.take == take) {
+            _pulling.value = PullProgress(take, failed = true)
+        }
+        return outcome
+    }
+
+    /** The user closed "Moving here…" (or its failure). */
+    fun clearPull() {
+        pullTimeout?.cancel()
+        _pulling.value = null
+    }
+
     // ── Microphone ──────────────────────────────────────────────────
 
     private fun withMicrophone(key: String, then: () -> Unit) {
@@ -554,7 +635,7 @@ object WatchCallManager {
                 IncomingCallNotification.cancel(context)
             }
             // Carried out by onPush, which has the push for the engine.
-            is WatchCallEffect.RejectBusy -> Unit
+            is WatchCallEffect.RejectBusy, is WatchCallEffect.AcceptMove -> Unit
             is WatchCallEffect.DialOut -> dial(context, effect.destination)
             is WatchCallEffect.OfferOtherMode -> {
                 _offer.value = effect

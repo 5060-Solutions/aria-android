@@ -1,5 +1,6 @@
 package com.solutions5060.aria.wear.call
 
+import com.solutions5060.aria.move.MoveDecision
 import com.solutions5060.aria.originate.ReferOutcome
 import uniffi.aria_mobile.CallState
 import uniffi.aria_mobile.EndReason
@@ -38,7 +39,8 @@ object WatchCallReducer {
         val same = WatchCallUpdate(current, emptyList())
         val live = current?.takeIf { it.isLive }
         return when (event) {
-            is WatchCallEvent.Push -> push(current, live, event.push)
+            is WatchCallEvent.Push -> push(current, live, event.push, event.move)
+            is WatchCallEvent.MoveOffer -> moveOffer(live, event) ?: same
             is WatchCallEvent.Dial -> dial(current, live, event, isEmergency)
             is WatchCallEvent.Engine -> engine(live, event, nowElapsed, isEmergency) ?: same
             WatchCallEvent.Answer -> {
@@ -76,9 +78,11 @@ object WatchCallReducer {
         }
     }
 
-    private fun push(current: WatchCall?, live: WatchCall?, push: CallPush): WatchCallUpdate {
+    private fun push(current: WatchCall?, live: WatchCall?, push: CallPush, move: MoveDecision): WatchCallUpdate {
         // A repeated push for the call already here: nothing to do.
         if (current?.callToken == push.callToken) return WatchCallUpdate(current, emptyList())
+        // A move this watch asked for that already failed or timed out: refused, never rung or missed.
+        if (move == MoveDecision.Reject) return WatchCallUpdate(current, listOf(WatchCallEffect.RejectBusy(push.callToken)))
         val remote = push.originate?.to ?: CallPush.number(push.callerUri)
         val name = if (push.originate != null) null else push.callerName
         if (live != null) {
@@ -98,7 +102,36 @@ object WatchCallReducer {
             phase = WatchCallPhase.Ringing,
             originate = push.originate,
         )
-        return WatchCallUpdate(call, listOf(WatchCallEffect.ShowIncoming(call)))
+        return when (move) {
+            // The watch's own move: answered with no ring (the manager accepts it once the engine knows it).
+            is MoveDecision.AutoAnswer -> {
+                val moved = call.copy(movingFrom = push.moveFrom.orEmpty(), movedHere = true, originalStartMillis = move.callStartedAtMillis)
+                WatchCallUpdate(moved, listOf(WatchCallEffect.AcceptMove(moved)))
+            }
+            MoveDecision.RingMoving -> {
+                val moving = call.copy(movingFrom = push.moveFrom.orEmpty())
+                WatchCallUpdate(moving, listOf(WatchCallEffect.ShowIncoming(moving)))
+            }
+            else -> WatchCallUpdate(call, listOf(WatchCallEffect.ShowIncoming(call)))
+        }
+    }
+
+    /** The offer named a move the push did not: label the ring, or take the watch's own move with no more ringing. */
+    private fun moveOffer(live: WatchCall?, event: WatchCallEvent.MoveOffer): WatchCallUpdate? {
+        if (live == null || live.callToken != event.callToken || live.phase != WatchCallPhase.Ringing) return null
+        if (live.movingFrom != null || live.movedHere) return null
+        val from = event.movingFrom.orEmpty()
+        return when (val move = event.move) {
+            is MoveDecision.AutoAnswer -> {
+                val moved = live.copy(movingFrom = from, movedHere = true, originalStartMillis = move.callStartedAtMillis)
+                WatchCallUpdate(moved, listOf(WatchCallEffect.StopRinging, WatchCallEffect.AcceptMove(moved)))
+            }
+            MoveDecision.RingMoving -> WatchCallUpdate(live.copy(movingFrom = from), emptyList())
+            MoveDecision.Reject -> end(live, WatchEndReason.ANSWERED_ELSEWHERE) { false }.let {
+                it.copy(effects = it.effects.filterNot { e -> e is WatchCallEffect.PostMissed } + WatchCallEffect.RejectBusy(event.callToken))
+            }
+            MoveDecision.Ring -> null
+        }
     }
 
     private fun dial(

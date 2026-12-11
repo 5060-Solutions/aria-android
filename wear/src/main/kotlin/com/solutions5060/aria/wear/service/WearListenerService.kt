@@ -5,7 +5,18 @@ import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
+import com.solutions5060.aria.watch.PhoneCallState
+import com.solutions5060.aria.watch.PhoneSettings
+import com.solutions5060.aria.watch.WatchCallTake
+import com.solutions5060.aria.watch.WatchCallTakeResult
 import com.solutions5060.aria.watch.WatchPaths
+import com.solutions5060.aria.wear.WatchScope
+import com.solutions5060.aria.wear.call.PhoneCallMirror
+import com.solutions5060.aria.wear.call.PullOutcome
+import com.solutions5060.aria.wear.call.WatchCallActivity
+import com.solutions5060.aria.wear.call.WatchCallManager
+import com.solutions5060.aria.wear.settings.WatchLanguage
+import kotlinx.coroutines.launch
 import com.solutions5060.aria.watch.WatchPairResult
 import com.solutions5060.aria.watch.WatchSetupAnswer
 import com.solutions5060.aria.wear.account.WatchSetup
@@ -19,6 +30,10 @@ import kotlinx.coroutines.runBlocking
 class WearListenerService : WearableListenerService() {
 
     override fun onMessageReceived(event: MessageEvent) {
+        if (event.path == WatchPaths.CALL_TAKE) {
+            WatchCallTake.fromBytes(event.data)?.let { take(event.sourceNodeId, it) }
+            return
+        }
         if (event.path == WatchPaths.SETUP_REQUEST_RESULT) {
             WatchSetupAnswer.fromBytes(event.data)?.let { WatchSetup.asker(this).onAnswer(it) }
             return
@@ -31,8 +46,16 @@ class WearListenerService : WearableListenerService() {
     override fun onDataChanged(events: DataEventBuffer) {
         for (event in events) {
             val item = event.dataItem
-            if (event.type != DataEvent.TYPE_CHANGED || item.uri.path != WatchPaths.PAIRING_STATE) continue
-            handler { }.onPairingState(item.data ?: continue)
+            when (item.uri.path) {
+                WatchPaths.PHONE_CALL ->
+                    PhoneCallMirror.update(if (event.type == DataEvent.TYPE_CHANGED) item.data?.let { PhoneCallState.fromBytes(it) } else null)
+                WatchPaths.PHONE_SETTINGS -> if (event.type == DataEvent.TYPE_CHANGED) {
+                    item.data?.let { PhoneSettings.fromBytes(it) }?.let { WatchLanguage.onPhoneSettings(this, it) }
+                }
+                WatchPaths.PAIRING_STATE -> if (event.type == DataEvent.TYPE_CHANGED) {
+                    item.data?.let { handler { }.onPairingState(it) }
+                }
+            }
         }
         WatchStatus.refresh(this)
     }
@@ -48,6 +71,33 @@ class WearListenerService : WearableListenerService() {
             reply = reply,
             unregisterGateway = { runBlocking { WatchSignOut.unregisterFromGateway(this@WearListenerService) } },
         )
+    }
+
+    /**
+     * The phone's "Move to watch": say at once that the watch is on it (so the phone does not
+     * move the call itself), then pull the call here and report how that went: the move id
+     * (the phone follows it to "Moved to …") or the failure.
+     */
+    private fun take(nodeId: String, take: WatchCallTake) {
+        val app = applicationContext
+        val ready = WatchAccountStore(app).sipCredentials() != null && !WatchStatus.needsSetup(WatchStatus.current.value)
+        send(nodeId, WatchCallTakeResult(ready, null, if (ready) null else WatchCallTakeResult.NOT_READY))
+        if (!ready) return
+        WatchCallActivity.show(app)
+        WatchScope.scope.launch {
+            when (val outcome = WatchCallManager.pullHere(app, take)) {
+                is PullOutcome.Requested -> send(nodeId, WatchCallTakeResult(true, outcome.moveId, null, outcome.callId))
+                else -> send(nodeId, WatchCallTakeResult(false, null, outcome.javaClass.simpleName.lowercase()))
+            }
+        }
+    }
+
+    private fun send(nodeId: String, result: WatchCallTakeResult) {
+        try {
+            WatchPhoneLink.send(applicationContext, nodeId, WatchPaths.CALL_TAKE_RESULT, result.toBytes())
+        } catch (e: Exception) {
+            Log.w(TAG, "Take result not delivered: ${e.javaClass.simpleName}")
+        }
     }
 
     private fun reply(nodeId: String, result: WatchPairResult) {

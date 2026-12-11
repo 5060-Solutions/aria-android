@@ -8,6 +8,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -114,5 +115,41 @@ class WatchMoveTest {
         pbx.enqueue(MockResponse().setResponseCode(202).setBody("""{"move_id":"m1"}"""))
         pbx.enqueue(MockResponse().setBody("""{"status":"moved"}"""))
         assertEquals(MoveOutcome.Moved("Pixel 9"), move(own = null).move("+19995550000", "sip-1", pixel))
+    }
+
+    private val phoneCall = """[{"id":"c7","state":"active","remote":{"number":"+13035550142"},
+        "started_at":"2026-12-11T10:00:00Z","device":{"registration_id":"r-p","label":"Pixel 9 Pro"}}]"""
+
+    @Test
+    fun pullHereFindsThePhonesCallByNumberAndMovesItToTheWatch() = runBlocking {
+        pbx.enqueue(MockResponse().setBody(phoneCall))
+        pbx.enqueue(MockResponse().setResponseCode(202).setBody("""{"move_id":"m-5"}"""))
+        val outcome = move().pullHere("3035550142", callId = null)
+        assertEquals(PullOutcome.Requested("m-5", "c7", 1_796_983_200_000L), outcome)
+        assertEquals("/api/v1/me/calls/active", pbx.takeRequest().path)
+        val post = pbx.takeRequest()
+        assertEquals("/api/v1/me/calls/c7/move", post.path)
+        assertTrue(post.body.readUtf8().contains("r-w"))
+    }
+
+    @Test
+    fun pullHereNeverMovesTheWatchsOwnCall() = runBlocking {
+        pbx.enqueue(MockResponse().setBody(ownCall))
+        assertEquals(PullOutcome.NotFound, move().pullHere("+13035550100", callId = "c1"))
+    }
+
+    @Test
+    fun pullHereWithoutARegistrationFails() = runBlocking {
+        assertEquals(PullOutcome.Failed("no_registration"), move(own = null).pullHere("+13035550142", null))
+    }
+
+    @Test
+    fun pullHereMapsRefusals() = runBlocking {
+        pbx.enqueue(MockResponse().setBody(phoneCall))
+        pbx.enqueue(MockResponse().setResponseCode(409))
+        assertEquals(PullOutcome.NotMovable, move().pullHere("+13035550142", "c7"))
+        pbx.enqueue(MockResponse().setBody(phoneCall))
+        pbx.enqueue(MockResponse().setResponseCode(500))
+        assertEquals(PullOutcome.Failed(null), move().pullHere("+13035550142", "c7"))
     }
 }
