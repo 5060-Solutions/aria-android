@@ -27,6 +27,9 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 object IncomingCallNotification {
     const val ID = 8101
+
+    /** The watch's own move, answered with no ring: its own id, so stopping a ring never cancels it. */
+    private const val MOVED_HERE_ID = 8102
     private const val MISSED_ID_BASE = 8200
     private val missedIds = AtomicInteger(0)
 
@@ -34,6 +37,8 @@ object IncomingCallNotification {
     private const val REQUEST_ANSWER = 2
     private const val REQUEST_DECLINE = 3
     private const val REQUEST_MISSED = 4
+    private const val REQUEST_MOVED_HERE = 5
+    private const val REQUEST_HANG_UP = 6
 
     /**
      * What the ring shows as the caller: "Your call to …" for an originate ring, else the company
@@ -95,6 +100,43 @@ object IncomingCallNotification {
 
     fun cancel(context: Context) {
         manager(context)?.cancel(ID)
+    }
+
+    /**
+     * The watch's own move, answered with no ring: a silent call notification whose full-screen
+     * intent brings the call screen up when the system refuses to start it from the background
+     * (FCM or the Data Layer). Canceled when the call screen shows or the call ends.
+     */
+    fun showMovedHere(context: Context, call: WatchCall) {
+        val name = title(context, call)
+        val person = Person.Builder().setName(name).setImportant(true).build()
+        val screen = PendingIntent.getActivity(context, REQUEST_MOVED_HERE, WatchCallActivity.intent(context), FLAGS)
+        val hangUp = PendingIntent.getBroadcast(
+            context, REQUEST_HANG_UP, CallActionReceiver.intent(context, CallActionReceiver.ACTION_HANGUP), FLAGS,
+        )
+        val notification = NotificationCompat.Builder(context, WatchNotifications.CHANNEL_INCOMING)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(name)
+            .setContentText(context.getString(R.string.wear_moving_here))
+            .setStyle(NotificationCompat.CallStyle.forOngoingCall(person, hangUp))
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            // No sound and no vibration: the user asked for this call.
+            .setSilent(true)
+            .setOngoing(true)
+            .setContentIntent(screen)
+            .setFullScreenIntent(screen, true)
+            .setTimeoutAfter(WatchCallManager.RING_TIMEOUT_MS)
+            .build()
+        try {
+            manager(context)?.notify(MOVED_HERE_ID, notification)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Move notification not posted: ${e.javaClass.simpleName}")
+        }
+    }
+
+    fun cancelMovedHere(context: Context) {
+        manager(context)?.cancel(MOVED_HERE_ID)
     }
 
     fun postMissed(context: Context, remote: String, remoteName: String?) {

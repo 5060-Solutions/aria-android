@@ -185,10 +185,9 @@ fun WearNav(
                         }
                     },
                     onMoveHere = {
-                        scope.launch {
-                            val take = PhoneCallMirror.take() ?: return@launch
-                            WatchCallManager.pullHere(context, take)
+                        PhoneCallMirror.take()?.let { take ->
                             WatchCallActivity.show(context)
+                            WatchCallManager.startPull(context, take)
                         }
                     },
                 )

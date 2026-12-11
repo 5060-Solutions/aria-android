@@ -1,5 +1,8 @@
 package com.solutions5060.aria.wear.call
 
+import com.solutions5060.aria.move.CallMovePolicy
+import com.solutions5060.aria.move.PendingMove
+import com.solutions5060.aria.watch.WatchCallTake
 import java.io.IOException
 import uniffi.aria_mobile.CallState
 import uniffi.aria_mobile.EndReason
@@ -36,11 +39,26 @@ object WatchCallSteps {
      * What a failed hand-off of the push to the engine means for the ring. No offer
      * (`CallFailed`) means the caller already hung up: a quiet missed call. Network
      * trouble keeps ringing (answering tries again). Anything else ends with a reason.
+     * The watch's own move ([accepting]) has no ring and no Answer to try again: network
+     * trouble ends it too.
      */
-    fun pushFailure(callId: String, error: Throwable): WatchCallEvent? = when (error) {
+    fun pushFailure(callId: String, error: Throwable, accepting: Boolean = false): WatchCallEvent? = when (error) {
         is MobileException.CallFailed -> WatchCallEvent.Engine(callId, CallState.ENDED, EndReason.CALLER_CANCELLED)
-        is MobileException.NetworkException, is MobileException.Timeout, is IOException -> null
+        is MobileException.NetworkException, is MobileException.Timeout, is IOException ->
+            if (accepting) WatchCallEvent.Failed(WatchEndReason.NO_NETWORK) else null
         else -> WatchCallEvent.Failed(WatchEndReason.FAILED)
+    }
+
+    /**
+     * Whether a move push should wait for the watch's own "Move here" request to come back:
+     * the PBX can send its INVITE before the request's answer (the move id) reaches the watch.
+     * Only a move of the call being pulled ([pulling], by its far party's number) waits, and
+     * only while the request's id is not known yet; the pending move then decides as usual.
+     */
+    fun waitsForPull(moveId: String?, callerUri: String, pending: PendingMove?, pulling: WatchCallTake?): Boolean {
+        if (moveId == null || pulling == null) return false
+        if (pending?.moveId.equals(moveId, ignoreCase = true)) return false
+        return CallMovePolicy.sameNumber(CallPush.number(callerUri), pulling.remoteNumber)
     }
 
     /** A call still being set up cannot go on without the call service; an answered one keeps going. */

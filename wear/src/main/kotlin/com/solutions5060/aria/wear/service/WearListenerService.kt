@@ -10,13 +10,11 @@ import com.solutions5060.aria.watch.PhoneSettings
 import com.solutions5060.aria.watch.WatchCallTake
 import com.solutions5060.aria.watch.WatchCallTakeResult
 import com.solutions5060.aria.watch.WatchPaths
-import com.solutions5060.aria.wear.WatchScope
 import com.solutions5060.aria.wear.call.PhoneCallMirror
 import com.solutions5060.aria.wear.call.PullOutcome
 import com.solutions5060.aria.wear.call.WatchCallActivity
 import com.solutions5060.aria.wear.call.WatchCallManager
 import com.solutions5060.aria.wear.settings.WatchLanguage
-import kotlinx.coroutines.launch
 import com.solutions5060.aria.watch.WatchPairResult
 import com.solutions5060.aria.watch.WatchSetupAnswer
 import com.solutions5060.aria.wear.account.WatchSetup
@@ -76,20 +74,38 @@ class WearListenerService : WearableListenerService() {
     /**
      * The phone's "Move to watch": say at once that the watch is on it (so the phone does not
      * move the call itself), then pull the call here and report how that went: the move id
-     * (the phone follows it to "Moved to …") or the failure.
+     * (the phone follows it to "Moved to …") or the failure. A request that comes after the
+     * phone stopped waiting (it moved the call itself), or while the watch has a call, is
+     * answered with a refusal and nothing else.
      */
     private fun take(nodeId: String, take: WatchCallTake) {
         val app = applicationContext
-        val ready = WatchAccountStore(app).sipCredentials() != null && !WatchStatus.needsSetup(WatchStatus.current.value)
-        send(nodeId, WatchCallTakeResult(ready, null, if (ready) null else WatchCallTakeResult.NOT_READY))
-        if (!ready) return
-        WatchCallActivity.show(app)
-        WatchScope.scope.launch {
-            when (val outcome = WatchCallManager.pullHere(app, take)) {
-                is PullOutcome.Requested -> send(nodeId, WatchCallTakeResult(true, outcome.moveId, null, outcome.callId))
-                else -> send(nodeId, WatchCallTakeResult(false, null, outcome.javaClass.simpleName.lowercase()))
-            }
+        if (take.isStale(System.currentTimeMillis())) {
+            send(nodeId, WatchCallTakeResult(false, null, WatchCallTakeResult.STALE))
+            return
         }
+        val ready = WatchAccountStore(app).sipCredentials() != null && !WatchStatus.needsSetup(WatchStatus.current.value)
+        if (!ready) {
+            send(nodeId, WatchCallTakeResult(false, null, WatchCallTakeResult.NOT_READY))
+            return
+        }
+        if (WatchCallManager.call.value?.isLive == true) {
+            send(nodeId, WatchCallTakeResult(false, null, WatchCallTakeResult.BUSY))
+            return
+        }
+        send(nodeId, WatchCallTakeResult(true, null, null))
+        WatchCallActivity.show(app)
+        val started = WatchCallManager.startPull(app, take) { outcome -> send(nodeId, result(outcome)) }
+        // Already pulling a call: the phone keeps this one rather than moving it to a busy watch.
+        if (!started) send(nodeId, WatchCallTakeResult(false, null, WatchCallTakeResult.BUSY))
+    }
+
+    private fun result(outcome: PullOutcome): WatchCallTakeResult = when (outcome) {
+        is PullOutcome.Requested -> WatchCallTakeResult(true, outcome.moveId, null, outcome.callId)
+        is PullOutcome.Failed ->
+            WatchCallTakeResult(false, null, outcome.detail?.takeIf { it == WatchCallTakeResult.BUSY } ?: "failed")
+        PullOutcome.NotFound -> WatchCallTakeResult(false, null, "notfound")
+        PullOutcome.NotMovable -> WatchCallTakeResult(false, null, "notmovable")
     }
 
     private fun send(nodeId: String, result: WatchCallTakeResult) {

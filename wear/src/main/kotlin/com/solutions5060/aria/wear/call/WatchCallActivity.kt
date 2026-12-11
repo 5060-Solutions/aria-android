@@ -11,11 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import com.solutions5060.aria.wear.WearMainActivity
 import com.solutions5060.aria.wear.ui.theme.WearTheme
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * The call on the watch: the full-screen ring, then the in-call controls,
@@ -65,9 +63,7 @@ class WatchCallActivity : ComponentActivity() {
                     showPull && pull != null -> MovingHereScreen(
                         take = pull.take,
                         failed = pull.failed,
-                        onTryAgain = {
-                            lifecycleScope.launch { WatchCallManager.pullHere(this@WatchCallActivity, pull.take) }
-                        },
+                        onTryAgain = { WatchCallManager.startPull(this@WatchCallActivity, pull.take) },
                         onClose = {
                             WatchCallManager.clearPull()
                             finish()
@@ -93,6 +89,12 @@ class WatchCallActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The call screen is up: the notification that was there to bring it up is done.
+        IncomingCallNotification.cancelMovedHere(this)
     }
 
     override fun onNewIntent(intent: Intent) {
