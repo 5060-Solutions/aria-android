@@ -73,6 +73,7 @@ object Routes {
     const val VOICEMAIL = "voicemail"
     const val VOICEMAIL_DETAIL = "voicemail/{id}"
     const val FORWARDING = "forwarding"
+    const val COMPANY = "company"
     const val FORWARD_DESTINATION = "forwarding/{type}"
     const val MESSAGES = "messages"
     const val THREAD = "thread/{didId}/{number}"
@@ -174,6 +175,12 @@ fun WearNav(
                         }
                     },
                     onSignOut = { scope.launch { WatchSignOut.signOut(context) } },
+                    company = com.solutions5060.aria.wear.directory.WatchDirectory.state.collectAsStateWithLifecycle().value.available,
+                )
+            }
+            composable(Routes.COMPANY) {
+                com.solutions5060.aria.wear.directory.CompanyScreen(
+                    onOpenNumber = { number, name -> navController.navigate(Routes.number(number, name)) },
                 )
             }
             composable(Routes.RECENTS) {

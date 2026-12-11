@@ -17,6 +17,7 @@ import androidx.annotation.RequiresApi
 import com.solutions5060.aria.call.AudioRouteOption
 import com.solutions5060.aria.call.AudioRoutes
 import com.solutions5060.aria.call.CallManager
+import com.solutions5060.aria.call.CallerIdNames
 
 /**
  * Android Telecom ConnectionService for managing VoIP calls.
@@ -38,8 +39,10 @@ class AriaConnectionService : ConnectionService() {
         Log.i(TAG, "Creating outgoing connection")
         val connection = AriaConnection().apply {
             setAddress(request?.address, TelecomManager.PRESENTATION_ALLOWED)
+            val dialed = request?.address?.schemeSpecificPart
             setCallerDisplayName(
-                request?.address?.schemeSpecificPart?.substringBefore("@") ?: "Unknown",
+                dialed?.let { CallerIdNames.nameFor(this@AriaConnectionService, it) }
+                    ?: dialed?.substringBefore("@") ?: "Unknown",
                 TelecomManager.PRESENTATION_ALLOWED
             )
         }
@@ -61,8 +64,11 @@ class AriaConnectionService : ConnectionService() {
                 Uri.fromParts("sip", callerUri.removePrefix("sip:"), null),
                 TelecomManager.PRESENTATION_ALLOWED
             )
+            // The originate ring is the PBX placing the user's own call: never a colleague's name.
+            val originate = extras?.getString(CallManager.EXTRA_ORIGINATE_TO) != null
             setCallerDisplayName(
-                callerName ?: callerUri.removePrefix("sip:").substringBefore("@"),
+                (if (originate) null else CallerIdNames.nameFor(this@AriaConnectionService, callerUri))
+                    ?: callerName ?: callerUri.removePrefix("sip:").substringBefore("@"),
                 TelecomManager.PRESENTATION_ALLOWED
             )
         }

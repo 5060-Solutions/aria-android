@@ -69,6 +69,12 @@ class WearMainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Colleagues' names and photos, current each time the app comes to the front.
+        lifecycleScope.launch { com.solutions5060.aria.wear.directory.WatchDirectory.refresh(this@WearMainActivity) }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         talkElsewhereNumber(intent)?.let { talkElsewhere = it }

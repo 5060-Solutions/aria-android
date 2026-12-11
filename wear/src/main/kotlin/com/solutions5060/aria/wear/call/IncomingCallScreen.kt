@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,6 +24,8 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.wear.R
+import com.solutions5060.aria.wear.directory.DirectoryAvatar
+import com.solutions5060.aria.wear.directory.WatchDirectory
 import com.solutions5060.aria.wear.ui.FitText
 
 /** The ring: who is calling, Answer and Decline. Nothing else (no "answer on phone", no Move). */
@@ -38,14 +41,19 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val company = remember(call.remote, call.originate) {
+                if (call.originate == null) WatchDirectory.match(context, call.remote) else null
+            }
+            DirectoryAvatar(company, size = 40.dp)
+            val title = IncomingCallNotification.title(context, call)
             Text(
-                text = IncomingCallNotification.title(context, call),
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
                 maxLines = nameLines,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (call.remoteName != null && call.originate == null) {
+            if (call.originate == null && title != PhoneFormat.display(call.remote)) {
                 Text(
                     text = PhoneFormat.display(call.remote),
                     style = MaterialTheme.typography.bodySmall,

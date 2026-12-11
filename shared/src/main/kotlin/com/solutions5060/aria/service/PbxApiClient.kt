@@ -7,6 +7,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -532,6 +533,74 @@ class PbxApiClient(private val baseUrl: String) {
      */
     fun chatConversations(jwt: String, extensionId: String, limit: Int = 50): String =
         send(jwt, "GET", "/api/v1/extensions/${encode(extensionId)}/chat/conversations?limit=$limit")
+
+    // ── Company directory (2026-12-11 contract) ─────────────────────────
+
+    /** A conditional GET's answer: a fresh body with its ETag, or 304 for the copy the caller holds. */
+    sealed interface Conditional<out T> {
+        data class Fresh<T>(val value: T, val etag: String?) : Conditional<T>
+        data object NotModified : Conditional<Nothing>
+    }
+
+    /**
+     * GET /api/v1/me/directory — the company's people and groups. With [etag] (the `version` the caller
+     * holds, as the PBX quoted it) a 304 answers [Conditional.NotModified]. 404 or 405 (a PBX without the
+     * route) throw [HttpException] like any other refusal.
+     */
+    fun directory(jwt: String, etag: String?): Conditional<String> {
+        val request = Request.Builder()
+            .url("$baseUrl/api/v1/me/directory")
+            .addHeader("Authorization", "Bearer $jwt")
+            .apply { etag?.let { header("If-None-Match", it) } }
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (response.code == 304) return Conditional.NotModified
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw httpException(response.code, body)
+            return Conditional.Fresh(body, response.header("ETag"))
+        }
+    }
+
+    /**
+     * GET the directory photo at [path] (the entry's relative `photo.url`) in [size] px (96, 192 or 512),
+     * with [etag] for a 304. Null for a path that does not resolve to this PBX: the session is never sent
+     * to another host.
+     */
+    fun directoryPhoto(jwt: String, path: String, size: Int, etag: String?): Conditional<ByteArray>? {
+        val url = directoryPhotoUrl(path, size) ?: return null
+        val request = Request.Builder()
+            .url(url)
+            .addHeader("Authorization", "Bearer $jwt")
+            .apply { etag?.let { header("If-None-Match", it) } }
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (response.code == 304) return Conditional.NotModified
+            if (!response.isSuccessful) throw httpException(response.code, response.body?.string().orEmpty())
+            return Conditional.Fresh(response.body?.bytes() ?: ByteArray(0), response.header("ETag"))
+        }
+    }
+
+    /** [path] resolved against the API base with `?size=`, or null when it would leave this PBX's origin. */
+    internal fun directoryPhotoUrl(path: String, size: Int): okhttp3.HttpUrl? {
+        val base = baseUrl.toHttpUrlOrNull() ?: return null
+        // A root-relative path sits under the API base as every other call does (a base may carry a path prefix).
+        val resolved = (if (path.startsWith("/") && !path.startsWith("//")) "${baseUrl.trimEnd('/')}$path".toHttpUrlOrNull() else base.resolve(path))
+            ?: return null
+        if (resolved.scheme != base.scheme || resolved.host != base.host || resolved.port != base.port) return null
+        return resolved.newBuilder().setQueryParameter("size", size.toString()).build()
+    }
+
+    /** PUT /api/v1/me/photo — the raw image ([contentType] `image/jpeg`, `image/png` or `image/webp`, at most 5 MB). */
+    fun putMyPhoto(jwt: String, bytes: ByteArray, contentType: String) {
+        send(jwt, "PUT", "/api/v1/me/photo", bytes.toRequestBody(contentType.toMediaType()))
+    }
+
+    /** DELETE /api/v1/me/photo */
+    fun deleteMyPhoto(jwt: String) {
+        send(jwt, "DELETE", "/api/v1/me/photo")
+    }
 
     /** The event socket's URL (`wss://…/api/v1/ws`); the session goes in the Authorization header. */
     fun eventSocketRequest(jwt: String): Request {

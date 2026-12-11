@@ -1,5 +1,6 @@
 package com.solutions5060.aria.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -11,7 +12,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
@@ -32,8 +35,8 @@ fun initialsOf(name: String?): String? {
 fun avatarSlot(key: String): Int = Math.floorMod(key.lowercase().hashCode(), 3)
 
 /**
- * Initials (or a person glyph) on a tonal container: 40 dp in lists, 96 on
- * the call screen. Decorative: the row or screen announces the name.
+ * Initials (or a person glyph) on a tonal container, or a [photo]: 40 dp in
+ * lists, 96 on the call screen. Decorative: the row or screen announces the name.
  */
 @Composable
 fun Avatar(
@@ -43,7 +46,21 @@ fun Avatar(
     size: Dp = Sizes.avatar,
     shape: Shape = CircleShape,
     flag: String? = null,
+    /** A photo (a colleague's, from the company directory) shown in place of the initials. */
+    photo: ImageBitmap? = null,
 ) {
+    if (photo != null) {
+        Image(
+            bitmap = photo,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+                .size(size)
+                .clip(shape)
+                .clearAndSetSemantics { },
+        )
+        return
+    }
     val colors = MaterialTheme.colorScheme
     val (container, content) = when (avatarSlot(key)) {
         0 -> colors.primaryContainer to colors.onPrimaryContainer

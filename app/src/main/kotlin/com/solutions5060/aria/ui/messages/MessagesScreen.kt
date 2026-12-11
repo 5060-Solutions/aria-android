@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -129,6 +130,7 @@ fun MessagesScreen(
     }
 
     val inbox = inboxes.firstOrNull { it.didId == selectedDid } ?: inboxes.firstOrNull()
+    val directory by com.solutions5060.aria.directory.CompanyDirectory.state.collectAsState()
 
     fun refresh() {
         if (repository == null) return
@@ -248,9 +250,16 @@ fun MessagesScreen(
                         verticalArrangement = Arrangement.spacedBy(Spacing.rowGap),
                     ) {
                         items(conversations, key = { it.remoteNumber }) { c ->
+                            val contactName = ContactsSource.match(c.remoteNumber, contacts)?.name
+                            val company = remember(c.remoteNumber, directory) {
+                                com.solutions5060.aria.directory.CompanyDirectory.match(context, c.remoteNumber)
+                            }
                             ConversationRow(
                                 conversation = c,
-                                name = ContactsSource.match(c.remoteNumber, contacts)?.name ?: PhoneFormat.display(c.remoteNumber),
+                                name = com.solutions5060.aria.directory.CallerLabel.name(
+                                    contactName, company, null, PhoneFormat.display(c.remoteNumber),
+                                ),
+                                photo = com.solutions5060.aria.directory.CallerLabel.photoOf(contactName, company),
                                 unread = c.remoteNumber in unread,
                                 onClick = { open(inbox.didId, c.remoteNumber) },
                                 selected = twoPane && c.remoteNumber == openNumber,
@@ -294,6 +303,7 @@ fun MessagesScreen(
 private fun ConversationRow(
     conversation: Conversation,
     name: String,
+    photo: com.solutions5060.aria.directory.DirectoryEntry?,
     unread: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -314,7 +324,11 @@ private fun ConversationRow(
         supporting = preview,
         leading = {
             Box {
-                Avatar(name = name, key = conversation.remoteNumber)
+                Avatar(
+                    name = name,
+                    key = conversation.remoteNumber,
+                    photo = com.solutions5060.aria.ui.components.rememberDirectoryPhoto(photo),
+                )
                 if (unread) {
                     Box(
                         Modifier

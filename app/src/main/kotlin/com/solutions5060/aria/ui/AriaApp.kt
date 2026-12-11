@@ -49,6 +49,7 @@ import com.solutions5060.aria.ui.setup.ManualSetupScreen
 import com.solutions5060.aria.ui.setup.SetupLinkScreen
 import com.solutions5060.aria.security.SecurePrefs
 import com.solutions5060.aria.service.EngineManager
+import com.solutions5060.aria.messaging.from
 import kotlinx.coroutines.launch
 import com.solutions5060.aria.service.SipEngineHolder
 import com.solutions5060.aria.service.ConnectionStatus
@@ -148,6 +149,7 @@ fun AriaApp() {
         com.solutions5060.aria.recording.RecordingsRepository(context).deleteAll()
         com.solutions5060.aria.voicemail.VoicemailMonitor.clear(context)
         com.solutions5060.aria.messaging.MessagesMonitor.clear(context)
+        com.solutions5060.aria.directory.CompanyDirectory.clear(context)
         com.solutions5060.aria.ui.messages.AttachmentCache.clear()
         SelfServiceState.clear()
         // The mirrored Hold for me default is the account's too.
@@ -283,6 +285,13 @@ private fun MainApp(
         androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
             val job = com.solutions5060.aria.AppScope.scope.launch {
                 com.solutions5060.aria.messaging.MessagesMonitor.run(context)
+            }
+            onStopOrDispose { job.cancel() }
+        }
+        // The company directory: refreshed each time the app comes to the foreground and on its change event.
+        androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
+            val job = com.solutions5060.aria.AppScope.scope.launch {
+                com.solutions5060.aria.directory.CompanyDirectory.run(context)
             }
             onStopOrDispose { job.cancel() }
         }
@@ -546,7 +555,31 @@ private fun MainApp(
                     )
                 }
                 composable("contacts") {
-                    ContactsScreen(onCall = { number -> placeCall(number) })
+                    val scope = androidx.compose.runtime.rememberCoroutineScope()
+                    val contactsSnackbar = com.solutions5060.aria.ui.components.LocalSnackbarHostState.current
+                    val noTexting = stringResource(R.string.company_no_texting)
+                    ContactsScreen(
+                        onCall = { number -> placeCall(number) },
+                        // A colleague's company number: a text conversation from the seat's first texting number.
+                        onMessage = if (fixture == null) {
+                            { number ->
+                                scope.launch {
+                                    val inbox = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        runCatching {
+                                            com.solutions5060.aria.messaging.MessagingRepository.from(context).inboxes().firstOrNull { it.enabled }
+                                        }.getOrNull()
+                                    }
+                                    if (inbox == null) {
+                                        contactsSnackbar.showSnackbar(noTexting)
+                                    } else {
+                                        navController.navigate("messages/thread/${inbox.didId}/${android.net.Uri.encode(number)}")
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    )
                 }
                 composable("history") {
                     HistoryScreen(onCall = { number -> placeCall(number) })

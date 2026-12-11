@@ -274,6 +274,7 @@ fun SettingsScreen(
     // Fixture mode shows no watch: it never touches the Data Layer.
     val watch = if (fixture == null) rememberWatchSettingsState(signedIn = sipUsername.isNotEmpty()) else null
     val holdForMeAvailable by HoldForMeCoordinator.available.collectAsState()
+    val directory by com.solutions5060.aria.directory.CompanyDirectory.state.collectAsState()
     val groups = SettingsLayout.groups(
         SettingsInputs(
             signedIn = sipUsername.isNotEmpty(),
@@ -283,6 +284,7 @@ fun SettingsScreen(
             wallpaperColorsSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
             hasDeviceId = deviceId != null,
             hasExtensionId = extensionId != null,
+            directoryAvailable = fixture == null && directory.available,
         ),
     )
 
@@ -295,7 +297,15 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
-                    Avatar(sipDisplayName.ifBlank { null }, key = sipUsername, size = 56.dp)
+                    Avatar(
+                        sipDisplayName.ifBlank { null },
+                        key = sipUsername,
+                        size = 56.dp,
+                        photo = com.solutions5060.aria.ui.components.rememberDirectoryPhoto(
+                            extensionId?.let { id -> directory.people.firstOrNull { it.extensionId == id } },
+                            com.solutions5060.aria.directory.DirectoryRepository.MEDIUM,
+                        ),
+                    )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
                         Text(
                             sipDisplayName.ifBlank { stringResource(R.string.ui_settings_no_account) },
@@ -323,6 +333,7 @@ fun SettingsScreen(
                     }
                 }
             }
+            SettingsRow.YOUR_PHOTO -> YourPhotoRow(name = sipDisplayName, extensionId = extensionId)
             SettingsRow.LAST_ERROR -> AriaListItem(
                 headline = stringResource(R.string.ui_connection_last_error),
                 supporting = errorMessage.orEmpty(),

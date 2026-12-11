@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Contacts: the company directory tab -->
+    <string name="contacts_tab_personal">Personal</string>
+    <string name="contacts_tab_company">Company</string>
+    <string name="company_search">Search the company</string>
+    <string name="company_people">People</string>
+    <string name="company_groups">Groups</string>
+    <string name="company_empty">No one is listed yet</string>
+    <string name="company_empty_body">Your company\'s extensions appear here once your administrator adds them.</string>
+    <string name="company_extension">Ext. %1$s</string>
+    <string name="company_kind_ring_group">Ring group</string>
+    <string name="company_kind_queue">Queue</string>
+    <string name="company_kind_conference">Conference</string>
+    <string name="company_direct_number">Direct number</string>
+    <string name="company_message_name">Message %1$s</string>
+    <string name="company_no_texting">You have no texting number to send from.</string>
+    <string name="company_show_details">Show details</string>
+    <!-- Settings > Account: the user's own directory photo -->
+    <string name="directory_your_photo">Your photo</string>
+    <string name="directory_your_photo_desc">Shown to your colleagues next to your name</string>
+    <string name="directory_photo_choose">Choose</string>
+    <string name="directory_photo_change">Change</string>
+    <string name="directory_photo_remove">Remove</string>
+    <string name="directory_photo_err_not_image">That file is not a photo Aria can use.</string>
+    <string name="directory_photo_err_too_large">That photo is too large. Choose a smaller one.</string>
+    <string name="directory_photo_err_failed">Your photo could not be updated. Try again.</string>
+</resources>

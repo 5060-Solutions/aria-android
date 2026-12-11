@@ -47,7 +47,13 @@ private val NotReadyGray = Color(0xFF8A938C)
  * rows of two tiles and a full-width Forwarding chip. Sign out sits below them.
  */
 @Composable
-fun HomeScreen(state: HomeState, onOpen: (route: String) -> Unit, onSignOut: (() -> Unit)? = null) {
+fun HomeScreen(
+    state: HomeState,
+    onOpen: (route: String) -> Unit,
+    onSignOut: (() -> Unit)? = null,
+    /** Offer the Company list: the PBX serves a directory. */
+    company: Boolean = false,
+) {
     val listState = rememberScalingLazyListState()
     var confirmSignOut by remember { mutableStateOf(false) }
 
@@ -84,6 +90,14 @@ fun HomeScreen(state: HomeState, onOpen: (route: String) -> Unit, onSignOut: (()
                     }
                     HomeTile(stringResource(R.string.wear_home_messages), state.glance.unreadMessages, Modifier.weight(1f)) {
                         onOpen(Routes.MESSAGES)
+                    }
+                }
+            }
+            // The company directory, when the PBX serves one.
+            if (company) {
+                item {
+                    HomeTile(stringResource(R.string.wear_home_company), 0, Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                        onOpen(Routes.COMPANY)
                     }
                 }
             }

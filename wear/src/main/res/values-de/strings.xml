@@ -141,4 +141,8 @@
         <item quantity="one">Neue Sprachnachrichten: %1$d, verpasster Anruf: %2$d</item>
         <item quantity="other">Neue Sprachnachrichten: %1$d, verpasste Anrufe: %2$d</item>
     </plurals>
+    <string name="wear_home_company">Unternehmen</string>
+    <string name="wear_company_empty">Noch niemand eingetragen</string>
+    <string name="wear_company_groups">Gruppen</string>
+    <string name="wear_company_extension">Durchwahl %1$s</string>
 </resources>
