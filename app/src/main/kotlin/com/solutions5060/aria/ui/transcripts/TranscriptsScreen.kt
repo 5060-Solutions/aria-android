@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.solutions5060.aria.ai.CallTranscription
 import com.solutions5060.aria.service.SipEngineHolder
 import com.solutions5060.aria.ui.SecureWindow
+import com.solutions5060.aria.ui.adaptive.readableWidth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,7 +65,7 @@ fun TranscriptsScreen(onBack: () -> Unit = {}) {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.readableWidth().fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -162,6 +163,7 @@ private fun TranscriptRow(
 private fun TranscriptDetail(insight: AiCallInsight, onDismiss: () -> Unit) {
     Column(
         modifier = Modifier
+            .readableWidth()
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),

@@ -31,6 +31,7 @@ import com.solutions5060.aria.recording.Recording
 import com.solutions5060.aria.recording.RecordingPlayer
 import com.solutions5060.aria.recording.RecordingsRepository
 import com.solutions5060.aria.ui.SecureWindow
+import com.solutions5060.aria.ui.adaptive.readableWidth
 import com.solutions5060.aria.ui.components.AriaIcon
 import com.solutions5060.aria.ui.components.AriaScreen
 import com.solutions5060.aria.ui.components.AriaListItem
@@ -127,8 +128,9 @@ fun RecordingsScreen(onBack: () -> Unit) {
         } else {
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
                     .padding(padding)
+                    .readableWidth()
+                    .fillMaxSize()
                     .padding(horizontal = Spacing.screen)
                     .testTag(RecordingsTags.LIST),
                 verticalArrangement = Arrangement.spacedBy(Spacing.rowGap),

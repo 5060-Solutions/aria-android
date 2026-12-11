@@ -46,6 +46,7 @@ import com.solutions5060.aria.provisioning.ProvisioningCredentials
 import com.solutions5060.aria.provisioning.validateManualSetup
 import com.solutions5060.aria.service.PbxApiClient
 import com.solutions5060.aria.ui.SecureWindow
+import com.solutions5060.aria.ui.adaptive.readableWidth
 import com.solutions5060.aria.ui.components.AriaButton
 import com.solutions5060.aria.ui.components.AriaIcon
 import com.solutions5060.aria.ui.theme.AriaIcons
@@ -150,9 +151,10 @@ fun ManualSetupScreen(
     ) { padding ->
         Column(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
                 .imePadding()
+                .readableWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Spacing.screen),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),

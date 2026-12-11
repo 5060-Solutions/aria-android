@@ -37,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.solutions5060.aria.R
 import com.solutions5060.aria.pbx.CallForward
 import com.solutions5060.aria.pbx.ForwardType
+import com.solutions5060.aria.ui.adaptive.readableWidth
 import com.solutions5060.aria.ui.components.AriaButton
 import com.solutions5060.aria.ui.components.AriaButtonStyle
 import com.solutions5060.aria.ui.components.AriaIcon
@@ -86,8 +87,9 @@ fun ForwardingScreen(onBack: () -> Unit, vm: SelfServiceViewModel = viewModel())
     ) { padding ->
         Column(
             Modifier
-                .fillMaxSize()
                 .padding(padding)
+                .readableWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Spacing.screen),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),

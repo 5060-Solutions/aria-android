@@ -31,6 +31,7 @@ import com.solutions5060.aria.call.CodecOrder
 import com.solutions5060.aria.call.CodecPreferences
 import com.solutions5060.aria.service.ConnectionStatus
 import com.solutions5060.aria.service.DiagLog
+import com.solutions5060.aria.ui.adaptive.readableWidth
 import com.solutions5060.aria.ui.components.AriaButton
 import com.solutions5060.aria.ui.components.AriaButtonStyle
 import com.solutions5060.aria.ui.components.AriaIcon
@@ -88,8 +89,9 @@ fun DiagnosticsScreen(onBack: () -> Unit, vm: ConnectionDetailsViewModel = viewM
     ) { padding ->
         Column(
             Modifier
-                .fillMaxSize()
                 .padding(padding)
+                .readableWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Spacing.screen),
             verticalArrangement = Arrangement.spacedBy(Spacing.sectionGap),
