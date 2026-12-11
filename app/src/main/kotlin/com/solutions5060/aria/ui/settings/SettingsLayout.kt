@@ -51,7 +51,8 @@ enum class SettingsRow {
     CALL_HANDOFF,
     HOLD_GREETING,
     CALLER_VERIFICATION,
-    ADD_WATCH,
+    WATCH_STATUS,
+    WATCH_AUTO_SETUP,
     APP_LOCK,
     REQUIRE_ENCRYPTION,
     RECORDINGS,
@@ -74,6 +75,7 @@ enum class SettingsRow {
 data class SettingsInputs(
     val signedIn: Boolean,
     val hasError: Boolean = false,
+    /** The Watch group; it always shows, except in fixture mode, which never touches the Data Layer. */
     val watchShown: Boolean = false,
     val holdForMeAvailable: Boolean = false,
     val wallpaperColorsSupported: Boolean = true,
@@ -99,7 +101,10 @@ object SettingsLayout {
                 if (inputs.holdForMeAvailable) add(SettingsRow.HOLD_GREETING)
                 add(SettingsRow.CALLER_VERIFICATION)
             }
-            SettingsGroup.WATCH -> if (inputs.watchShown) add(SettingsRow.ADD_WATCH)
+            SettingsGroup.WATCH -> if (inputs.watchShown) {
+                add(SettingsRow.WATCH_STATUS)
+                add(SettingsRow.WATCH_AUTO_SETUP)
+            }
             SettingsGroup.SECURITY -> {
                 add(SettingsRow.APP_LOCK)
                 add(SettingsRow.REQUIRE_ENCRYPTION)

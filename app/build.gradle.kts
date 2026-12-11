@@ -179,6 +179,8 @@ dependencies {
 
     // Wear OS Data Layer: pairing the watch from Settings.
     implementation(libs.play.services.wearable)
+    // Opens Aria's Play Store page on a watch that does not have it yet.
+    implementation(libs.wear.remote.interactions)
 
     // CameraX + ML Kit for QR scanning
     implementation("com.google.mlkit:barcode-scanning:17.3.0")

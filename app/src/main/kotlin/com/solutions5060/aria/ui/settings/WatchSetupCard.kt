@@ -36,6 +36,7 @@ object WatchSetupCardTags {
     const val CARD = "watch.setupCard"
     const val SET_UP = "watch.setUp"
     const val NOT_NOW = "watch.notNow"
+    const val INSTALL = "watch.install"
 }
 
 /** The home card's state, following the connected watches while it is on screen. */
@@ -49,7 +50,10 @@ fun rememberWatchSetupCard(): State<WatchSetupCard?> {
     return card.collectAsState()
 }
 
-/** "Use Aria on your <watch>?" with Set up and Not now, at the top of the home screen. */
+/**
+ * "Use Aria on your <watch>?" with Set up and Not now, or "Get Aria on <watch>" with
+ * Install and Not now, at the top of the home screen.
+ */
 @Composable
 fun WatchSetupCardBanner(card: WatchSetupCard, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -67,14 +71,19 @@ fun WatchSetupCardBanner(card: WatchSetupCard, modifier: Modifier = Modifier) {
         ) {
             Column(Modifier.padding(start = Spacing.md, top = Spacing.sm, end = Spacing.xs, bottom = Spacing.xxs)) {
                 Text(
-                    if (name.isBlank()) stringResource(R.string.watch_setup_card_title_generic)
-                    else stringResource(R.string.watch_setup_card_title, name),
+                    when {
+                        !card.installed && name.isBlank() -> stringResource(R.string.watch_install_card_title_generic)
+                        !card.installed -> stringResource(R.string.watch_install_card_title, name)
+                        name.isBlank() -> stringResource(R.string.watch_setup_card_title_generic)
+                        else -> stringResource(R.string.watch_setup_card_title, name)
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(end = Spacing.sm),
                 )
                 val supporting = when {
                     card.busy -> stringResource(R.string.ui_settings_watch_pairing)
                     card.error != null -> stringResource(watchFailureText(card.error))
+                    !card.installed -> stringResource(R.string.watch_install_card_body)
                     else -> stringResource(R.string.watch_setup_card_body)
                 }
                 Text(
@@ -94,12 +103,19 @@ fun WatchSetupCardBanner(card: WatchSetupCard, modifier: Modifier = Modifier) {
                             onClick = { offer.notNow(card.watch.id) },
                             modifier = Modifier.testTag(WatchSetupCardTags.NOT_NOW),
                         ) { Text(stringResource(R.string.watch_setup_not_now)) }
-                        TextButton(
-                            // The app scope, so leaving the screen does not abandon the pairing.
-                            onClick = { AppScope.scope.launch { offer.setUp(card.watch.id) } },
-                            modifier = Modifier.testTag(WatchSetupCardTags.SET_UP),
-                        ) {
-                            Text(stringResource(if (card.error != null) R.string.watch_setup_try_again else R.string.watch_setup_set_up))
+                        if (card.installed) {
+                            TextButton(
+                                // The app scope, so leaving the screen does not abandon the pairing.
+                                onClick = { AppScope.scope.launch { offer.setUp(card.watch.id) } },
+                                modifier = Modifier.testTag(WatchSetupCardTags.SET_UP),
+                            ) {
+                                Text(stringResource(if (card.error != null) R.string.watch_setup_try_again else R.string.watch_setup_set_up))
+                            }
+                        } else {
+                            TextButton(
+                                onClick = { AppScope.scope.launch { installOnWatch(context, card.watch.id) } },
+                                modifier = Modifier.testTag(WatchSetupCardTags.INSTALL),
+                            ) { Text(stringResource(R.string.ui_settings_watch_install)) }
                         }
                     }
                 }

@@ -10,11 +10,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.wear.remote.interactions.RemoteActivityHelper
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.Wearable
 import com.solutions5060.aria.AppLanguage
@@ -23,10 +25,12 @@ import com.solutions5060.aria.MainActivity
 import com.solutions5060.aria.R
 import com.solutions5060.aria.service.DiagLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** "Not now" answers, kept in the pairing prefs file (not secret; survives sign-out). */
 class PrefsWatchSetupDismissals(private val prefs: SharedPreferences) : WatchSetupDismissals {
@@ -48,22 +52,66 @@ class PrefsWatchSetupDismissals(private val prefs: SharedPreferences) : WatchSet
     }
 }
 
+/** "Set up watches automatically", kept in the pairing prefs file; on until the user turns it off. */
+class PrefsWatchAutoSetupSetting(private val prefs: SharedPreferences) : WatchAutoSetupSetting {
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE),
+    )
+
+    private val _enabled = MutableStateFlow(prefs.getBoolean(KEY, true))
+    override val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    override fun set(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY, enabled) }
+        _enabled.value = enabled
+    }
+
+    private companion object {
+        const val FILE = "aria_watch_pairing"
+        const val KEY = "auto_setup"
+    }
+}
+
 /**
- * Which connected watches have the Aria watch app (capability [WatchPaths.CAPABILITY_WATCH]),
- * kept current by the Data Layer's capability listener while a screen watches it
- * and by the manifest listener service otherwise.
+ * The connected watches, and which of them have the Aria watch app (capability
+ * [WatchPaths.CAPABILITY_WATCH]), kept current by the Data Layer's capability
+ * listener while a screen watches it and by the manifest listener service otherwise.
  */
 object WatchPresence {
     private val _watches = MutableStateFlow<List<WatchNode>>(emptyList())
+
+    /** Connected watches with Aria. */
     val watches: StateFlow<List<WatchNode>> = _watches.asStateFlow()
 
-    /** Asks the Data Layer again; a failure (no Play services, no Wear OS app) leaves no watch. */
+    private val _connected = MutableStateFlow<List<WatchNode>>(emptyList())
+
+    /** Every connected watch, with Aria or not. */
+    val connected: StateFlow<List<WatchNode>> = _connected.asStateFlow()
+
+    /**
+     * Asks the Data Layer again; a failure (no Play services, no Wear OS app) leaves
+     * no watch. Then sets up a watch with Aria if automatic setup is on.
+     */
     suspend fun refresh(context: Context) {
-        _watches.value = try {
-            GmsWatchLink(context).reachableNodes()
+        val appContext = context.applicationContext
+        val link = GmsWatchLink(appContext)
+        val withAria = try {
+            link.reachableNodes()
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             emptyList()
+        }
+        val connected = try {
+            link.connectedNodes()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            emptyList()
+        }
+        _watches.value = withAria
+        // A watch with Aria is connected even when the node list lags behind.
+        _connected.value = connected + withAria.filter { w -> connected.none { it.id == w.id } }
+        if (withAria.isNotEmpty()) {
+            AppScope.scope.launch { WatchPairing.autoSetup(appContext).onWatches(withAria) }
         }
     }
 
@@ -77,6 +125,27 @@ object WatchPresence {
         runCatching { client.addListener(listener, WatchPaths.CAPABILITY_WATCH) }
         AppScope.scope.launch { refresh(appContext) }
         return { runCatching { client.removeListener(listener, WatchPaths.CAPABILITY_WATCH) } }
+    }
+}
+
+/** Opens Aria's Play Store page on a watch, to install it there. */
+object WatchInstall {
+    private const val PLAY_URI = "market://details?id=com.solutions5060.aria"
+
+    /** True when the watch was asked to open the page. */
+    suspend fun openPlayStore(context: Context, nodeId: String): Boolean {
+        val appContext = context.applicationContext
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(PLAY_URI)).addCategory(Intent.CATEGORY_BROWSABLE)
+        return try {
+            withContext(Dispatchers.IO) {
+                RemoteActivityHelper(appContext).startRemoteActivity(intent, nodeId).get()
+            }
+            true
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            DiagLog.log("watch", "Play Store not opened on the watch: ${e.javaClass.simpleName}")
+            false
+        }
     }
 }
 
@@ -115,6 +184,27 @@ class AndroidWatchSetupNotifier(context: Context) : WatchSetupNotifier {
 
     override fun cancel() {
         NotificationManagerCompat.from(appContext).cancel(NOTIFICATION_ID)
+    }
+
+    /** "Aria is set up on <watch>", after an automatic setup. */
+    fun paired(watch: WatchNode) {
+        val title = if (watch.displayName.isBlank()) {
+            text.getString(R.string.watch_setup_done_generic)
+        } else {
+            text.getString(R.string.ui_settings_watch_paired, watch.displayName)
+        }
+        // The lock screen shows the generic line, not the watch's name.
+        val public = NotificationCompat.Builder(appContext, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_phone)
+            .setContentTitle(text.getString(R.string.watch_setup_done_generic))
+            .build()
+        post(
+            builder()
+                .setContentTitle(title)
+                .setContentText(text.getString(R.string.watch_setup_done_body))
+                .setPublicVersion(public)
+                .setAutoCancel(true),
+        )
     }
 
     private fun bodyFor(watch: WatchNode): String =

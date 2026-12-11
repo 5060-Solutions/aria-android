@@ -278,7 +278,7 @@ fun SettingsScreen(
         SettingsInputs(
             signedIn = sipUsername.isNotEmpty(),
             hasError = errorMessage != null,
-            watchShown = watch?.shown == true,
+            watchShown = watch != null,
             holdForMeAvailable = holdForMeAvailable,
             wallpaperColorsSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
             hasDeviceId = deviceId != null,
@@ -367,7 +367,8 @@ fun SettingsScreen(
             SettingsRow.CALL_HANDOFF -> CallHandoffRow(onOpen = onOpenCallHandoff)
             SettingsRow.HOLD_GREETING -> HoldForMeRow()
             SettingsRow.CALLER_VERIFICATION -> CallerVerificationRow()
-            SettingsRow.ADD_WATCH -> watch?.let { WatchSettingsRow(it.status) }
+            SettingsRow.WATCH_STATUS -> watch?.let { WatchSettingsRow(it.status) }
+            SettingsRow.WATCH_AUTO_SETUP -> watch?.let { WatchAutoSetupRow(it.autoSetup) }
             SettingsRow.APP_LOCK -> AppLockRow()
             SettingsRow.REQUIRE_ENCRYPTION -> RequireEncryptionRow()
             SettingsRow.RECORDINGS -> RecordingsRow(onOpen = onOpenRecordings)
