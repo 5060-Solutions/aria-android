@@ -36,6 +36,7 @@ class UpdateChecker(
     private val config: UpdateConfigSource,
     private val play: PlayUpdateSource,
     private val store: UpdateStore,
+    private val installedVersionCode: Int,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow(store.load().copy(downloaded = false))
@@ -48,7 +49,13 @@ class UpdateChecker(
         try {
             if (play.isDownloaded()) _state.update { it.copy(downloaded = true) }
             val now = clock()
-            if (!UpdatePolicy.isDue(store.lastCheckMs, now)) return
+            // Blocked by "Update required", every foreground checks again, so a
+            // lowered minimum lets people back in at once.
+            if (!UpdatePolicy.isRequired(installedVersionCode, _state.value) &&
+                !UpdatePolicy.isDue(store.lastCheckMs, now)
+            ) {
+                return
+            }
             val fetched = config.fetch()
             val available = play.availableVersionCode()
             _state.update { s ->
@@ -72,5 +79,10 @@ class UpdateChecker(
 
     fun onDownloaded() {
         _state.update { it.copy(downloaded = true) }
+    }
+
+    /** The download failed or was canceled: no restart to offer. */
+    fun onDownloadEnded() {
+        _state.update { it.copy(downloaded = false) }
     }
 }

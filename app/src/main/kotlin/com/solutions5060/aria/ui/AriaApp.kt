@@ -328,13 +328,19 @@ private fun MainApp(
     val restartText = stringResource(R.string.update_restart_message)
     val restartAction = stringResource(R.string.update_restart_action)
     // Installing restarts the app, so the snackbar is only offered with no call, and goes away when one starts.
-    LaunchedEffect(updates.downloaded, call == null) {
+    // Long rather than indefinite, so it never holds up the app's other snackbars; it comes back on each resume.
+    var resumes by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        resumes++
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(updates.downloaded, call == null, resumes) {
         if (!updates.downloaded || call != null) return@LaunchedEffect
         val result = snackbar.showSnackbar(
             restartText,
             actionLabel = restartAction,
             withDismissAction = true,
-            duration = SnackbarDuration.Indefinite,
+            duration = SnackbarDuration.Long,
         )
         if (result == SnackbarResult.ActionPerformed &&
             com.solutions5060.aria.updates.UpdatePolicy.canRestartNow(callActive = CallManager.state.value != null)

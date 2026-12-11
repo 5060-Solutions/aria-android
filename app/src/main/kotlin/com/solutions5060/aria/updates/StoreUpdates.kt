@@ -62,7 +62,9 @@ object StoreUpdates {
         val app = context.applicationContext
         val updates = AppUpdateManagerFactory.create(app)
         manager = updates
-        checker = UpdateChecker(HttpConfigSource(), GooglePlaySource(updates), PrefsUpdateStore(app))
+        checker = UpdateChecker(HttpConfigSource(), GooglePlaySource(updates), PrefsUpdateStore(app), installedVersionCode)
+        // For the whole process, so a download started before a restart is still noticed when it finishes.
+        watchDownload(updates)
     }
 
     /** Process start and every return to the foreground. */
@@ -82,17 +84,24 @@ object StoreUpdates {
     /**
      * Starts Play's update flow. Returns false when Play has no update to give
      * this install (sideloaded, internal build, staged rollout not reached):
-     * the caller then opens the Play listing.
+     * the caller then opens the Play listing. Called only with no call up
+     * (the banner and "Update required" are not shown during one), so an
+     * update that has already downloaded is installed at once.
      */
     suspend fun startUpdate(launcher: ActivityResultLauncher<IntentSenderRequest>, immediate: Boolean): Boolean {
         val m = manager ?: return false
         return try {
             val info = m.requestAppUpdateInfo()
+            if (info.installStatus() == InstallStatus.DOWNLOADED) {
+                m.completeUpdate()
+                return true
+            }
+            val inProgress = info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
+            // A flexible download already running: nothing to start, and no reason to open the listing.
+            if (!immediate && inProgress) return true
             val type = if (immediate) AppUpdateType.IMMEDIATE else AppUpdateType.FLEXIBLE
-            val offered = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE ||
-                (immediate && info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS)
+            val offered = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE || (immediate && inProgress)
             if (!offered || !info.isUpdateTypeAllowed(type)) return false
-            if (!immediate) watchDownload(m)
             m.startUpdateFlowForResult(info, launcher, AppUpdateOptions.newBuilder(type).build())
         } catch (e: Exception) {
             Log.w(TAG, "Play update flow unavailable: ${e.javaClass.simpleName}")
@@ -105,10 +114,7 @@ object StoreUpdates {
         val l = InstallStateUpdatedListener { s ->
             when (s.installStatus()) {
                 InstallStatus.DOWNLOADED -> checker?.onDownloaded()
-                InstallStatus.INSTALLED, InstallStatus.FAILED, InstallStatus.CANCELED -> {
-                    listener?.let(m::unregisterListener)
-                    listener = null
-                }
+                InstallStatus.FAILED, InstallStatus.CANCELED -> checker?.onDownloadEnded()
                 else -> {}
             }
         }

@@ -33,7 +33,8 @@ class UpdateCheckerTest {
         config
     }
 
-    private fun checker(store: UpdateStore, play: PlayUpdateSource) = UpdateChecker(source, play, store) { now }
+    private fun checker(store: UpdateStore, play: PlayUpdateSource, installed: Int = 10) =
+        UpdateChecker(source, play, store, installed) { now }
 
     @Test
     fun aCheckReadsTheMinimumAndWhatPlayOffers() = runTest {
@@ -63,7 +64,7 @@ class UpdateCheckerTest {
     fun aNetworkFailureWithNothingKnownPromptsNothing() = runTest {
         config = null
         val store = MemoryStore()
-        val c = checker(store, FakePlay(available = null))
+        val c = checker(store, FakePlay(available = null), installed = 3)
         c.onForeground()
         assertFalse(UpdatePolicy.isRequired(3, c.state.value))
         assertFalse(UpdatePolicy.showBanner(3, c.state.value))
@@ -128,5 +129,27 @@ class UpdateCheckerTest {
         now += UpdatePolicy.CHECK_INTERVAL_MS
         c.onForeground()
         assertFalse(UpdatePolicy.showBanner(10, c.state.value))
+    }
+
+    @Test
+    fun whileBlockedEveryForegroundChecksSoALoweredMinimumUnblocksAtOnce() = runTest {
+        config = AppVersionConfig(12)
+        val c = checker(MemoryStore(), FakePlay(), installed = 10)
+        c.onForeground()
+        assertTrue(UpdatePolicy.isRequired(10, c.state.value))
+        config = AppVersionConfig(7)
+        now += 60_000
+        c.onForeground()
+        assertEquals(2, fetches)
+        assertFalse(UpdatePolicy.isRequired(10, c.state.value))
+    }
+
+    @Test
+    fun aFailedDownloadTakesTheRestartOfferAway() = runTest {
+        val c = checker(MemoryStore(), FakePlay())
+        c.onDownloaded()
+        assertTrue(c.state.value.downloaded)
+        c.onDownloadEnded()
+        assertFalse(c.state.value.downloaded)
     }
 }
