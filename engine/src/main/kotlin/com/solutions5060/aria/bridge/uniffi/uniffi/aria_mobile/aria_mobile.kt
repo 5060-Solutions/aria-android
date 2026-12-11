@@ -859,6 +859,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_call_is_encrypted(
     ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_call_stats(
+    ): Int
     external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_check_remote_hangup(
     ): Int
     external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_conference_merge(
@@ -1010,6 +1012,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_call_is_encrypted(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_call_stats(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_check_remote_hangup(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_conference_merge(`ptr`: Long,`callA`: RustBuffer.ByValue,`callB`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1282,6 +1286,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_call_is_encrypted() and 0xFFFF) != 33374) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_call_stats() and 0xFFFF) != 38048) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_check_remote_hangup() and 0xFFFF) != 57264) {
@@ -2047,6 +2054,13 @@ public interface AriaMobileEngineInterface {
     fun `callIsEncrypted`(`callId`: kotlin.String): kotlin.Boolean
     
     /**
+     * Live quality figures of a call with media (connected or held), for
+     * an in-call stats view; null for an unknown call or one with no media
+     * yet. Cheap: read it about once a second while the view is open.
+     */
+    fun `callStats`(`callId`: kotlin.String): CallStats?
+    
+    /**
      * Check if any active call was ended by the remote party.
      * Returns the call_id if detected, null otherwise.
      *
@@ -2796,6 +2810,25 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_call_is_encrypted(
+        it,
+        
+        FfiConverterString.lower(`callId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Live quality figures of a call with media (connected or held), for
+     * an in-call stats view; null for an unknown call or one with no media
+     * yet. Cheap: read it about once a second while the view is open.
+     */override fun `callStats`(`callId`: kotlin.String): CallStats? {
+            return FfiConverterOptionalTypeCallStats.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_call_stats(
         it,
         
         FfiConverterString.lower(`callId`),_status)
@@ -4129,6 +4162,208 @@ public object FfiConverterTypeCallOffer: FfiConverterRustBuffer<CallOffer> {
 
 
 /**
+ * Live quality figures of one call, for an in-call stats view
+ * (`call_stats`). Everything is measured on this phone from the RTP it
+ * sends and receives. Nothing the far end measured is known: the mobile
+ * media path neither sends nor reads RTCP, so there is no round-trip time
+ * and no loss or jitter of our audio as the far end received it.
+ */
+data class CallStats (
+    var `callId`: kotlin.String
+    , 
+    /**
+     * SDP name: `PCMU`, `PCMA`, `opus`, `G729`.
+     */
+    var `codec`: kotlin.String
+    , 
+    /**
+     * The codec's RTP clock rate in Hz (8000, or 48000 for Opus).
+     */
+    var `clockRate`: kotlin.UInt
+    , 
+    /**
+     * SRTP is in use, as negotiated (same as `call_is_encrypted`).
+     */
+    var `encrypted`: kotlin.Boolean
+    , 
+    var `onHold`: kotlin.Boolean
+    , 
+    /**
+     * RTP packets sent and received, and their bytes, since media started.
+     * `packets_received` counts every packet from the far end's address,
+     * including those skipped on hold and any that failed SRTP
+     * authentication, so it is not comparable with `packets_expected`.
+     */
+    var `packetsSent`: kotlin.ULong
+    , 
+    var `packetsReceived`: kotlin.ULong
+    , 
+    var `bytesSent`: kotlin.ULong
+    , 
+    var `bytesReceived`: kotlin.ULong
+    , 
+    /**
+     * Incoming packets expected from the far end's sequence numbers, and
+     * how many of them never arrived (RFC 3550 A.3). Time on hold and a
+     * restarted stream (new SSRC) are not counted as loss.
+     */
+    var `packetsExpected`: kotlin.ULong
+    , 
+    var `packetsLost`: kotlin.ULong
+    , 
+    /**
+     * Incoming loss over the whole call, and over the last 10 s or so.
+     */
+    var `lossPercent`: kotlin.Double
+    , 
+    var `recentLossPercent`: kotlin.Double
+    , 
+    /**
+     * Incoming interarrival jitter (RFC 3550 A.8), in milliseconds.
+     */
+    var `jitterMs`: kotlin.Double
+    , 
+    /**
+     * Packets sent and received per second over the last few seconds (50
+     * is real time for 20 ms frames), measured between calls to
+     * `call_stats`: null until two reads at least a second apart.
+     */
+    var `sentPerSecond`: kotlin.Double?
+    , 
+    var `receivedPerSecond`: kotlin.Double?
+    , 
+    /**
+     * 20 ms frames sent as silence because the microphone had no frame
+     * ready in time (`on_capture_audio` returned empty). Zero on a healthy
+     * call; compare with `packets_sent`.
+     */
+    var `micGaps`: kotlin.ULong
+    , 
+    /**
+     * Milliseconds since the last incoming packet; null before the first.
+     */
+    var `msSinceLastPacket`: kotlin.ULong?
+    , 
+    /**
+     * Round-trip time. Always null for now: no RTCP on this path.
+     */
+    var `rttMs`: kotlin.Double?
+    , 
+    /**
+     * Where media is sent (`ip:port`, the PBX media relay from the SDP
+     * answer), and the local RTP port.
+     */
+    var `remoteAddress`: kotlin.String
+    , 
+    var `localPort`: kotlin.UShort
+    , 
+    /**
+     * Estimated MOS, 1.0 to 4.5 (simplified ITU-T G.107 E-model from the
+     * codec, recent loss and jitter; network delay counts as zero while
+     * `rtt_ms` is unknown). Null when `quality` is `Unknown`, or `Poor`
+     * because no audio has arrived at all.
+     */
+    var `mos`: kotlin.Double?
+    , 
+    var `quality`: CallQuality
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCallStats: FfiConverterRustBuffer<CallStats> {
+    override fun read(buf: ByteBuffer): CallStats {
+        return CallStats(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterOptionalDouble.read(buf),
+            FfiConverterOptionalDouble.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalDouble.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUShort.read(buf),
+            FfiConverterOptionalDouble.read(buf),
+            FfiConverterTypeCallQuality.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CallStats) = (
+            FfiConverterString.allocationSize(value.`callId`) +
+            FfiConverterString.allocationSize(value.`codec`) +
+            FfiConverterUInt.allocationSize(value.`clockRate`) +
+            FfiConverterBoolean.allocationSize(value.`encrypted`) +
+            FfiConverterBoolean.allocationSize(value.`onHold`) +
+            FfiConverterULong.allocationSize(value.`packetsSent`) +
+            FfiConverterULong.allocationSize(value.`packetsReceived`) +
+            FfiConverterULong.allocationSize(value.`bytesSent`) +
+            FfiConverterULong.allocationSize(value.`bytesReceived`) +
+            FfiConverterULong.allocationSize(value.`packetsExpected`) +
+            FfiConverterULong.allocationSize(value.`packetsLost`) +
+            FfiConverterDouble.allocationSize(value.`lossPercent`) +
+            FfiConverterDouble.allocationSize(value.`recentLossPercent`) +
+            FfiConverterDouble.allocationSize(value.`jitterMs`) +
+            FfiConverterOptionalDouble.allocationSize(value.`sentPerSecond`) +
+            FfiConverterOptionalDouble.allocationSize(value.`receivedPerSecond`) +
+            FfiConverterULong.allocationSize(value.`micGaps`) +
+            FfiConverterOptionalULong.allocationSize(value.`msSinceLastPacket`) +
+            FfiConverterOptionalDouble.allocationSize(value.`rttMs`) +
+            FfiConverterString.allocationSize(value.`remoteAddress`) +
+            FfiConverterUShort.allocationSize(value.`localPort`) +
+            FfiConverterOptionalDouble.allocationSize(value.`mos`) +
+            FfiConverterTypeCallQuality.allocationSize(value.`quality`)
+    )
+
+    override fun write(value: CallStats, buf: ByteBuffer) {
+            FfiConverterString.write(value.`callId`, buf)
+            FfiConverterString.write(value.`codec`, buf)
+            FfiConverterUInt.write(value.`clockRate`, buf)
+            FfiConverterBoolean.write(value.`encrypted`, buf)
+            FfiConverterBoolean.write(value.`onHold`, buf)
+            FfiConverterULong.write(value.`packetsSent`, buf)
+            FfiConverterULong.write(value.`packetsReceived`, buf)
+            FfiConverterULong.write(value.`bytesSent`, buf)
+            FfiConverterULong.write(value.`bytesReceived`, buf)
+            FfiConverterULong.write(value.`packetsExpected`, buf)
+            FfiConverterULong.write(value.`packetsLost`, buf)
+            FfiConverterDouble.write(value.`lossPercent`, buf)
+            FfiConverterDouble.write(value.`recentLossPercent`, buf)
+            FfiConverterDouble.write(value.`jitterMs`, buf)
+            FfiConverterOptionalDouble.write(value.`sentPerSecond`, buf)
+            FfiConverterOptionalDouble.write(value.`receivedPerSecond`, buf)
+            FfiConverterULong.write(value.`micGaps`, buf)
+            FfiConverterOptionalULong.write(value.`msSinceLastPacket`, buf)
+            FfiConverterOptionalDouble.write(value.`rttMs`, buf)
+            FfiConverterString.write(value.`remoteAddress`, buf)
+            FfiConverterUShort.write(value.`localPort`, buf)
+            FfiConverterOptionalDouble.write(value.`mos`, buf)
+            FfiConverterTypeCallQuality.write(value.`quality`, buf)
+    }
+}
+
+
+
+/**
  * Device registration request.
  */
 data class DeviceRegistration (
@@ -4820,6 +5055,54 @@ public object FfiConverterTypeCallDirection: FfiConverterRustBuffer<CallDirectio
 
 
 /**
+ * The good/fair/poor rating of a call's audio, from its estimated MOS
+ * (good at 4.0 and above, fair from 3.6, poor below).
+ */
+
+enum class CallQuality {
+    
+    /**
+     * On hold, less than a second of audio so far, or the far end has
+     * paused sending for 3 s or more (its hold, silence suppression):
+     * nothing to judge.
+     */
+    UNKNOWN,
+    GOOD,
+    FAIR,
+    /**
+     * Also when no audio at all has arrived 3 s into a live, unheld call.
+     */
+    POOR;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCallQuality: FfiConverterRustBuffer<CallQuality> {
+    override fun read(buf: ByteBuffer) = try {
+        CallQuality.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CallQuality) = 4UL
+
+    override fun write(value: CallQuality, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Current call state.
  */
 
@@ -5444,6 +5727,70 @@ public object FfiConverterTypePlatformAudioBridge: FfiConverterCallbackInterface
 /**
  * @suppress
  */
+public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
+    override fun read(buf: ByteBuffer): kotlin.ULong? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterULong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ULong?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterULong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ULong?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterULong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalDouble: FfiConverterRustBuffer<kotlin.Double?> {
+    override fun read(buf: ByteBuffer): kotlin.Double? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterDouble.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Double?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterDouble.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Double?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterDouble.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -5562,6 +5909,38 @@ public object FfiConverterOptionalTypeCallInfo: FfiConverterRustBuffer<CallInfo?
         } else {
             buf.put(1)
             FfiConverterTypeCallInfo.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCallStats: FfiConverterRustBuffer<CallStats?> {
+    override fun read(buf: ByteBuffer): CallStats? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCallStats.read(buf)
+    }
+
+    override fun allocationSize(value: CallStats?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCallStats.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CallStats?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCallStats.write(value, buf)
         }
     }
 }
