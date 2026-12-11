@@ -64,6 +64,7 @@ fun SettingsScreen(languageSummary: String, lineStatus: String, onLanguage: () -
     AriaScreen(title = stringResource(R.string.wear_home_settings)) {
         item {
             AriaListRow(
+                titleMaxLines = 2,
                 title = stringResource(R.string.wear_settings_language),
                 subtitle = languageSummary,
                 onClick = onLanguage,
@@ -73,6 +74,7 @@ fun SettingsScreen(languageSummary: String, lineStatus: String, onLanguage: () -
         item {
             // Informational: tapping does nothing, so it is not a button.
             AriaListRow(
+                titleMaxLines = 2,
                 title = stringResource(R.string.wear_settings_line_status),
                 subtitle = lineStatus,
                 onClick = {},
@@ -81,6 +83,7 @@ fun SettingsScreen(languageSummary: String, lineStatus: String, onLanguage: () -
         }
         item {
             AriaListRow(
+                titleMaxLines = 2,
                 title = stringResource(R.string.wear_sign_out),
                 subtitle = null,
                 onClick = { confirmSignOut = true },

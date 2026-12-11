@@ -53,6 +53,7 @@ fun LanguageScreen(
     AriaScreen(title = stringResource(R.string.wear_settings_language)) {
         item {
             AriaListRow(
+                titleMaxLines = 2,
                 title = stringResource(R.string.wear_language_same_as_phone),
                 subtitle = phoneLanguage,
                 onClick = { onChoose(WatchLanguageChoice.SameAsPhone) },
@@ -63,6 +64,7 @@ fun LanguageScreen(
         }
         item {
             AriaListRow(
+                titleMaxLines = 2,
                 title = stringResource(R.string.wear_language_watch),
                 subtitle = watchLanguage,
                 onClick = { onChoose(WatchLanguageChoice.WatchSystem) },
@@ -75,6 +77,7 @@ fun LanguageScreen(
             item {
                 val picked = choice == WatchLanguageChoice.Specific(tag)
                 AriaListRow(
+                    titleMaxLines = 2,
                     title = WatchLanguage.nativeName(tag),
                     subtitle = null,
                     onClick = { onChoose(WatchLanguageChoice.Specific(tag)) },

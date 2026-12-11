@@ -107,8 +107,15 @@ fun AriaScreen(
 /** The curved text at the top of a screen: [title] when given, else the time. */
 @Composable
 fun AriaTimeText(title: String? = null) {
-    TimeText { time -> timeTextCurvedText(title ?: time) }
+    TimeText { time -> timeTextCurvedText(title?.let(::curvedTitle) ?: time) }
 }
+
+/** The longest title the top curve holds on a 41 mm round before it runs down the side. */
+const val CURVED_TITLE_MAX = 15
+
+/** [title] cut to [CURVED_TITLE_MAX] characters with an ellipsis, so it stays on the top arc. */
+fun curvedTitle(title: String): String =
+    if (title.length <= CURVED_TITLE_MAX) title else title.take(CURVED_TITLE_MAX - 1).trimEnd() + "…"
 
 /**
  * The screen's one primary action, wrapping the Material 3 EdgeButton. [danger] paints it call
