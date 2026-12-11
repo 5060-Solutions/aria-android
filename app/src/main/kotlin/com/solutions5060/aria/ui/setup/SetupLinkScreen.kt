@@ -34,6 +34,7 @@ import com.solutions5060.aria.provisioning.ProvisioningCredentials
 import com.solutions5060.aria.provisioning.SetupLinkError
 import com.solutions5060.aria.provisioning.SetupLinkException
 import com.solutions5060.aria.provisioning.SetupLinkFlow
+import com.solutions5060.aria.ui.adaptive.readableWidth
 import com.solutions5060.aria.ui.components.AriaButton
 import com.solutions5060.aria.ui.components.AriaButtonStyle
 import com.solutions5060.aria.ui.components.SectionCard
@@ -93,8 +94,9 @@ fun SetupLinkScreen(
     Scaffold { padding ->
         Column(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
+                .readableWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Spacing.screen, vertical = Spacing.xl),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),

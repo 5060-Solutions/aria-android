@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.solutions5060.aria.R
 import com.solutions5060.aria.fixtures.Fixtures
 import com.solutions5060.aria.provisioning.ProvisioningCredentials
+import com.solutions5060.aria.ui.adaptive.readableWidth
 import com.solutions5060.aria.ui.call.CallSheet
 import com.solutions5060.aria.ui.components.AriaButton
 import com.solutions5060.aria.ui.components.AriaButtonStyle
@@ -164,10 +165,11 @@ fun SetupScreen(
             }
         }
         PagerDots(count = 3, current = pager.currentPage)
+        // As wide as the panes above it on a tablet, not the whole window.
         Box(
             Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.xl, vertical = Spacing.lg),
+                .padding(horizontal = Spacing.xl, vertical = Spacing.lg)
+                .readableWidth(Sizes.maxContentWidth),
         ) {
             when (pager.currentPage) {
                 0 -> AriaButton(

@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import com.solutions5060.aria.ai.CallTranscription
 import com.solutions5060.aria.service.SipEngineHolder
+import com.solutions5060.aria.ui.adaptive.readableWidth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -73,6 +74,7 @@ fun TranscriptionScreen(onBack: () -> Unit = {}) {
 
     Column(
         modifier = Modifier
+            .readableWidth()
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),

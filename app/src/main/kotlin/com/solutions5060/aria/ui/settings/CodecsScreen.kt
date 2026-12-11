@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import com.solutions5060.aria.R
 import com.solutions5060.aria.call.CodecOrder
 import com.solutions5060.aria.call.CodecPreferences
+import com.solutions5060.aria.ui.adaptive.readableWidth
 import com.solutions5060.aria.ui.components.AriaIcon
 import com.solutions5060.aria.ui.components.AriaScreen
 import com.solutions5060.aria.ui.components.AriaListItem
@@ -61,8 +62,9 @@ fun CodecsScreen(onBack: () -> Unit) {
     ) { padding ->
         Column(
             Modifier
-                .fillMaxSize()
                 .padding(padding)
+                .readableWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Spacing.screen),
             verticalArrangement = Arrangement.spacedBy(Spacing.rowGap),

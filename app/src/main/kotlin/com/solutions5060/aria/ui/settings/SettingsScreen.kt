@@ -486,7 +486,7 @@ fun SettingsScreen(
 }
 
 /** The widest the settings column gets; on a tablet it is centered rather than stretched. */
-internal val SettingsMaxWidth = 640.dp
+internal val SettingsMaxWidth = com.solutions5060.aria.ui.adaptive.ReadableMaxWidth
 
 /** An identifier row: shortened, tap to copy (clears from the clipboard after a minute). */
 @Composable

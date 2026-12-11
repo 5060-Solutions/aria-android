@@ -4,10 +4,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -86,6 +90,25 @@ fun ListDetail(
         }
     }
 }
+
+/**
+ * The widest a single column of rows, fields or text runs on a tablet: the
+ * same width Settings uses, so its sub-screens line up with it. Any window
+ * wider than this (a tablet, a phone in landscape, a split screen) is
+ * capped; narrower ones (every phone in portrait) are not changed.
+ */
+val ReadableMaxWidth = 640.dp
+
+/**
+ * Fills the incoming width up to [maxWidth] and centers the result; put it
+ * first, before the screen's own fillMaxSize / padding / scroll, so a
+ * sub-screen does not stretch its rows and fields across a tablet.
+ */
+fun Modifier.readableWidth(maxWidth: Dp = ReadableMaxWidth): Modifier =
+    this.fillMaxWidth()
+        .wrapContentWidth(Alignment.CenterHorizontally)
+        .widthIn(max = maxWidth)
+        .fillMaxWidth()
 
 /**
  * The item a detail pane shows: the one the user chose while it is still in
