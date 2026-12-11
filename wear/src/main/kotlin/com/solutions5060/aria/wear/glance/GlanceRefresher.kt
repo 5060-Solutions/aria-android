@@ -2,8 +2,18 @@ package com.solutions5060.aria.wear.glance
 
 import android.content.Context
 import com.solutions5060.aria.wear.R
+import com.solutions5060.aria.wear.recents.RecentCall
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
+
+/** The latest missed call as the tile shows it: [name] is a name or else a number. */
+data class LastMissed(val name: String?, val at: String?) {
+    companion object {
+        val NONE = LastMissed(null, null)
+
+        fun of(call: RecentCall?): LastMissed = if (call == null) NONE else LastMissed(call.name?.ifBlank { null } ?: call.number, call.startedAt)
+    }
+}
 
 /** Brings the stored glance up to date from the three sources; a source that fails keeps its stored count. */
 class GlanceRefresher(
@@ -11,6 +21,8 @@ class GlanceRefresher(
     private val unreadVoicemail: () -> Int,
     private val missedSince: (sinceIso: String?) -> Int,
     private val unreadMessages: () -> Int,
+    /** The latest missed call, or [LastMissed.NONE]; null keeps what is stored. */
+    private val lastMissed: (() -> LastMissed)? = null,
     private val onChanged: (WatchGlance) -> Unit,
     /** Which part failed and with what; callers log the class name only. */
     private val onPartFailed: (part: String, error: Exception) -> Unit = { _, _ -> },
@@ -23,11 +35,13 @@ class GlanceRefresher(
             missedCalls = attempt("missed calls") { missedSince(store.recentsSeenAt) } ?: stored.missedCalls,
             unreadMessages = attempt("messages") { unreadMessages() } ?: stored.unreadMessages,
         )
-        if (next != stored) {
-            store.save(next)
-            onChanged(next)
+        val last = lastMissed?.let { attempt("last missed call") { it() } }
+        val withLast = if (last == null) next else next.copy(lastMissedName = last.name, lastMissedAt = last.at)
+        if (withLast != stored) {
+            store.save(withLast)
+            onChanged(withLast)
         }
-        return next
+        return withLast
     }
 
     private fun <T> attempt(part: String, block: () -> T): T? = try {

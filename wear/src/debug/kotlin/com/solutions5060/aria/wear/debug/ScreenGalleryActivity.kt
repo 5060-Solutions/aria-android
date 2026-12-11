@@ -25,9 +25,16 @@ import com.solutions5060.aria.wear.call.WatchCallPhase
 import com.solutions5060.aria.wear.forwarding.ForwardingContent
 import com.solutions5060.aria.wear.forwarding.ForwardingUiState
 import com.solutions5060.aria.wear.glance.WatchGlance
+import com.solutions5060.aria.wear.home.ForwardingSummary
 import com.solutions5060.aria.wear.home.HomeScreen
 import com.solutions5060.aria.wear.home.HomeState
 import com.solutions5060.aria.wear.keypad.KeypadScreen
+import com.solutions5060.aria.wear.account.SetupAsk
+import com.solutions5060.aria.wear.settings.LanguageScreen
+import com.solutions5060.aria.wear.settings.SettingsScreen
+import com.solutions5060.aria.wear.settings.WatchLanguageChoice
+import com.solutions5060.aria.wear.ui.PairFromPhoneContent
+import com.solutions5060.aria.watch.PhoneCallState
 import com.solutions5060.aria.wear.messages.ChatContent
 import com.solutions5060.aria.wear.messages.ChatMessage
 import com.solutions5060.aria.wear.messages.ChatPeer
@@ -165,16 +172,36 @@ class ScreenGalleryActivity : ComponentActivity() {
                 onQuickReply = {},
                 onDictate = {},
             )
-            else -> HomeScreen(
-                state = HomeState(WatchLineStatus.READY, WatchGlance(unreadVoicemail = 1, missedCalls = 2, unreadMessages = 3)),
+            "home_callbanner" -> HomeScreen(
+                state = HOME.copy(phoneCall = PhoneCallState(true, "c1", "+13035550142", "Alexandra Montgomery-Smith", 1_765_000_000_000L, "Pixel 9 Pro")),
                 onOpen = {},
+                onMoveHere = {},
+            )
+            "settings" -> SettingsScreen(
+                languageSummary = "Same as phone (English)",
+                lineStatus = "Ready · ext. 101",
+                onLanguage = {},
                 onSignOut = {},
             )
+            "language" -> LanguageScreen(
+                choice = WatchLanguageChoice.SameAsPhone,
+                phoneLanguage = "English",
+                watchLanguage = "Deutsch",
+                onChoose = {},
+            )
+            "setup" -> PairFromPhoneContent(ask = SetupAsk.IDLE, onSetUp = {})
+            else -> HomeScreen(state = HOME, onOpen = {}, onMoveHere = {})
         }
     }
 
     private companion object {
         const val EXTRA_SCREEN = "screen"
+
+        val HOME = HomeState(
+            WatchLineStatus.READY,
+            WatchGlance(unreadVoicemail = 1, missedCalls = 2, unreadMessages = 3),
+            forwarding = ForwardingSummary.DND,
+        )
 
         val RINGING = WatchCall(
             key = "k1",

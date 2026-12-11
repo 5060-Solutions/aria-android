@@ -151,4 +151,21 @@
     <string name="wear_keypad_tap_to_send">Tap to send</string>
     <string name="wear_keypad_timer">Keypad · %1$s</string>
     <string name="wear_keypad_close">Close keypad</string>
+    <string name="wear_home_status">Aria · %1$s</string>
+    <string name="wear_home_move_here">Move here</string>
+    <string name="wear_home_move_here_from">%1$s · on %2$s</string>
+    <string name="wear_home_forwarding_dnd">Do Not Disturb on</string>
+    <string name="wear_home_forwarding_always">Always forward on</string>
+    <string name="wear_home_forwarding_on">Forwarding on</string>
+    <string name="wear_home_forwarding_off">Off</string>
+    <string name="wear_home_settings">Settings</string>
+    <string name="wear_settings_language">Language</string>
+    <string name="wear_settings_line_status">Line status</string>
+    <string name="wear_settings_line_status_value">%1$s · ext. %2$s</string>
+    <string name="wear_language_same_as_phone">Same as phone</string>
+    <string name="wear_language_same_as_phone_value">Same as phone (%1$s)</string>
+    <string name="wear_language_watch">Watch language</string>
+    <string name="wear_language_footer">Change the phone’s language in Aria on the phone.</string>
+    <string name="wear_tile_last_missed">%1$s · %2$s</string>
+    <string name="wear_language_watch_value">Watch language (%1$s)</string>
 </resources>

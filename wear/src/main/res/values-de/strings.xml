@@ -151,4 +151,21 @@
     <string name="wear_keypad_tap_to_send">Zum Senden tippen</string>
     <string name="wear_keypad_timer">Tastatur · %1$s</string>
     <string name="wear_keypad_close">Tastatur schließen</string>
+    <string name="wear_home_status">Aria · %1$s</string>
+    <string name="wear_home_move_here">Hierher verschieben</string>
+    <string name="wear_home_move_here_from">%1$s · auf %2$s</string>
+    <string name="wear_home_forwarding_dnd">Bitte nicht stören an</string>
+    <string name="wear_home_forwarding_always">Immer weiterleiten an</string>
+    <string name="wear_home_forwarding_on">Weiterleitung an</string>
+    <string name="wear_home_forwarding_off">Aus</string>
+    <string name="wear_home_settings">Einstellungen</string>
+    <string name="wear_settings_language">Sprache</string>
+    <string name="wear_settings_line_status">Leitungsstatus</string>
+    <string name="wear_settings_line_status_value">%1$s · Nebenstelle %2$s</string>
+    <string name="wear_language_same_as_phone">Wie Telefon</string>
+    <string name="wear_language_same_as_phone_value">Wie Telefon (%1$s)</string>
+    <string name="wear_language_watch">Sprache der Uhr</string>
+    <string name="wear_language_footer">Ändern Sie die Sprache des Telefons in Aria auf dem Telefon.</string>
+    <string name="wear_tile_last_missed">%1$s · %2$s</string>
+    <string name="wear_language_watch_value">Sprache der Uhr (%1$s)</string>
 </resources>

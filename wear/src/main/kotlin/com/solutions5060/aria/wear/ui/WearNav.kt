@@ -1,17 +1,21 @@
 package com.solutions5060.aria.wear.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.remember
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material3.Button
-import androidx.wear.compose.material3.ScreenScaffold
 import com.solutions5060.aria.wear.account.SetupAsk
 import com.solutions5060.aria.wear.account.WatchSetup
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import com.solutions5060.aria.wear.ui.components.AriaScreen
+import com.solutions5060.aria.wear.ui.components.AriaEdgeButton
+import androidx.wear.compose.material3.Icon
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -24,9 +28,11 @@ import com.solutions5060.aria.messaging.MessageNumbers
 import com.solutions5060.aria.pbx.ForwardType
 import com.solutions5060.aria.wear.call.CallRoute
 import com.solutions5060.aria.wear.call.EmergencyDialScreen
+import com.solutions5060.aria.wear.call.PhoneCallMirror
 import com.solutions5060.aria.wear.call.RemoteCallScreen
 import com.solutions5060.aria.wear.call.RemoteCallViewModel
 import com.solutions5060.aria.wear.call.TalkOnScreen
+import com.solutions5060.aria.wear.call.WatchCallActivity
 import com.solutions5060.aria.wear.call.WatchCallManager
 import com.solutions5060.aria.wear.call.WatchEmergency
 import com.solutions5060.aria.wear.forwarding.ForwardDestinationScreen
@@ -41,6 +47,8 @@ import com.solutions5060.aria.wear.messages.messagesModel
 import com.solutions5060.aria.wear.number.NumberScreen
 import com.solutions5060.aria.wear.recents.RecentsScreen
 import com.solutions5060.aria.wear.service.WatchSignOut
+import com.solutions5060.aria.wear.settings.LanguageRoute
+import com.solutions5060.aria.wear.settings.SettingsRoute
 import com.solutions5060.aria.wear.voicemail.VoicemailDetailScreen
 import com.solutions5060.aria.wear.voicemail.VoicemailListScreen
 import com.solutions5060.aria.wear.status.WatchLineStatus
@@ -79,6 +87,8 @@ object Routes {
     const val THREAD = "thread/{didId}/{number}"
     const val CHAT = "chat/{peerId}"
     const val PAIR_FROM_PHONE = "pair_from_phone"
+    const val SETTINGS = "settings"
+    const val LANGUAGE = "settings/language"
 
     /**
      * Percent-encodes one route argument. Navigation decodes with `Uri.decode`, which leaves
@@ -174,6 +184,25 @@ fun WearNav(
                             navController.navigate(route)
                         }
                     },
+                    onMoveHere = {
+                        scope.launch {
+                            val take = PhoneCallMirror.take() ?: return@launch
+                            WatchCallManager.pullHere(context, take)
+                            WatchCallActivity.show(context)
+                        }
+                    },
+                )
+            }
+            composable(Routes.SETTINGS) {
+                // Signing out clears the account: leave Settings and Home for the setup screen.
+                val status by WatchStatus.current.collectAsStateWithLifecycle()
+                LaunchedEffect(status) {
+                    if (WatchStatus.needsSetup(status)) {
+                        navController.navigate(Routes.PAIR_FROM_PHONE) { popUpTo(Routes.HOME) { inclusive = true } }
+                    }
+                }
+                SettingsRoute(
+                    onOpenLanguage = { navController.navigate(Routes.LANGUAGE) },
                     onSignOut = { scope.launch { WatchSignOut.signOut(context) } },
                     company = com.solutions5060.aria.wear.directory.WatchDirectory.state.collectAsStateWithLifecycle().value.available,
                 )
@@ -183,6 +212,7 @@ fun WearNav(
                     onOpenNumber = { number, name -> navController.navigate(Routes.number(number, name)) },
                 )
             }
+            composable(Routes.LANGUAGE) { LanguageRoute() }
             composable(Routes.RECENTS) {
                 RecentsScreen(onOpenNumber = { number, name -> navController.navigate(Routes.number(number, name)) })
             }
@@ -356,37 +386,47 @@ private fun PairFromPhoneScreen() {
     val scope = rememberCoroutineScope()
     val asker = remember { WatchSetup.asker(context) }
     val ask by asker.state.collectAsStateWithLifecycle()
-    val listState = rememberScalingLazyListState()
-    ScreenScaffold(scrollState = listState) {
-        ScalingLazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            item {
-                Text(
-                    text = stringResource(R.string.wear_pair_from_phone_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
+    PairFromPhoneContent(
+        ask = ask,
+        // Sends a request only: the phone asks the user, and pairing waits for their tap there.
+        onSetUp = { if (ask != SetupAsk.SENDING) scope.launch { asker.ask() } },
+    )
+}
+
+/** "Set up on your phone": the icon, the steps (or how the request is going), and Set up as the edge button. */
+@Composable
+fun PairFromPhoneContent(ask: SetupAsk, onSetUp: () -> Unit) {
+    AriaScreen(
+        edgeButton = { AriaEdgeButton(text = stringResource(R.string.wear_setup_request), icon = null, onClick = onSetUp) },
+    ) {
+        item {
+            Box(
+                modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.PhoneAndroid,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(28.dp),
                 )
             }
-            item {
-                // Sends a request only: the phone asks the user, and pairing waits for their tap there.
-                Button(
-                    onClick = { scope.launch { asker.ask() } },
-                    enabled = ask != SetupAsk.SENDING,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.wear_setup_request), maxLines = 1) }
-            }
-            item {
-                Text(
-                    text = stringResource(setupAskText(ask)),
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = TextAlign.Center,
-                )
-            }
+        }
+        item {
+            Text(
+                text = stringResource(R.string.wear_pair_from_phone_title),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
+        }
+        item {
+            Text(
+                text = stringResource(setupAskText(ask)),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

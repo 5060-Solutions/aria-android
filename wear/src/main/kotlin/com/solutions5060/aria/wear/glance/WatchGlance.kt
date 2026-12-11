@@ -4,7 +4,15 @@ import android.content.Context
 import com.solutions5060.aria.service.EnginePrefs
 
 /** What the home screen, tile and complications show at a glance. */
-data class WatchGlance(val unreadVoicemail: Int, val missedCalls: Int, val unreadMessages: Int)
+data class WatchGlance(
+    val unreadVoicemail: Int,
+    val missedCalls: Int,
+    val unreadMessages: Int,
+    /** The most recent missed call: its name, else its number; null when there is none. */
+    val lastMissedName: String? = null,
+    /** When that call started (ISO 8601). */
+    val lastMissedAt: String? = null,
+)
 
 interface GlanceStore {
     fun load(): WatchGlance
@@ -20,6 +28,8 @@ class PrefsGlanceStore(context: Context) : GlanceStore {
         unreadVoicemail = prefs.getInt(KEY_VOICEMAIL, 0),
         missedCalls = prefs.getInt(KEY_MISSED, 0),
         unreadMessages = prefs.getInt(KEY_MESSAGES, 0),
+        lastMissedName = prefs.getString(KEY_LAST_NAME, null),
+        lastMissedAt = prefs.getString(KEY_LAST_AT, null),
     )
 
     override fun save(glance: WatchGlance) {
@@ -27,6 +37,8 @@ class PrefsGlanceStore(context: Context) : GlanceStore {
             .putInt(KEY_VOICEMAIL, glance.unreadVoicemail)
             .putInt(KEY_MISSED, glance.missedCalls)
             .putInt(KEY_MESSAGES, glance.unreadMessages)
+            .putString(KEY_LAST_NAME, glance.lastMissedName)
+            .putString(KEY_LAST_AT, glance.lastMissedAt)
             .apply()
     }
 
@@ -40,6 +52,8 @@ class PrefsGlanceStore(context: Context) : GlanceStore {
         const val KEY_VOICEMAIL = "glance_voicemail"
         const val KEY_MISSED = "glance_missed"
         const val KEY_MESSAGES = "glance_messages"
+        const val KEY_LAST_NAME = "glance_last_missed_name"
+        const val KEY_LAST_AT = "glance_last_missed_at"
         const val KEY_SEEN = "glance_recents_seen_at"
     }
 }
