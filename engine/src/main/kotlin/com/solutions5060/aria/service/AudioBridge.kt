@@ -51,14 +51,25 @@ class AudioBridge(context: Context) : PlatformAudioBridge {
         session.open()
     }
 
+    /**
+     * Puts the device in MODE_IN_COMMUNICATION before media starts, for the
+     * local ringback tone of an outgoing call, so it takes the call's route
+     * (earpiece, speaker, Bluetooth) rather than the media one. Telecom has
+     * usually done this already; [stop] restores the previous mode either way.
+     */
     @Synchronized
-    private fun ensureStarted(sampleRate: Int) {
-        if (!session.tryStart()) return
-
+    fun enterCommunicationMode() {
         if (audioManager.mode != AudioManager.MODE_IN_COMMUNICATION) {
             previousMode = audioManager.mode
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
         }
+    }
+
+    @Synchronized
+    private fun ensureStarted(sampleRate: Int) {
+        if (!session.tryStart()) return
+
+        enterCommunicationMode()
 
         try {
             // Speaker output
