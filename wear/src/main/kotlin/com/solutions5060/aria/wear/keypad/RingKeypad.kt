@@ -174,31 +174,48 @@ fun RingKeypad(
                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     var longFired = false
                     var since = down.uptimeMillis
+                    var last = down.uptimeMillis
+                    fun fireLong(on: Char) {
+                        longFired = true
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        currentOnLongKey?.invoke(on)
+                    }
                     while (true) {
-                        val event = awaitPointerEvent()
+                        val held = key
+                        // A finger held still sends no events: the long press fires when its time is up.
+                        val waitsForLong = !longFired && held != null && currentOnLongKey != null
+                        val event = if (waitsForLong) {
+                            withTimeoutOrNull((LONG_PRESS_MS - (last - since)).coerceAtLeast(0L)) { awaitPointerEvent() }
+                        } else {
+                            awaitPointerEvent()
+                        }
+                        if (event == null) {
+                            if (held != null) fireLong(held)
+                            continue
+                        }
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         change.consume()
+                        last = change.uptimeMillis
+                        val now = RingGeometry.keyAt(change.position.x, change.position.y, side)
+                        val longDue = !longFired && now != null && now == key && currentOnLongKey != null &&
+                            change.uptimeMillis - since >= LONG_PRESS_MS
                         if (!change.pressed) {
-                            if (!longFired) {
-                                RingGeometry.keyAt(change.position.x, change.position.y, side)?.let { lifted ->
-                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    currentOnKey(lifted)
-                                }
+                            if (longDue) {
+                                // Held long enough on the same key, even if no timeout ran (events came late).
+                                if (now != null) fireLong(now)
+                            } else if (!longFired && now != null) {
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                currentOnKey(now)
                             }
                             break
                         }
-                        val now = RingGeometry.keyAt(change.position.x, change.position.y, side)
                         if (now != key) {
                             key = now
                             pressed = now
                             since = change.uptimeMillis
                             if (now != null) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        } else if (!longFired && now != null && currentOnLongKey != null &&
-                            change.uptimeMillis - since >= LONG_PRESS_MS
-                        ) {
-                            longFired = true
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            currentOnLongKey?.invoke(now)
+                        } else if (longDue) {
+                            if (now != null) fireLong(now)
                         }
                     }
                     pressed = null

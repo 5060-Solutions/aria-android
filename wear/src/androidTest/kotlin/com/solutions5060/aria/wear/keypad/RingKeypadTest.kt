@@ -106,6 +106,27 @@ class RingKeypadTest {
     }
 
     @Test
+    fun holdingZeroStillSendsTheLongPressNotTheKey() {
+        val long = mutableListOf<Char>()
+        rule.setContent {
+            WearTheme {
+                Box(Modifier.size(192.dp)) { RingKeypad(onKey = { sent += it }, onLongKey = { long += it }) {} }
+            }
+        }
+        rule.onNodeWithTag(RING_KEYPAD_TAG).performTouchInput {
+            val (x, y) = RingGeometry.keyCenter('0', width.toFloat())
+            down(Offset(x, y))
+            // A finger held still: no move events at all.
+            advanceEventTime(800)
+            up()
+        }
+        rule.runOnIdle {
+            assertEquals(listOf('0'), long)
+            assertEquals(emptyList<Char>(), sent)
+        }
+    }
+
+    @Test
     fun talkBackCanPressEveryKey() {
         ring()
         for (k in RingGeometry.KEYS) {
