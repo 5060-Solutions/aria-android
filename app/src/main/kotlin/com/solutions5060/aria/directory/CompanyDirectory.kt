@@ -11,6 +11,8 @@ import com.solutions5060.aria.pbx.StoredPbxAuth
 import com.solutions5060.aria.service.PbxApiClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,12 +73,31 @@ object CompanyDirectory {
         null
     }
 
-    /** Refreshes now, then on every change event until cancelled (collected while the app is started). */
+    /**
+     * Refreshes now, then on every change event and every time the event socket reconnects (a change
+     * sent while it was down is lost), until cancelled (collected while the app is started).
+     */
     suspend fun run(context: Context) {
         val app = context.applicationContext
-        refresh(app)
-        EventSocket.texts(app).mapNotNull { DirectoryJson.changedEvent(it) }.collect { version ->
-            if (repository(app)?.isNewVersion(version) == true) refresh(app)
+        follow(
+            texts = EventSocket.texts(app),
+            reconnects = EventSocket.reconnects,
+            isNewVersion = { repository(app)?.isNewVersion(it) == true },
+            refresh = { refresh(app) },
+        )
+    }
+
+    /** [run]'s loop, apart from Android: refresh, then on each new version in [texts] and each of [reconnects]. */
+    internal suspend fun follow(
+        texts: Flow<String>,
+        reconnects: Flow<Unit>,
+        isNewVersion: (String) -> Boolean,
+        refresh: suspend () -> Unit,
+    ) = coroutineScope {
+        refresh()
+        launch { reconnects.collect { refresh() } }
+        texts.mapNotNull { DirectoryJson.changedEvent(it) }.collect { version ->
+            if (isNewVersion(version)) refresh()
         }
     }
 

@@ -10,7 +10,7 @@ import okhttp3.WebSocketListener
 /** [EventConnection] over OkHttp, to the PBX [api] returns (read per connection, so a new account is followed). */
 class OkHttpEventConnection(private val api: () -> PbxApiClient) : EventConnection {
 
-    override suspend fun run(jwt: String, onText: suspend (String) -> Unit): Int {
+    override suspend fun run(jwt: String, onOpen: () -> Unit, onText: suspend (String) -> Unit): Int {
         val client = api()
         val frames = Channel<String>(Channel.UNLIMITED)
         val ended = CompletableDeferred<Int>()
@@ -21,6 +21,8 @@ class OkHttpEventConnection(private val api: () -> PbxApiClient) : EventConnecti
         val socket = client.socketClient().newWebSocket(
             client.eventSocketRequest(jwt),
             object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) = onOpen()
+
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     frames.trySend(text)
                 }

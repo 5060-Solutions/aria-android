@@ -12,12 +12,12 @@ import org.json.JSONObject
 /** One connection of the event socket (`/api/v1/ws`). */
 fun interface EventConnection {
     /**
-     * Opens the socket with [jwt], hands each text frame to [onText], and
-     * returns when it ends: the close code the PBX sent (4001 when the session
-     * ended), the HTTP status of a refused upgrade (401), or -1 when the
-     * network dropped it.
+     * Opens the socket with [jwt], calls [onOpen] once the PBX accepted it,
+     * hands each text frame to [onText], and returns when it ends: the close
+     * code the PBX sent (4001 when the session ended), the HTTP status of a
+     * refused upgrade (401), or -1 when the network dropped it.
      */
-    suspend fun run(jwt: String, onText: suspend (String) -> Unit): Int
+    suspend fun run(jwt: String, onOpen: () -> Unit, onText: suspend (String) -> Unit): Int
 }
 
 /**
@@ -31,12 +31,17 @@ fun interface EventConnection {
  * ends every session within seconds (it closed each socket with 4001 at its
  * first 30 s session check) once made this a login every 30 s. A failed
  * login also waits [MIN_LOGIN_INTERVAL_MS] before the next.
+ *
+ * Events sent while the socket was down are lost, so [onReconnect] is called
+ * each time a socket opens again within one collection (not for the first):
+ * whoever keeps state fed by events refetches it then.
  */
 class EventStream(
     private val auth: PbxAuth,
     private val connection: EventConnection,
     private val clock: () -> Long = System::currentTimeMillis,
     private val log: (String) -> Unit = {},
+    private val onReconnect: () -> Unit = {},
 ) {
     /** When this stream last tried to log in, kept across collections. */
     @Volatile
@@ -44,12 +49,13 @@ class EventStream(
 
     fun texts(): Flow<String> = channelFlow {
         var attempt = 0
+        var opens = 0
         while (isActive) {
             var wait: Long
             try {
                 val jwt = usableJwt()
                 val opened = clock()
-                val code = connection.run(jwt) { send(it) }
+                val code = connection.run(jwt, onOpen = { if (opens++ > 0) onReconnect() }) { send(it) }
                 if (clock() - opened >= STABLE_MS) attempt = 0
                 wait = backoff(attempt++)
                 if (code == 401 || code == 4001) {

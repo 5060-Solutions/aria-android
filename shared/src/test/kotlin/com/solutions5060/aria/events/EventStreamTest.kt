@@ -41,8 +41,9 @@ class EventStreamTest {
     /** The server: every socket is closed with [code] after [openMs]. */
     private class FakeServer(private val openMs: Long, private val code: Int) : EventConnection {
         val opened = mutableListOf<String>()
-        override suspend fun run(jwt: String, onText: suspend (String) -> Unit): Int {
+        override suspend fun run(jwt: String, onOpen: () -> Unit, onText: suspend (String) -> Unit): Int {
             opened += jwt
+            onOpen()
             onText("hello")
             delay(openMs)
             return code
@@ -76,8 +77,9 @@ class EventStreamTest {
         val auth = FakeAuth(clock, saved)
         val server = object : EventConnection {
             val opened = mutableListOf<String>()
-            override suspend fun run(jwt: String, onText: suspend (String) -> Unit): Int {
+            override suspend fun run(jwt: String, onOpen: () -> Unit, onText: suspend (String) -> Unit): Int {
                 opened += jwt
+                onOpen()
                 if (opened.size == 1) {
                     delay(30_000)
                     return 4001
@@ -95,7 +97,7 @@ class EventStreamTest {
         val clock = clock()
         val saved = jwt(base + DAY_MS, 0)
         val auth = FakeAuth(clock, saved)
-        val server = EventConnection { _, onText -> onText("e"); awaitCancellation() }
+        val server = EventConnection { _, onOpen, onText -> onOpen(); onText("e"); awaitCancellation() }
         val texts = collectFor(EventStream(auth, server, clock), 60_000)
         assertEquals(0, auth.relogins)
         assertEquals(listOf("e"), texts)
@@ -114,10 +116,32 @@ class EventStreamTest {
     }
 
     @Test
+    fun everySocketOpenedAgainCallsTheReconnectHookButNotTheFirst() = runTest {
+        val clock = clock()
+        val auth = FakeAuth(clock, jwt(base + DAY_MS, 0))
+        val server = FakeServer(openMs = 30_000, code = -1)
+        var reconnects = 0
+        collectFor(EventStream(auth, server, clock, onReconnect = { reconnects++ }), 10 * 60_000L)
+        assertTrue("opened ${server.opened.size} times", server.opened.size > 2)
+        assertEquals(server.opened.size - 1, reconnects)
+    }
+
+    @Test
+    fun aSocketThatNeverOpensIsNoReconnect() = runTest {
+        val clock = clock()
+        val auth = FakeAuth(clock, jwt(base + DAY_MS, 0))
+        // Refused before the upgrade: the PBX never accepted a socket.
+        val server = EventConnection { _, _, _ -> delay(1_000); -1 }
+        var reconnects = 0
+        collectFor(EventStream(auth, server, clock, onReconnect = { reconnects++ }), 10 * 60_000L)
+        assertEquals(0, reconnects)
+    }
+
+    @Test
     fun anExpiredSavedJwtIsRenewedBeforeConnecting() = runTest {
         val clock = clock()
         val auth = FakeAuth(clock, jwt(base - 1_000, 0))
-        val server = EventConnection { _, _ -> awaitCancellation() }
+        val server = EventConnection { _, _, _ -> awaitCancellation() }
         collectFor(EventStream(auth, server, clock), 60_000)
         assertEquals(1, auth.relogins)
     }
@@ -129,8 +153,9 @@ class EventStreamTest {
         val auth = FakeAuth(clock, saved)
         val server = object : EventConnection {
             val opened = mutableListOf<String>()
-            override suspend fun run(jwt: String, onText: suspend (String) -> Unit): Int {
+            override suspend fun run(jwt: String, onOpen: () -> Unit, onText: suspend (String) -> Unit): Int {
                 opened += jwt
+                onOpen()
                 if (opened.size == 1) {
                     delay(60 * 60_000L)
                     return 4001
@@ -157,7 +182,7 @@ class EventStreamTest {
     fun aFailingLoginStaysUnderTheRateLimit() = runTest {
         val clock = clock()
         val auth = FakeAuth(clock, null).apply { fails = true }
-        val server = EventConnection { _, _ -> awaitCancellation() }
+        val server = EventConnection { _, _, _ -> awaitCancellation() }
         collectFor(EventStream(auth, server, clock), 15 * 60_000L)
         // The PBX allows 5 failed logins per 15 minutes per account.
         assertTrue("logged in ${auth.relogins} times", auth.relogins in 1..3)
