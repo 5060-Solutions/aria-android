@@ -2,6 +2,7 @@ package com.solutions5060.aria.events
 
 import com.solutions5060.aria.pbx.PbxAuth
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -49,13 +50,14 @@ class EventStream(
 
     fun texts(): Flow<String> = channelFlow {
         var attempt = 0
-        var opens = 0
+        // Counted on OkHttp threads, one socket after another.
+        val opens = AtomicInteger()
         while (isActive) {
             var wait: Long
             try {
                 val jwt = usableJwt()
                 val opened = clock()
-                val code = connection.run(jwt, onOpen = { if (opens++ > 0) onReconnect() }) { send(it) }
+                val code = connection.run(jwt, onOpen = { if (opens.getAndIncrement() > 0) onReconnect() }) { send(it) }
                 if (clock() - opened >= STABLE_MS) attempt = 0
                 wait = backoff(attempt++)
                 if (code == 401 || code == 4001) {

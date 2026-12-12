@@ -9,6 +9,7 @@ import com.solutions5060.aria.messaging.EventSocket
 import com.solutions5060.aria.pbx.DialCountry
 import com.solutions5060.aria.pbx.StoredPbxAuth
 import com.solutions5060.aria.service.PbxApiClient
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -75,7 +76,7 @@ object CompanyDirectory {
 
     /**
      * Refreshes now, then on every change event and every time the event socket reconnects (a change
-     * sent while it was down is lost), until cancelled (collected while the app is started).
+     * sent while it was down is lost), until canceled (collected while the app is started).
      */
     suspend fun run(context: Context) {
         val app = context.applicationContext
@@ -94,8 +95,9 @@ object CompanyDirectory {
         isNewVersion: (String) -> Boolean,
         refresh: suspend () -> Unit,
     ) = coroutineScope {
+        // Subscribed before the first refresh, so a reconnect during it is not missed.
+        launch(start = CoroutineStart.UNDISPATCHED) { reconnects.collect { refresh() } }
         refresh()
-        launch { reconnects.collect { refresh() } }
         texts.mapNotNull { DirectoryJson.changedEvent(it) }.collect { version ->
             if (isNewVersion(version)) refresh()
         }

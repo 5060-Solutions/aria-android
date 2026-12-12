@@ -80,10 +80,10 @@ object PhotoResize {
     }
 
     /** How a photo is turned upright: rotated clockwise by [degrees], then mirrored left to right when [mirrored]. */
-    data class Turn(val degrees: Int, val mirrored: Boolean)
+    internal data class Turn(val degrees: Int, val mirrored: Boolean)
 
     /** The turn that makes a photo with EXIF [orientation] upright; null when it already is (or the value is unknown). */
-    fun turn(orientation: Int): Turn? = when (orientation) {
+    internal fun turn(orientation: Int): Turn? = when (orientation) {
         ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> Turn(0, mirrored = true)
         ExifInterface.ORIENTATION_ROTATE_180 -> Turn(180, mirrored = false)
         ExifInterface.ORIENTATION_FLIP_VERTICAL -> Turn(180, mirrored = true)
