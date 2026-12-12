@@ -5328,7 +5328,14 @@ enum class EndReason {
      * another device". The core has already played the handoff chirp (two
      * short rising tones, about 300 ms) on the speaker before this `Ended`.
      */
-    MOVED;
+    MOVED,
+    /**
+     * A call moved to this device was hung up by the PBX because this
+     * device sent no audio in time (`no_media`); the call stayed on the
+     * other device. The device it returned to shows "The other device
+     * didn't connect audio, so the call stayed here".
+     */
+    NO_MEDIA;
 
     
 
