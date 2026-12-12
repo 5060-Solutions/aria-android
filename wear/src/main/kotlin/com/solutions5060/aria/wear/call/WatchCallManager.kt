@@ -168,6 +168,9 @@ object WatchCallManager {
 
         override fun onMediaStats(callId: String, stats: MediaStats) = Unit
 
+        // The core plays the reconnecting beep and the chirp; the watch shows nothing more.
+        override fun onMediaRecovering(callId: String, recovering: Boolean) = Unit
+
         override fun onError(context: String, message: String) {
             // The message can name the call id, which embeds the call token: not logged.
             Log.w(TAG, "Engine error in $context")

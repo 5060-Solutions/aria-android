@@ -25,8 +25,11 @@ class NetworkChangeDetectorTest {
 
     private val scheduler = FakeScheduler()
     private var notified = 0
+    private var settled = 0
     private val connectivity = mutableListOf<Boolean>()
-    private val detector = NetworkChangeDetector(scheduler, { notified++ }, { connectivity += it }, debounceMillis = 1_000)
+    private val detector = NetworkChangeDetector(
+        scheduler, { notified++ }, { connectivity += it }, debounceMillis = 1_000, onSettled = { settled++ },
+    )
 
     private val wifi = setOf(NetTransport.WIFI)
     private val cell = setOf(NetTransport.CELLULAR)
@@ -39,14 +42,41 @@ class NetworkChangeDetectorTest {
     }
 
     @Test
-    fun aBurstOnConnectNotifiesOnce() {
+    fun theFirstChangeIsReportedAtOnceNotAfterTheDebounce() {
+        detector.onAvailable("100")
+        // No wait: the core settles bursts itself and the relay must re-latch promptly.
+        assertEquals(1, notified)
+        scheduler.advance(1_000)
+        assertEquals("nothing more happened: no second notification", 1, notified)
+    }
+
+    @Test
+    fun aBurstOnConnectNotifiesOnceAndThenSettlesTheDnsServers() {
         connect("100", wifi, setOf("192.168.1.20"))
-        assertEquals(0, notified)
+        assertEquals(1, notified)
+        assertEquals(0, settled)
         scheduler.advance(999)
-        assertEquals(0, notified)
+        assertEquals(1, notified)
+        assertEquals(0, settled)
         scheduler.advance(1)
         assertEquals(1, notified)
+        assertEquals("the DNS servers are handed over once the burst is over", 1, settled)
         assertEquals(listOf(true), connectivity)
+    }
+
+    @Test
+    fun moreChangesInTheBurstAreReportedOnceMoreAtItsEnd() {
+        connect("100", wifi, setOf("192.168.1.20"))
+        scheduler.advance(1_000)
+        detector.onLinkPropertiesChanged("100", setOf("192.168.1.30"))
+        assertEquals("leading edge", 2, notified)
+        scheduler.advance(300)
+        detector.onLinkPropertiesChanged("100", setOf("192.168.1.31"))
+        detector.onLinkPropertiesChanged("100", setOf("192.168.1.32"))
+        assertEquals(2, notified)
+        scheduler.advance(1_000)
+        assertEquals("one trailing notification for the rest of the burst", 3, notified)
+        assertEquals(1, settled)
     }
 
     @Test
@@ -62,8 +92,10 @@ class NetworkChangeDetectorTest {
         // And back to Wi-Fi, this time lost first.
         detector.onLost("101")
         connect("102", wifi, setOf("192.168.1.21"))
-        scheduler.advance(1_000)
+        // The loss is told at once, and the new network once more at the end of the burst.
         assertEquals(3, notified)
+        scheduler.advance(1_000)
+        assertEquals(4, notified)
         assertEquals(listOf(true, true, false, true), connectivity)
     }
 
@@ -111,12 +143,13 @@ class NetworkChangeDetectorTest {
     }
 
     @Test
-    fun aFlapIsOneNotification() {
+    fun aFlapIsTheFirstChangeAndOneMoreAtTheEnd() {
         connect("100", wifi, setOf("192.168.1.20"))
         detector.onLost("100")
         connect("101", wifi, setOf("192.168.1.20"))
-        scheduler.advance(1_000)
         assertEquals(1, notified)
+        scheduler.advance(1_000)
+        assertEquals(2, notified)
     }
 
     @Test

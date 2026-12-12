@@ -245,12 +245,26 @@ object GatewayConnection {
         if (engine == null) connect(context) else notifyCore(context, engine)
     }
 
-    /** The default network changed (debounced by [NetworkChangeDetector]). */
+    /** The default network changed (reported at once by [NetworkChangeDetector], the first change of a burst included). */
     fun onNetworkChanged(context: Context) {
         val engine = SipEngineHolder.engine
         DiagLog.log("gateway", "network changed, engine ${if (engine == null) "absent" else "present"}")
         // Started offline, or the last attempt failed: try now.
         if (engine == null) connect(context) else notifyCore(context, engine)
+    }
+
+    /**
+     * A burst of network events is over with nothing new after the change
+     * already told: hand the core the DNS servers the network has now, which
+     * Android may have reported only after that change.
+     */
+    fun onNetworkSettled(context: Context) {
+        val engine = SipEngineHolder.engine ?: return
+        try {
+            DnsServers.apply(context, engine)
+        } catch (e: Exception) {
+            Log.w(TAG, "DNS servers not updated: ${e.javaClass.simpleName}")
+        }
     }
 
     /**

@@ -190,7 +190,7 @@ object WatchCallReducer {
         EndReason.ANSWERED_ELSEWHERE -> WatchEndReason.ANSWERED_ELSEWHERE
         EndReason.REJECTED ->
             if (direction == WatchCallDirection.OUTGOING) WatchEndReason.BUSY else WatchEndReason.DECLINED
-        EndReason.TRANSFERRED -> WatchEndReason.MOVED
+        EndReason.TRANSFERRED, EndReason.MOVED -> WatchEndReason.MOVED
         EndReason.FAILED -> WatchEndReason.FAILED
     }
 

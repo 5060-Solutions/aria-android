@@ -311,4 +311,5 @@
     <string name="watch_setup_failed_title">Ihre Uhr konnte nicht eingerichtet werden</string>
     <string name="watch_setup_channel">Einrichtung der Uhr</string>
     <string name="watch_setup_channel_desc">Wenn Ihre Uhr Aria verwenden möchte</string>
+    <string name="ui_call_reconnecting">Verbindung wird wiederhergestellt…</string>
 </resources>

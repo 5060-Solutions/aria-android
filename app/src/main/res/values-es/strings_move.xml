@@ -38,4 +38,7 @@
     <string name="move_moving_to">Moviendo a %1$s…</string>
     <string name="move_moved_from">Movida desde %1$s</string>
     <string name="move_to_watch">Mover al reloj</string>
+    <string name="move_moving_here">Moviendo la llamada aquí…</string>
+    <string name="move_moved_elsewhere">Movida a otro dispositivo</string>
+    <string name="move_err_busy">La llamada se está moviendo o transfiriendo. Inténtalo de nuevo en un momento.</string>
 </resources>

@@ -38,4 +38,7 @@
     <string name="move_moving_to">Wird auf %1$s verschoben…</string>
     <string name="move_moved_from">Verschoben von %1$s</string>
     <string name="move_to_watch">Auf die Uhr verschieben</string>
+    <string name="move_moving_here">Anruf wird hierher verschoben…</string>
+    <string name="move_moved_elsewhere">Auf ein anderes Gerät verschoben</string>
+    <string name="move_err_busy">Der Anruf wird gerade verschoben oder weitergeleitet. Versuche es gleich noch einmal.</string>
 </resources>

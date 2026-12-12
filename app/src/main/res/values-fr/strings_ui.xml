@@ -313,4 +313,5 @@
     <string name="watch_setup_failed_title">Impossible de configurer votre montre</string>
     <string name="watch_setup_channel">Configuration de la montre</string>
     <string name="watch_setup_channel_desc">Quand votre montre souhaite utiliser Aria</string>
+    <string name="ui_call_reconnecting">Reconnexion…</string>
 </resources>

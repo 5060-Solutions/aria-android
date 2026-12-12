@@ -313,4 +313,5 @@
     <string name="watch_setup_failed_title">No se pudo configurar tu reloj</string>
     <string name="watch_setup_channel">Configuración del reloj</string>
     <string name="watch_setup_channel_desc">Cuando tu reloj quiere usar Aria</string>
+    <string name="ui_call_reconnecting">Reconectando…</string>
 </resources>

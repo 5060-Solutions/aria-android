@@ -48,10 +48,16 @@ fun interface Cancellable {
  *   becoming validated (a captive portal signed in to);
  * - losing the default network.
  *
- * Changes are debounced: a burst (Android often reports available,
- * capabilities and link properties within a few hundred ms) produces one
- * notification [debounceMillis] after the last event. Losing the default
- * network also reports [onConnectivity] false at once.
+ * The first change is reported at once (leading edge), so the core moves
+ * live calls' media and the relay re-latches without waiting; the core
+ * settles a burst itself and leaves a call alone whose path did not change.
+ * Further changes in the same burst (Android often reports available,
+ * capabilities and link properties within a few hundred ms) produce one more
+ * notification [debounceMillis] after the last of them (trailing edge). A
+ * burst with nothing after its first change ends with [onSettled] instead,
+ * so what is only known once the burst is over (the DNS servers, which
+ * arrive with the link properties) still reaches the core. Losing the
+ * default network also reports [onConnectivity] false at once.
  */
 class NetworkChangeDetector(
     private val scheduler: Scheduler,
@@ -60,6 +66,8 @@ class NetworkChangeDetector(
     private val debounceMillis: Long = DEFAULT_DEBOUNCE_MS,
     /** Every change of what is known about the default network, for diagnostics. */
     private val onSnapshot: (NetworkSnapshot) -> Unit = {},
+    /** A burst ended with no change after the one already reported. */
+    private val onSettled: () -> Unit = {},
 ) : DefaultNetworkCallback {
 
     companion object {
@@ -71,6 +79,9 @@ class NetworkChangeDetector(
     private var validated: Boolean? = null
     private var addresses: Set<String>? = null
     private var pending: Cancellable? = null
+
+    /** A change arrived after the leading notification of the burst in progress. */
+    private var trailing = false
 
     /** The default network now, or null when offline. */
     val currentNetwork: String? get() = current
@@ -127,10 +138,16 @@ class NetworkChangeDetector(
 
     private fun changed() {
         publish()
+        val leading = pending == null
         pending?.cancel()
+        if (!leading) trailing = true
         pending = scheduler.schedule(debounceMillis) {
-            synchronized(this) { pending = null }
-            onChange()
+            val again = synchronized(this) {
+                pending = null
+                trailing.also { trailing = false }
+            }
+            if (again) onChange() else onSettled()
         }
+        if (leading) onChange()
     }
 }

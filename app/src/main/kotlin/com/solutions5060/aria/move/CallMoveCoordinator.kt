@@ -79,8 +79,18 @@ object CallMoveCoordinator {
         _movingTo.update { if (it?.appliesTo(remoteUri) == true) null else it }
     }
 
+    private val _movingHere = MutableStateFlow<String?>(null)
+
+    /**
+     * The PBX's id of the call "Move here" is bringing to this phone, from the
+     * tap until the call is up here or the move fails: the banner shows
+     * "Moving call here…" for it and no other "Move here" can start meanwhile.
+     */
+    val movingHere: StateFlow<String?> = _movingHere.asStateFlow()
+
     private fun tell(notice: MoveNotice) {
         _movingTo.value = null
+        _movingHere.value = null
         _notices.trySend(notice)
     }
 
@@ -174,6 +184,7 @@ object CallMoveCoordinator {
             is MoveEvent.CallEnded -> {
                 _calls.update { list -> list.filterNot { it.id == event.callId } }
                 if (_suggested.value?.id == event.callId) _suggested.value = null
+                _movingHere.compareAndSet(event.callId, null)
                 // The call ended (possibly before the "moved" event): nothing is moving any more.
                 _movingTo.update { if (it?.callId == event.callId) null else it }
                 dismissed.remove(event.callId)
@@ -310,7 +321,11 @@ object CallMoveCoordinator {
     fun pendingMove(): PendingMove? = pending.get()
 
     /** Consume the pending move once its INVITE has been answered. */
-    fun claim(moveId: String) = session.claim(moveId)
+    fun claim(moveId: String) {
+        // The API move "Move here" fell back to has landed.
+        if (pending.get()?.moveId.equals(moveId, ignoreCase = true)) _movingHere.value = null
+        session.claim(moveId)
+    }
 
     /** A move that failed or timed out a moment ago: its INVITE, if it still comes, is refused. */
     fun recentlyFailed(moveId: String?): Boolean = session.recentlyFailed(moveId)
@@ -330,29 +345,58 @@ object CallMoveCoordinator {
         _calls.value.firstOrNull { CallMovePolicy.sameNumber(remoteUri, it.remoteNumber) }?.deviceLabel
 
     /**
-     * "Move here": find this device, POST the move, keep the move id. The
-     * PBX's INVITE arrives like any call and [CallManager] answers it.
+     * "Move here": pull the call (`pull_call`, answered at once), and if the
+     * PBX the pull reached has nothing to pull, ask the move API instead:
+     * find this device, POST the move, keep the move id, and the PBX's INVITE
+     * arrives like any call and [CallManager] answers it. "Moving call here…"
+     * shows from the tap until the call is here or the move failed.
      */
     fun moveHere(call: ActiveCall) {
+        // One at a time: the buttons are disabled meanwhile, and a second tap is ignored.
+        if (!_movingHere.compareAndSet(null, call.id)) return
         AppScope.scope.launch {
-            try {
-                val auth = StoredPbxAuth(appContext)
-                val own = ownRegistration(auth)
-                val json = auth.withAuth { PbxApiClient(auth.apiUrl()).moveCall(it, call.id, own) }
-                val moveId = MoveJson.moveId(json)
-                session.begin(
-                    PendingMove(moveId, call.id, call.startedAtMillis, System.currentTimeMillis(), call.remoteNumber),
-                    asPending = true,
-                )
-                DiagLog.log("call", "move requested to this device")
-                _suggested.value = null
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Move here failed: ${e.javaClass.simpleName}")
-                tell(MoveNotice(messageFor(e)))
+            val outcome = MoveHereFlow(
+                pull = { CallManager.pullCall(call) },
+                apiMove = { requestMoveHere(call) },
+                sleep = { delay(it) },
+                messageFor = ::messageFor,
+            ).run()
+            DiagLog.log("call", "move here: ${outcome.javaClass.simpleName.lowercase()}")
+            when (outcome) {
+                MoveHereOutcome.Pulled -> {
+                    _suggested.value = null
+                    _movingHere.compareAndSet(call.id, null)
+                    refresh()
+                }
+                MoveHereOutcome.ApiMoveRequested -> {
+                    _suggested.value = null
+                    // Cleared when its INVITE is answered or the move fails; never left up for good.
+                    delay(CallMovePolicy.PENDING_TTL_MS)
+                    _movingHere.compareAndSet(call.id, null)
+                }
+                MoveHereOutcome.Canceled -> _movingHere.compareAndSet(call.id, null)
+                MoveHereOutcome.Busy -> tell(MoveNotice(MoveMessage.BUSY))
+                is MoveHereOutcome.Failed -> tell(MoveNotice(outcome.message))
             }
         }
+    }
+
+    /** The move API's "Move here" (the fallback for a pull that found nothing): POST the move to this device. */
+    private fun requestMoveHere(call: ActiveCall) {
+        val auth = StoredPbxAuth(appContext)
+        val own = ownRegistration(auth)
+        val json = try {
+            auth.withAuth { PbxApiClient(auth.apiUrl()).moveCall(it, call.id, own) }
+        } catch (e: Exception) {
+            Log.w(TAG, "Move here failed: ${e.javaClass.simpleName}")
+            throw e
+        }
+        val moveId = MoveJson.moveId(json)
+        session.begin(
+            PendingMove(moveId, call.id, call.startedAtMillis, System.currentTimeMillis(), call.remoteNumber),
+            asPending = true,
+        )
+        DiagLog.log("call", "move requested to this device")
     }
 
     /** "Move to watch" was tapped: "Moving to <watch>…" shows at once, before the watch answers. */
@@ -477,13 +521,14 @@ object CallMoveCoordinator {
         while (_notices.tryReceive().isSuccess) { /* drop what was not shown */ }
         ownRegistrationCache = null
         _movingTo.value = null
+        _movingHere.value = null
         _calls.value = emptyList()
         _banner.value = emptyList()
         _suggested.value = null
         dismissed.clear()
     }
 
-    private fun messageFor(e: Exception): MoveMessage = MoveMessage.forHttp((e as? PbxApiClient.HttpException)?.code)
+    private fun messageFor(e: Throwable): MoveMessage = MoveMessage.forHttp((e as? PbxApiClient.HttpException)?.code)
 
     /** Polls while [active]: used from a lifecycle-aware effect. */
     suspend fun pollWhile() {
@@ -496,7 +541,10 @@ object CallMoveCoordinator {
 
 /** Why a move did not start; the UI maps each to a string. */
 enum class MoveMessage {
-    NOT_FOUND, NOT_MOVABLE, DEVICE_UNAVAILABLE, FAILED;
+    NOT_FOUND, NOT_MOVABLE, DEVICE_UNAVAILABLE, FAILED,
+
+    /** A pull found the call busy twice: another move or a transfer is under way. */
+    BUSY;
 
     companion object {
         /** POST /me/calls/{id}/move: 404 call ended, 409 not movable now, 422 target offline or unknown. */
