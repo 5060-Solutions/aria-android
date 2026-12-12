@@ -191,6 +191,9 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.7.0")
     implementation("androidx.camera:camera-view:1.7.0")
 
+    // EXIF orientation of a picked photo on Android 8, where ImageDecoder is not there to apply it
+    implementation(libs.exifinterface)
+
     // App lock: BiometricPrompt with the device credential (PIN, pattern, password) as fallback
     implementation(libs.biometric)
 
