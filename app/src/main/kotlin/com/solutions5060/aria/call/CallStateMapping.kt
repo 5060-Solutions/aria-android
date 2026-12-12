@@ -48,6 +48,40 @@ enum class EndReason {
 
     /** An incoming call was answered on another of this user's devices. */
     ANSWERED_ELSEWHERE,
+
+    /**
+     * The PBX moved this call to another of this user's devices ("Move here"
+     * there, or "Move to…" here); it goes on without this phone. Not a hangup.
+     */
+    MOVED,
+
+    /**
+     * The PBX ended a call moved or pulled to this phone because no audio
+     * arrived from it in time (`no_media`): the call went on on the device
+     * it came from. Not a hangup and not a failure of the call.
+     */
+    NO_MEDIA,
+}
+
+/** What the call screen says about a call that ended. */
+sealed interface EndedLine {
+    /** "Moved to <device>". */
+    data class MovedTo(val device: String) : EndedLine
+
+    /** "Moved to another device": moved, and where to is not known (yet). */
+    data object MovedElsewhere : EndedLine
+
+    /**
+     * "The call stayed on <device>: audio didn't connect here" ([device] null:
+     * "the other device"): a move or pull here whose audio never connected.
+     */
+    data class StayedOn(val device: String?) : EndedLine
+
+    /** "Holding for you". */
+    data object HeldForYou : EndedLine
+
+    /** "Call ended". */
+    data object Ended : EndedLine
 }
 
 /** What the Telecom [android.telecom.Connection] should be told after an engine update. */
@@ -129,8 +163,12 @@ object CallStateMapping {
         EndReason.MISSED -> DisconnectCause.MISSED
         EndReason.FAILED -> DisconnectCause.ERROR
         EndReason.TRANSFERRED -> DisconnectCause.OTHER
+        // Telecom's own word for a call that went on on another device.
+        EndReason.MOVED -> DisconnectCause.CALL_PULLED
         EndReason.ANSWERED_ELSEWHERE -> DisconnectCause.ANSWERED_ELSEWHERE
         EndReason.HELD_FOR_YOU -> DisconnectCause.REMOTE
+        // The call goes on on the device it came from: like a refused pull, it stays out of the system call log.
+        EndReason.NO_MEDIA -> DisconnectCause.CANCELED
     }
 
     /**
@@ -148,7 +186,38 @@ object CallStateMapping {
         CoreEndReason.TRANSFERRED -> EndReason.TRANSFERRED
         CoreEndReason.FAILED -> EndReason.FAILED
         CoreEndReason.HELD_FOR_YOU -> EndReason.HELD_FOR_YOU
+        CoreEndReason.MOVED -> EndReason.MOVED
+        CoreEndReason.NO_MEDIA -> EndReason.NO_MEDIA
     }
+
+    /**
+     * The reason a call is kept in history under. A call that moved away is
+     * kept as moved, also when an older gateway ended it as a plain hangup
+     * and only the move's confirmation ([movedTo]) said where it went.
+     */
+    fun historyReason(reason: EndReason, movedTo: String?): EndReason =
+        if (reason == EndReason.REMOTE_HANGUP && movedTo != null) EndReason.MOVED else reason
+
+    /**
+     * The ended call's status line. "Moved to <device>" when the move's
+     * device is known, else "Moved to another device" for a call the PBX
+     * ended as moved; never "Call ended" for a moved call.
+     */
+    fun endedLine(call: CallUiState): EndedLine = when {
+        call.stayedElsewhere -> EndedLine.StayedOn(call.movingFrom?.takeIf { it.isNotBlank() })
+        call.movedTo != null -> EndedLine.MovedTo(call.movedTo)
+        call.moved -> EndedLine.MovedElsewhere
+        call.heldForYou -> EndedLine.HeldForYou
+        else -> EndedLine.Ended
+    }
+
+    /** "Reconnecting…" shows while the core recovers a live call's audio. */
+    fun showsReconnecting(call: CallUiState): Boolean =
+        call.reconnecting && (call.phase == CallPhase.ACTIVE || call.phase == CallPhase.HELD)
+
+    /** "Moving call here…" in place of "Calling…" while a pull connects. */
+    fun showsMovingHere(call: CallUiState): Boolean =
+        call.pulling && (call.phase == CallPhase.CONNECTING || call.phase == CallPhase.RINGING)
 
     /**
      * A connected call the core ended as `Failed` without this side hanging

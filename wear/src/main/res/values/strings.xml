@@ -85,6 +85,7 @@
     <string name="wear_answered_elsewhere">Answered on another device</string>
     <string name="wear_call_busy">Busy</string>
     <string name="wear_call_moved">Call moved</string>
+    <string name="wear_call_stayed">Call stayed on the other device: audio didn\'t connect here</string>
     <string name="wear_move_none">No other device is online.</string>
     <string name="wear_moving">Moving…</string>
     <string name="wear_done">Done</string>

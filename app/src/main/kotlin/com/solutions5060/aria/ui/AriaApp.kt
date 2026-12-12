@@ -726,4 +726,5 @@ private fun moveMessageRes(m: com.solutions5060.aria.move.MoveMessage): Int = wh
     com.solutions5060.aria.move.MoveMessage.NOT_MOVABLE -> R.string.move_err_not_movable
     com.solutions5060.aria.move.MoveMessage.DEVICE_UNAVAILABLE -> R.string.move_err_device_unavailable
     com.solutions5060.aria.move.MoveMessage.FAILED -> R.string.move_err_failed
+    com.solutions5060.aria.move.MoveMessage.BUSY -> R.string.move_err_busy
 }

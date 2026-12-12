@@ -102,7 +102,8 @@ object CallHistoryRecorder {
             durationSeconds = durationSeconds.coerceAtLeast(0),
             missed = reason == EndReason.MISSED,
             rejected = reason == EndReason.REJECTED,
-            transferred = reason == EndReason.TRANSFERRED,
+            // A call moved to another of the user's devices is kept like a transferred one.
+            transferred = reason == EndReason.TRANSFERRED || reason == EndReason.MOVED,
             answeredElsewhere = reason == EndReason.ANSWERED_ELSEWHERE,
             callerVerification = callerVerification,
         )

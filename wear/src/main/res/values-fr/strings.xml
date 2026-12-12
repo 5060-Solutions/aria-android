@@ -85,6 +85,7 @@
     <string name="wear_answered_elsewhere">Répondu sur un autre appareil</string>
     <string name="wear_call_busy">Occupé</string>
     <string name="wear_call_moved">Appel déplacé</string>
+    <string name="wear_call_stayed">L\'appel est resté sur l\'autre appareil : l\'audio ne s\'est pas connecté ici</string>
     <string name="wear_move_none">Aucun autre appareil n\'est en ligne.</string>
     <string name="wear_moving">Déplacement…</string>
     <string name="wear_done">OK</string>

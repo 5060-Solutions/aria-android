@@ -726,13 +726,16 @@ internal interface UniffiCallbackInterfaceMobileEventHandlerMethod4 : com.sun.jn
 internal interface UniffiCallbackInterfaceMobileEventHandlerMethod5 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceMobileEventHandlerMethod6 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`callId`: RustBuffer.ByValue,`recovering`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfacePlatformAudioBridgeMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`samples`: RustBuffer.ByValue,`sampleRate`: Int,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfacePlatformAudioBridgeMethod1 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`sampleRate`: Int,`frameSize`: Int,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "onRegistrationChanged", "onIncomingCall", "onCallStateChanged", "onMediaStats", "onError", "onAuthRequired")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "onRegistrationChanged", "onIncomingCall", "onCallStateChanged", "onMediaStats", "onError", "onAuthRequired", "onMediaRecovering")
 internal open class UniffiVTableCallbackInterfaceMobileEventHandler(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
@@ -742,6 +745,7 @@ internal open class UniffiVTableCallbackInterfaceMobileEventHandler(
     @JvmField internal var `onMediaStats`: UniffiCallbackInterfaceMobileEventHandlerMethod3? = null,
     @JvmField internal var `onError`: UniffiCallbackInterfaceMobileEventHandlerMethod4? = null,
     @JvmField internal var `onAuthRequired`: UniffiCallbackInterfaceMobileEventHandlerMethod5? = null,
+    @JvmField internal var `onMediaRecovering`: UniffiCallbackInterfaceMobileEventHandlerMethod6? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -752,7 +756,8 @@ internal open class UniffiVTableCallbackInterfaceMobileEventHandler(
         `onMediaStats`: UniffiCallbackInterfaceMobileEventHandlerMethod3? = null,
         `onError`: UniffiCallbackInterfaceMobileEventHandlerMethod4? = null,
         `onAuthRequired`: UniffiCallbackInterfaceMobileEventHandlerMethod5? = null,
-    ): UniffiVTableCallbackInterfaceMobileEventHandler(`uniffiFree`,`uniffiClone`,`onRegistrationChanged`,`onIncomingCall`,`onCallStateChanged`,`onMediaStats`,`onError`,`onAuthRequired`,), Structure.ByValue
+        `onMediaRecovering`: UniffiCallbackInterfaceMobileEventHandlerMethod6? = null,
+    ): UniffiVTableCallbackInterfaceMobileEventHandler(`uniffiFree`,`uniffiClone`,`onRegistrationChanged`,`onIncomingCall`,`onCallStateChanged`,`onMediaStats`,`onError`,`onAuthRequired`,`onMediaRecovering`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceMobileEventHandler) {
         `uniffiFree` = other.`uniffiFree`
@@ -763,6 +768,7 @@ internal open class UniffiVTableCallbackInterfaceMobileEventHandler(
         `onMediaStats` = other.`onMediaStats`
         `onError` = other.`onError`
         `onAuthRequired` = other.`onAuthRequired`
+        `onMediaRecovering` = other.`onMediaRecovering`
     }
 
 }
@@ -893,6 +899,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_notify_network_change(
     ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_pull_call(
+    ): Int
     external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_register_device(
     ): Int
     external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_reject_incoming_call(
@@ -944,6 +952,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_error(
     ): Int
     external fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_auth_required(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_media_recovering(
     ): Int
     external fun uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_playback_audio(
     ): Int
@@ -1046,6 +1056,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_notify_network_change(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_pull_call(`ptr`: Long,`callId`: RustBuffer.ByValue,`pullCallId`: RustBuffer.ByValue,`credentials`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_register_device(`ptr`: Long,`registration`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_reject_incoming_call(`ptr`: Long,`callToken`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1339,6 +1351,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_notify_network_change() and 0xFFFF) != 35585) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_pull_call() and 0xFFFF) != 5345) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_register_device() and 0xFFFF) != 13308) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1415,6 +1430,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_auth_required() and 0xFFFF) != 358) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aria_mobile_core_checksum_method_mobileeventhandler_on_media_recovering() and 0xFFFF) != 16695) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aria_mobile_core_checksum_method_platformaudiobridge_on_playback_audio() and 0xFFFF) != 50652) {
@@ -1960,6 +1978,13 @@ public interface AriaMobileEngineInterface {
     /**
      * Accept an incoming call with local SDP answer. Reports `Connected`.
      *
+     * Fast path for "Move here" targets and auto-answer: it reuses the
+     * offer `handle_push_notification` fetched, never waits for STUN more
+     * than about 300 ms (the interface address is advertised otherwise),
+     * and starts sending RTP as soon as the answer is built, before the
+     * gateway confirms the accept (held, sending silence, if another call
+     * has the speaker). Media is stopped again if the accept fails.
+     *
      * If the gateway refuses (an HTTP error), the call stays offered and
      * nothing is reported. If the outcome is unknown (`Timeout` or
      * `NetworkError`: the gateway may have accepted it anyway), `Ended` is
@@ -2142,6 +2167,9 @@ public interface AriaMobileEngineInterface {
     
     /**
      * Process a push notification payload and retrieve the call offer.
+     * The offer is kept (about a minute) for `accept_incoming_call`, which
+     * then does not fetch it again, and a STUN lookup starts in the
+     * background so the answer can carry the public address at once.
      */
     fun `handlePushNotification`(`payload`: PushCallPayload): CallOffer
     
@@ -2200,14 +2228,36 @@ public interface AriaMobileEngineInterface {
      * new IP, back online, and on returning to the foreground. Returns at
      * once; recovery runs in the background (README "Network changes"):
      * live calls move their media to the new network at once (new RTP
-     * socket, STUN, re-INVITE through the gateway) and are never ended by
-     * it; the gateway SRV name is looked up again; the registration is
+     * socket swapped in and re-offered through the gateway with the
+     * interface address straight away, re-offered again if STUN, run in
+     * parallel, finds a different public address) and are never ended by
+     * it; unheld calls report `on_media_recovering` until audio is back;
+     * pooled gateway connections are dropped, so nothing waits on a dead
+     * one; the gateway SRV name is looked up again; the registration is
      * heartbeated, re-registered or moved to another gateway instance.
      * Progress is reported through `on_registration_changed`
      * (`recovering`, then `registered`, `failed` or `auth_required`).
-     * A burst of changes is coalesced.
+     * A burst of changes is coalesced: call it on the first sign of a
+     * change, without debouncing; a newer change supersedes a call's move
+     * in progress.
      */
     fun `notifyNetworkChange`()
+    
+    /**
+     * "Move here": pull the user's call `pull_call_id` (the call id used
+     * with `POST /me/calls/{id}/move`) from another of their devices to
+     * this one, as an outgoing call under `call_id` (from
+     * `new_outgoing_call_id`). Works like `make_call_with_id` (same events,
+     * hangup at any point, same errors), but dials `*11` with `pull` in
+     * `POST /v1/calls`, which the gateway sends as `X-Aria-Pull`; the PBX
+     * answers at once, swaps the legs and ends the other device's leg
+     * (`Moved` there). `remote_uri` is `*11`: keep showing the party of
+     * the pulled call. From `Connected` until the first audio arrives the
+     * core plays a soft connecting tick on the speaker. The offer does not
+     * wait for STUN. Throws `InvalidState`, sending nothing, unless
+     * `pull_call_id` is 1-128 characters of `[A-Za-z0-9_.:-]`.
+     */
+    fun `pullCall`(`callId`: kotlin.String, `pullCallId`: kotlin.String, `credentials`: SipCredentials, `preferredCodecs`: List<AudioCodec>): CallInfo
     
     /**
      * Register this device with the push gateway, authenticating with the
@@ -2523,6 +2573,13 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     
     /**
      * Accept an incoming call with local SDP answer. Reports `Connected`.
+     *
+     * Fast path for "Move here" targets and auto-answer: it reuses the
+     * offer `handle_push_notification` fetched, never waits for STUN more
+     * than about 300 ms (the interface address is advertised otherwise),
+     * and starts sending RTP as soon as the answer is built, before the
+     * gateway confirms the accept (held, sending silence, if another call
+     * has the speaker). Media is stopped again if the accept fails.
      *
      * If the gateway refuses (an HTTP error), the call stays offered and
      * nothing is reported. If the outcome is unknown (`Timeout` or
@@ -3038,6 +3095,9 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     
     /**
      * Process a push notification payload and retrieve the call offer.
+     * The offer is kept (about a minute) for `accept_incoming_call`, which
+     * then does not fetch it again, and a STUN lookup starts in the
+     * background so the answer can carry the public address at once.
      */
     @Throws(MobileException::class)override fun `handlePushNotification`(`payload`: PushCallPayload): CallOffer {
             return FfiConverterTypeCallOffer.lift(
@@ -3164,12 +3224,18 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * new IP, back online, and on returning to the foreground. Returns at
      * once; recovery runs in the background (README "Network changes"):
      * live calls move their media to the new network at once (new RTP
-     * socket, STUN, re-INVITE through the gateway) and are never ended by
-     * it; the gateway SRV name is looked up again; the registration is
+     * socket swapped in and re-offered through the gateway with the
+     * interface address straight away, re-offered again if STUN, run in
+     * parallel, finds a different public address) and are never ended by
+     * it; unheld calls report `on_media_recovering` until audio is back;
+     * pooled gateway connections are dropped, so nothing waits on a dead
+     * one; the gateway SRV name is looked up again; the registration is
      * heartbeated, re-registered or moved to another gateway instance.
      * Progress is reported through `on_registration_changed`
      * (`recovering`, then `registered`, `failed` or `auth_required`).
-     * A burst of changes is coalesced.
+     * A burst of changes is coalesced: call it on the first sign of a
+     * change, without debouncing; a newer change supersedes a call's move
+     * in progress.
      */override fun `notifyNetworkChange`()
         = 
     callWithHandle {
@@ -3180,6 +3246,38 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
 }
     }
     
+    
+
+    
+    /**
+     * "Move here": pull the user's call `pull_call_id` (the call id used
+     * with `POST /me/calls/{id}/move`) from another of their devices to
+     * this one, as an outgoing call under `call_id` (from
+     * `new_outgoing_call_id`). Works like `make_call_with_id` (same events,
+     * hangup at any point, same errors), but dials `*11` with `pull` in
+     * `POST /v1/calls`, which the gateway sends as `X-Aria-Pull`; the PBX
+     * answers at once, swaps the legs and ends the other device's leg
+     * (`Moved` there). `remote_uri` is `*11`: keep showing the party of
+     * the pulled call. From `Connected` until the first audio arrives the
+     * core plays a soft connecting tick on the speaker. The offer does not
+     * wait for STUN. Throws `InvalidState`, sending nothing, unless
+     * `pull_call_id` is 1-128 characters of `[A-Za-z0-9_.:-]`.
+     */
+    @Throws(MobileException::class)override fun `pullCall`(`callId`: kotlin.String, `pullCallId`: kotlin.String, `credentials`: SipCredentials, `preferredCodecs`: List<AudioCodec>): CallInfo {
+            return FfiConverterTypeCallInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_pull_call(
+        it,
+        
+        FfiConverterString.lower(`callId`),
+        FfiConverterString.lower(`pullCallId`),
+        FfiConverterTypeSipCredentials.lower(`credentials`),
+        FfiConverterSequenceTypeAudioCodec.lower(`preferredCodecs`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -5223,7 +5321,21 @@ enum class EndReason {
     /**
      * The PBX released this handset into a Hold for me wait; the far party is still on the line.
      */
-    HELD_FOR_YOU;
+    HELD_FOR_YOU,
+    /**
+     * The call moved to another device of the same user ("Move here", or
+     * `pull_call` there); it goes on without this handset. Show "Moved to
+     * another device". The core has already played the handoff chirp (two
+     * short rising tones, about 300 ms) on the speaker before this `Ended`.
+     */
+    MOVED,
+    /**
+     * A call moved to this device was hung up by the PBX because this
+     * device sent no audio in time (`no_media`); the call stayed on the
+     * other device. The device it returned to shows "The other device
+     * didn't connect audio, so the call stayed here".
+     */
+    NO_MEDIA;
 
     
 
@@ -5304,6 +5416,21 @@ sealed class MobileException(message: String): kotlin.Exception(message) {
      */
         class TransferUnsupported(message: String) : MobileException(message)
         
+    /**
+     * `pull_call`: the PBX has no such call to pull (SIP 404 "No Call To
+     * Pull"). The call may be held by another node of a cluster, which only
+     * the move API reaches: if `GET /api/v1/me/calls/active` still lists
+     * it, fall back to `POST /api/v1/me/calls/{id}/move` with this device's
+     * `registration_id`.
+     */
+        class NothingToPull(message: String) : MobileException(message)
+        
+    /**
+     * `pull_call`: a transfer or another move of that call is under way
+     * (SIP 491). Nothing changed; try again in a moment.
+     */
+        class PullBusy(message: String) : MobileException(message)
+        
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<MobileException> {
         override fun lift(error_buf: RustBuffer.ByValue): MobileException = FfiConverterTypeMobileError.lift(error_buf)
@@ -5328,6 +5455,8 @@ public object FfiConverterTypeMobileError : FfiConverterRustBuffer<MobileExcepti
             9 -> MobileException.InvalidTarget(FfiConverterString.read(buf))
             10 -> MobileException.Cancelled(FfiConverterString.read(buf))
             11 -> MobileException.TransferUnsupported(FfiConverterString.read(buf))
+            12 -> MobileException.NothingToPull(FfiConverterString.read(buf))
+            13 -> MobileException.PullBusy(FfiConverterString.read(buf))
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
         
@@ -5381,6 +5510,14 @@ public object FfiConverterTypeMobileError : FfiConverterRustBuffer<MobileExcepti
             }
             is MobileException.TransferUnsupported -> {
                 buf.putInt(11)
+                Unit
+            }
+            is MobileException.NothingToPull -> {
+                buf.putInt(12)
+                Unit
+            }
+            is MobileException.PullBusy -> {
+                buf.putInt(13)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -5548,6 +5685,18 @@ public interface MobileEventHandler {
      */
     fun `onAuthRequired`()
     
+    /**
+     * A live call's audio stopped arriving (`recovering` true) or came back
+     * (false). True after `notify_network_change` moves an unheld call's
+     * media, or when an unheld connected call has heard nothing for 3 s (longer than the status poll, so a call that ended is reported ended rather than reconnecting);
+     * false at the first authenticated packet, or when the call is put on
+     * hold. Meanwhile the core plays a soft beep (440 Hz, 120 ms, once a
+     * second, about -24 dBFS) on the speaker only, never sent or recorded.
+     * Show "Reconnecting..." on the call while it is true. A call that ends
+     * while recovering gets no `false`: its `Ended` closes it.
+     */
+    fun `onMediaRecovering`(`callId`: kotlin.String, `recovering`: kotlin.Boolean)
+    
     companion object
 }
 
@@ -5630,6 +5779,19 @@ internal object uniffiCallbackInterfaceMobileEventHandler {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
+    internal object `onMediaRecovering`: UniffiCallbackInterfaceMobileEventHandlerMethod6 {
+        override fun callback(`uniffiHandle`: Long,`callId`: RustBuffer.ByValue,`recovering`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeMobileEventHandler.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`onMediaRecovering`(
+                    FfiConverterString.lift(`callId`),
+                    FfiConverterBoolean.lift(`recovering`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
 
     internal object uniffiFree: UniffiCallbackInterfaceFree {
         override fun callback(handle: Long) {
@@ -5652,6 +5814,7 @@ internal object uniffiCallbackInterfaceMobileEventHandler {
         `onMediaStats`,
         `onError`,
         `onAuthRequired`,
+        `onMediaRecovering`,
     )
 
     // Registers the foreign callback with the Rust side.

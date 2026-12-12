@@ -45,6 +45,8 @@ class NetworkMonitor(
             GatewayConnection.onConnectivity(context.applicationContext, online)
         },
         onSnapshot = { NetworkStatus.update(it) },
+        // The link properties (and their DNS servers) may land after the change was reported.
+        onSettled = { GatewayConnection.onNetworkSettled(context.applicationContext) },
     )
 
     fun start() = source.register(detector)

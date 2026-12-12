@@ -12,6 +12,9 @@ enum class WatchCallDirection { INCOMING, OUTGOING }
 enum class WatchEndReason {
     HUNG_UP, REMOTE_HUNG_UP, DECLINED, ANSWERED_ELSEWHERE, CALLER_CANCELED, MOVED, BUSY, FAILED,
     NO_NETWORK, NO_MICROPHONE, ENGINE_UNAVAILABLE,
+
+    /** A call moved here whose audio never connected here: the PBX left it on the device it came from. */
+    STAYED_ELSEWHERE,
 }
 
 sealed interface WatchCallPhase {

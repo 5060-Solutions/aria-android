@@ -38,4 +38,9 @@
     <string name="move_moving_to">Moving to %1$s…</string>
     <string name="move_moved_from">Moved from %1$s</string>
     <string name="move_to_watch">Move to watch</string>
+    <string name="move_moving_here">Moving call here…</string>
+    <string name="move_moved_elsewhere">Moved to another device</string>
+    <string name="move_stayed_on">The call stayed on %1$s: audio didn\'t connect here</string>
+    <string name="move_stayed_elsewhere">The call stayed on the other device: audio didn\'t connect here</string>
+    <string name="move_err_busy">The call is being moved or transferred. Try again in a moment.</string>
 </resources>

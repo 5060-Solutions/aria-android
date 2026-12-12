@@ -34,9 +34,13 @@ object RingbackPolicy {
         "LC", "MS", "SX", "TC", "TT", "VC", "VG",
     )
 
-    /** Ringback plays while any live outgoing call is ringing at the far end. */
+    /**
+     * Ringback plays while any live outgoing call is ringing at the far end.
+     * Never for a "Move here" pull: the PBX answers it at once, and the core
+     * plays its own connecting tick and handoff chirp.
+     */
     fun shouldPlay(liveCalls: List<CallUiState>): Boolean =
-        liveCalls.any { it.direction == CallDirection.OUTBOUND && it.phase == CallPhase.RINGING }
+        liveCalls.any { it.direction == CallDirection.OUTBOUND && it.phase == CallPhase.RINGING && !it.pulling }
 
     /** The pattern for a country code (SIM, network or locale); North American when unknown. */
     fun patternFor(countryIso: String?): RingbackPattern {

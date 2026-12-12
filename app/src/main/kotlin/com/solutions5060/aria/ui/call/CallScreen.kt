@@ -97,6 +97,7 @@ import com.solutions5060.aria.call.CallPhase
 import com.solutions5060.aria.call.CallStateMapping
 import com.solutions5060.aria.call.CallUiState
 import com.solutions5060.aria.call.CallWaiting
+import com.solutions5060.aria.call.EndedLine
 import com.solutions5060.aria.call.ProximityScreenOff
 import com.solutions5060.aria.call.ProximityScreenOffEffect
 import com.solutions5060.aria.call.Conference
@@ -619,6 +620,7 @@ fun CallScreen(
                 exit = fadeOut() + shrinkVertically(),
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (CallStateMapping.showsReconnecting(call)) ReconnectingStatus(Modifier.padding(bottom = Spacing.md))
                     context.movingTo?.let { MovingStatus(it, Modifier.padding(bottom = Spacing.md)) }
                     if (context.movingTo == null && context.watchName != null && !showKeypad && call.phase == CallPhase.ACTIVE) {
                         MoveToWatchButton(onClick = actions.onMoveToWatch, modifier = Modifier.padding(bottom = Spacing.md))
@@ -791,8 +793,16 @@ private fun announcementFor(call: CallUiState, holdRingReason: String?): String 
     val ended = stringResource(R.string.ui_call_announce_ended)
     val recording = stringResource(R.string.ui_call_announce_recording)
     val back = HoldReturn.announcement(stringResource(R.string.ui_hold_announce_back), call, holdRingReason)
+    val movedLine = CallStateMapping.endedLine(call)
+    val moved = when (movedLine) {
+        is EndedLine.MovedTo -> stringResource(R.string.move_moved_to, movedLine.device)
+        EndedLine.MovedElsewhere -> stringResource(R.string.move_moved_elsewhere)
+        is EndedLine.StayedOn -> stayedText(movedLine)
+        else -> null
+    }
     return when {
         call.phase == CallPhase.INCOMING && back != null -> back
+        call.phase == CallPhase.ENDED && moved != null -> moved
         call.recording -> recording
         call.phase == CallPhase.HELD -> held
         call.phase == CallPhase.ACTIVE -> connected
@@ -888,11 +898,19 @@ private fun CallerAvatar(call: CallUiState, animate: Boolean) {
 private fun StateLine(call: CallUiState, elapsed: Long, incomingOverride: String? = null) {
     val text = when (call.phase) {
         CallPhase.INCOMING -> incomingOverride ?: stringResource(R.string.ui_call_incoming)
-        CallPhase.CONNECTING -> stringResource(R.string.ui_call_calling)
-        CallPhase.RINGING -> stringResource(R.string.ui_call_ringing)
+        CallPhase.CONNECTING, CallPhase.RINGING -> when {
+            CallStateMapping.showsMovingHere(call) -> stringResource(R.string.move_moving_here)
+            call.phase == CallPhase.CONNECTING -> stringResource(R.string.ui_call_calling)
+            else -> stringResource(R.string.ui_call_ringing)
+        }
         CallPhase.HELD -> stringResource(R.string.ui_call_on_hold)
-        CallPhase.ENDED -> call.movedTo?.let { stringResource(R.string.move_moved_to, it) }
-            ?: if (call.heldForYou) stringResource(R.string.ui_hold_holding_for_you) else stringResource(R.string.ui_call_ended)
+        CallPhase.ENDED -> when (val line = CallStateMapping.endedLine(call)) {
+            is EndedLine.MovedTo -> stringResource(R.string.move_moved_to, line.device)
+            EndedLine.MovedElsewhere -> stringResource(R.string.move_moved_elsewhere)
+            is EndedLine.StayedOn -> stayedText(line)
+            EndedLine.HeldForYou -> stringResource(R.string.ui_hold_holding_for_you)
+            EndedLine.Ended -> stringResource(R.string.ui_call_ended)
+        }
         CallPhase.ACTIVE -> CallStateMapping.statusText(CallPhase.ACTIVE, elapsed)
     }
     val timer = call.phase == CallPhase.ACTIVE
@@ -902,7 +920,7 @@ private fun StateLine(call: CallUiState, elapsed: Long, incomingOverride: String
         color = when (call.phase) {
             CallPhase.HELD -> MaterialTheme.colorScheme.tertiary
             CallPhase.ENDED -> when {
-                call.movedTo != null -> MaterialTheme.colorScheme.primary
+                call.movedTo != null || call.moved || call.stayedElsewhere -> MaterialTheme.colorScheme.primary
                 call.heldForYou -> MaterialTheme.colorScheme.onSurfaceVariant
                 else -> MaterialTheme.colorScheme.error
             }
@@ -992,6 +1010,9 @@ object CallScreenTags {
     const val CALLER_VERIFICATION = "call_caller_verification"
     const val NOT_ENCRYPTED = "call_not_encrypted"
     const val MOVING = "call_moving"
+
+    /** "Reconnecting…" while the core recovers the call's audio. */
+    const val RECONNECTING = "call_reconnecting"
 
     /** The capsule's quality bars, which open the stats sheet. */
     const val QUALITY = "call_quality"
@@ -1347,6 +1368,34 @@ private fun MovingStatus(device: String, modifier: Modifier = Modifier) {
             stringResource(R.string.move_moving_to, device),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+/** "The call stayed on <device>: audio didn't connect here". */
+@Composable
+private fun stayedText(line: EndedLine.StayedOn): String =
+    line.device?.let { stringResource(R.string.move_stayed_on, it) } ?: stringResource(R.string.move_stayed_elsewhere)
+
+/** "Reconnecting…" with a spinner while the core brings the call's audio back (the core plays the beep). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ReconnectingStatus(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .testTag(CallScreenTags.RECONNECTING)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircularWavyProgressIndicator(
+            modifier = Modifier.size(Sizes.icon + Spacing.xs),
+            color = MaterialTheme.colorScheme.tertiary,
+        )
+        Text(
+            stringResource(R.string.ui_call_reconnecting),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.tertiary,
         )
     }
 }

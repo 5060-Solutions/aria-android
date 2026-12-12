@@ -178,6 +178,20 @@ class WatchCallReducerTest {
     }
 
     @Test
+    fun theCoresMovedEndReadsAsMoved() {
+        val call = active()
+        val update = reduce(call, WatchCallEvent.Engine(call.callId!!, CallState.ENDED, EndReason.MOVED))
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.MOVED), update.call!!.phase)
+    }
+
+    @Test
+    fun theCoresNoMediaEndSaysTheCallStayedElsewhere() {
+        val call = active()
+        val update = reduce(call, WatchCallEvent.Engine(call.callId!!, CallState.ENDED, EndReason.NO_MEDIA))
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.STAYED_ELSEWHERE), update.call!!.phase)
+    }
+
+    @Test
     fun movedEndsWithMoved() {
         val update = reduce(active(), WatchCallEvent.MovedTo("Pixel 9"))
         assertEquals(WatchCallPhase.Ended(WatchEndReason.MOVED), update.call!!.phase)

@@ -26,6 +26,7 @@ import com.solutions5060.aria.history.CallHistoryRecorder
 import com.solutions5060.aria.history.CallHistoryStore
 import com.solutions5060.aria.recording.RecordingConsent
 import com.solutions5060.aria.recording.RecordingsRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uniffi.aria_mobile.CallDirection
 import uniffi.aria_mobile.CallInfo
 import uniffi.aria_mobile.CallOffer
@@ -92,6 +94,23 @@ data class CallUiState(
     val movingFrom: String? = null,
     /** The device this call was moved to; the call ended here because of it. */
     val movedTo: String? = null,
+    /**
+     * The PBX ended this call here because it moved to another of the user's
+     * devices (core `EndReason.Moved`), whether or not [movedTo] is known.
+     */
+    val moved: Boolean = false,
+    /**
+     * The PBX ended this call, moved or pulled here, because its audio never
+     * connected here (core `EndReason.NoMedia`): it stayed on [movingFrom].
+     */
+    val stayedElsewhere: Boolean = false,
+    /**
+     * "Move here" is pulling this call to this phone (`pull_call`) and it has
+     * not connected yet: it reads "Moving call here…", with no ringback.
+     */
+    val pulling: Boolean = false,
+    /** The call's audio stopped arriving and the core is recovering it (`on_media_recovering`). */
+    val reconnecting: Boolean = false,
     /** When the call began on the device it moved from, in epoch milliseconds. */
     val originalStartMillis: Long? = null,
     /** The PBX ended this call into a Hold for me wait: show "Holding for you", not a normal end. */
@@ -275,6 +294,20 @@ object CallManager {
         /** A move was asked for here: stay silent until the offer says whether this INVITE is it. */
         var awaitingMoveOffer = false
         var moveAutoAnswer = false
+        /** The PBX's id of the call "Move here" pulls with this record (`pull_call`), else null. */
+        var pullId: String? = null
+        /** Told how the pull went, once. */
+        var pullResult: CompletableDeferred<com.solutions5060.aria.move.PullResult>? = null
+        /** The direction of the pulled call as it began, for history; null: [direction]. */
+        var historyDirection: CallDirection? = null
+        /** The pull reported Connected: the call is here now, whatever happens next. */
+        var pullConnected = false
+        /** Ended by the PBX because the call moved to another device. */
+        var moved = false
+        /** Ended by the PBX because no audio arrived from here: the call stayed on [movingFrom]. */
+        var stayedElsewhere = false
+        /** `on_media_recovering`: the core is recovering this call's audio. */
+        var reconnecting = false
     }
 
     /** Every call by record key, oldest first. Main-thread only. */
@@ -495,6 +528,17 @@ object CallManager {
 
         override fun onMediaStats(callId: String, stats: MediaStats) {}
 
+        override fun onMediaRecovering(callId: String, recovering: Boolean) {
+            // The core plays the reconnecting beep and the chirp when audio is back; the app only shows it.
+            mainHandler.post {
+                val rec = CallWaiting.recordFor(callId, records.values, { it.callId }, { it.finished }) ?: return@post
+                if (rec.finished || rec.reconnecting == recovering) return@post
+                rec.reconnecting = recovering
+                com.solutions5060.aria.service.DiagLog.log("call", if (recovering) "media recovering" else "media recovered")
+                publishAll()
+            }
+        }
+
         override fun onError(context: String, message: String) {
             // The message names the call_id, which embeds an incoming call's
             // token, so it is not logged.
@@ -526,7 +570,11 @@ object CallManager {
         // for some other call (or one already finished here).
         val rec = CallWaiting.recordFor(info.callId, records.values, { it.callId }, { it.finished }) ?: return
 
-        info.remoteName?.takeIf { it.isNotBlank() }?.let { rec.remoteName = it }
+        // A pull's far end is `*11`: it keeps the pulled call's party.
+        if (rec.pullId == null) info.remoteName?.takeIf { it.isNotBlank() }?.let { rec.remoteName = it }
+        if (info.onHold) rec.reconnecting = false
+        // The PBX has swapped the legs: from here on a pull is the user's call, ended or not.
+        if (info.state == CallState.CONNECTED) rec.pullConnected = true
         rec.muted = info.muted
         rec.onHold = info.onHold
         rec.inConference = info.inConference
@@ -690,7 +738,12 @@ object CallManager {
         records[rec.key] = rec
         _error.value = null
         publishAll()
+        placeThroughTelecom(context, rec, sipUri)
+        return null
+    }
 
+    /** Hands [rec] to Telecom, whose connection then dials it; without Telecom when it refuses the account. */
+    private fun placeThroughTelecom(context: Context, rec: CallRecord, sipUri: String) {
         val telecom = context.getSystemService(TelecomManager::class.java)
         val extras = Bundle().apply {
             putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, TelecomAccount.handle(context))
@@ -713,7 +766,64 @@ object CallManager {
             rec.audio = SpeakerFallback.routes(speaker = false)
             startOutgoing(rec)
         }
-        return null
+    }
+
+    /**
+     * "Move here" by pull: places `pull_call` for the PBX's call [call] as an
+     * outgoing call that shows the call's party (name, number, where it came
+     * from and when it began), never `*11`, on the call screen, in Telecom and
+     * in history. Returns how the pull went; a refused pull leaves no trace
+     * (no failed call, no history row), since the caller decides what to say.
+     */
+    suspend fun pullCall(call: com.solutions5060.aria.move.ActiveCall): com.solutions5060.aria.move.PullResult {
+        val result = CompletableDeferred<com.solutions5060.aria.move.PullResult>()
+        withContext(Dispatchers.Main) { startPull(call, result) }
+        return result.await()
+    }
+
+    private fun startPull(call: com.solutions5060.aria.move.ActiveCall, result: CompletableDeferred<com.solutions5060.aria.move.PullResult>) {
+        CallWaiting.outgoingRefusal(uiStates())?.let {
+            result.complete(com.solutions5060.aria.move.PullResult.Failed(IllegalStateException(it)))
+            return
+        }
+        val credentials = EngineManager.savedCredentials(appContext)
+        if (SipEngineHolder.engine == null || credentials == null) {
+            // No engine to pull with: the move API can still bring the call here.
+            result.complete(com.solutions5060.aria.move.PullResult.NothingToPull)
+            return
+        }
+        val number = call.remoteNumber.ifBlank { "unknown" }
+        val sipUri = if (number.startsWith("sip:")) number else "sip:$number@${credentials.domain}"
+        val rec = CallRecord(
+            key = UUID.randomUUID().toString(),
+            direction = CallDirection.OUTBOUND,
+            remoteUri = sipUri,
+            remoteName = call.remoteName?.takeIf { it.isNotBlank() },
+            dialUri = sipUri,
+        )
+        rec.pullId = call.id
+        rec.pullResult = result
+        rec.historyDirection = if (call.direction.equals("inbound", ignoreCase = true)) CallDirection.INBOUND else CallDirection.OUTBOUND
+        rec.movingFrom = call.deviceLabel.takeIf { it.isNotBlank() }
+        rec.originalStartMillis = call.startedAtMillis
+        rec.callId = newOutgoingCallId()
+        rec.contactName = ContactNames.nameFor(appContext, sipUri)
+        rec.company = com.solutions5060.aria.directory.CompanyDirectory.match(appContext, sipUri)
+        records[rec.key] = rec
+        publishAll()
+        if (EmergencyRouting.isEmergency(number)) {
+            // Telecom would route an emergency number to the native dialer; this call is already up, so keep it here.
+            rec.audio = SpeakerFallback.routes(speaker = false)
+            startOutgoing(rec)
+        } else {
+            placeThroughTelecom(appContext, rec, sipUri)
+        }
+    }
+
+    /** A pull that did not connect: tell [rec]'s caller [result] and drop the record without a trace. */
+    private fun endPull(rec: CallRecord, result: com.solutions5060.aria.move.PullResult) {
+        rec.pullResult?.complete(result)
+        if (!rec.finished) finish(rec, EndReason.LOCAL_HANGUP, quiet = true)
     }
 
     /** Telecom accepted the outgoing call: bind its connection and dial. */
@@ -726,6 +836,10 @@ object CallManager {
             return
         }
         rec.connection = connection
+        if (rec.pullId != null) {
+            // The system's call UI names the pulled call's party, as the call screen does.
+            connection.setCallerDisplayName(rec.displayName(), TelecomManager.PRESENTATION_ALLOWED)
+        }
         connection.setDialing()
         startOutgoing(rec)
     }
@@ -734,6 +848,10 @@ object CallManager {
     fun onOutgoingConnectionFailed(recordKey: String?) {
         val rec = recordKey?.let { records[it] } ?: return
         if (rec.finished) return
+        if (rec.pullId != null) {
+            endPull(rec, com.solutions5060.aria.move.PullResult.Failed(IllegalStateException("Telecom refused the call")))
+            return
+        }
         _error.value = Txt.get(R.string.call_err_system_refused, "The system could not place the call.")
         finish(rec, EndReason.FAILED)
     }
@@ -743,6 +861,10 @@ object CallManager {
         val credentials = EngineManager.savedCredentials(appContext)
         val engine = SipEngineHolder.engine
         if (credentials == null || engine == null) {
+            if (rec.pullId != null) {
+                endPull(rec, com.solutions5060.aria.move.PullResult.NothingToPull)
+                return
+            }
             _error.value = Txt.get(R.string.call_err_not_connected, "Not connected. Go to Settings and connect first.")
             finish(rec, EndReason.FAILED)
             return
@@ -770,9 +892,15 @@ object CallManager {
                 // The dialled number is not logged.
                 Log.d(TAG, "Placing call")
                 // An empty codec list defers to the engine's preferences.
-                engine.makeCallWithId(callId, uri, credentials, emptyList())
+                val pullId = rec.pullId
+                if (pullId != null) {
+                    engine.pullCall(callId, pullId, credentials, emptyList())
+                } else {
+                    engine.makeCallWithId(callId, uri, credentials, emptyList())
+                }
                 mainHandler.post {
                     rec.dialInFlight = false
+                    rec.pullResult?.complete(com.solutions5060.aria.move.PullResult.Connected)
                     // Connected arrives as an event, before or after this.
                     if (!rec.finished && rec.endedDuringDial) {
                         // Answered and hung up before makeCallWithId returned.
@@ -780,6 +908,17 @@ object CallManager {
                     }
                 }
             } catch (e: Exception) {
+                if (rec.pullId != null) {
+                    // A refused pull also reports Ended/Failed; it is not a failed call, and the
+                    // move coordinator says what happened (or falls back to the move API).
+                    Log.i(TAG, "pullCall refused: ${e.javaClass.simpleName}")
+                    if (e is MobileException.AuthenticationException) EngineManager.onAuthRequired(appContext)
+                    mainHandler.post {
+                        rec.dialInFlight = false
+                        endPull(rec, com.solutions5060.aria.move.MoveHereFlow.classify(e))
+                    }
+                    return@execute
+                }
                 val reason = CallStateMapping.endReasonForDialFailure(e)
                 if (reason == EndReason.FAILED) {
                     Log.e(TAG, "makeCallWithId failed: ${e.javaClass.simpleName}")
@@ -1217,8 +1356,9 @@ object CallManager {
         rec.originateWatch?.cancel()
         val callId = rec.callId
         // hangup never waits on the gateway, so the call ends here at once;
-        // the Ended it reports is then ignored.
-        finish(rec, EndReason.LOCAL_HANGUP)
+        // the Ended it reports is then ignored. A pull given up before it
+        // connected was never a call here: no history row.
+        finish(rec, EndReason.LOCAL_HANGUP, quiet = rec.pullId != null && !rec.pullConnected)
         val accepted = rec.accepted || rec.connectedAtElapsed != null
         if (callId == null || !CallWaiting.hangupReachesEngine(rec.direction, true, accepted)) {
             // An answer still in flight: answer() hangs the call up when the
@@ -1656,9 +1796,18 @@ object CallManager {
         }
     }
 
-    private fun finish(rec: CallRecord, reason: EndReason) {
+    /**
+     * Ends [rec] for [reason]. [quiet]: a pull that never connected; it leaves
+     * no history row and no post-call work, and goes from the screen at once.
+     */
+    private fun finish(rec: CallRecord, reason: EndReason, quiet: Boolean = false) {
         if (rec.finished) return
         rec.finished = true
+        rec.reconnecting = false
+        if (reason == EndReason.MOVED) rec.moved = true
+        if (reason == EndReason.NO_MEDIA) rec.stayedElsewhere = true
+        // Whatever ended a pull that had not reported yet (a hangup here, Require encryption).
+        rec.pullResult?.complete(com.solutions5060.aria.move.PullResult.Canceled)
         // Silence ringback first, before the audio mode is released below.
         syncRingback()
         rec.finishedAtElapsed = SystemClock.elapsedRealtime()
@@ -1674,7 +1823,8 @@ object CallManager {
         val releaseAudio = remaining.isEmpty() || onlyRinging
         // Telecom resets its own routing; only the no-Telecom fallback needs undoing.
         if (releaseAudio && rec.connection == null && rec.audio.isSpeaker) SpeakerFallback.setSpeaker(appContext, false)
-        applyTelecom(rec, CallStateMapping.disconnectFor(reason))
+        // A quiet end is a pull that never connected: CANCELED keeps it out of the system call log.
+        applyTelecom(rec, if (quiet) TelecomUpdate.Disconnect(DisconnectCause.CANCELED) else CallStateMapping.disconnectFor(reason))
 
         if (releaseAudio) {
             // Release the audio hardware (and the microphone service) so
@@ -1694,14 +1844,15 @@ object CallManager {
         val connectedAt = rec.connectedAtElapsed
         val durationSeconds = connectedAt?.let { ((SystemClock.elapsedRealtime() - it) / 1000).toInt() } ?: 0
         // The originate leg is plumbing: no row, answered or not. The outgoing call it leads to is recorded on its own.
-        if (OriginateCall.recordsHistory(rec.originateTo != null)) {
+        // A call that stayed on the device it came from is that device's call, not this one's.
+        if (!quiet && reason != EndReason.NO_MEDIA && OriginateCall.recordsHistory(rec.originateTo != null)) {
             recordHistory(
-                rec.remoteUri, rec.contactName ?: rec.company?.displayName ?: rec.remoteName, rec.direction,
-                rec.startedAtMillis, durationSeconds, reason, rec.callerVerification,
+                rec.remoteUri, rec.contactName ?: rec.company?.displayName ?: rec.remoteName, rec.historyDirection ?: rec.direction,
+                rec.startedAtMillis, durationSeconds, CallStateMapping.historyReason(reason, rec.movedTo), rec.callerVerification,
             )
         }
         // A caller sent to voicemail leaves the message after this.
-        if (OriginateCall.runsPostCallWork(rec.originateTo != null)) {
+        if (!quiet && OriginateCall.runsPostCallWork(rec.originateTo != null)) {
             com.solutions5060.aria.voicemail.VoicemailMonitor.afterCall(appContext)
         }
 
@@ -1713,7 +1864,7 @@ object CallManager {
         }
 
         val callId = rec.callId
-        if (callId != null && connectedAt != null && OriginateCall.runsPostCallWork(rec.originateTo != null)) {
+        if (!quiet && callId != null && connectedAt != null && OriginateCall.runsPostCallWork(rec.originateTo != null)) {
             // Transcribing takes longer than the teardown around it.
             scope.launch {
                 val insight = CallTranscription.onCallEnded(appContext, callId)
@@ -1730,10 +1881,15 @@ object CallManager {
             "${rec.direction.name.lowercase()} call ended: ${reason.name.lowercase()}" +
                 (connectedAt?.let { ", ${durationSeconds}s" } ?: "") + (rec.codec?.let { ", $it" } ?: ""),
         )
+        if (quiet) {
+            records.remove(rec.key)
+            publishAll()
+            return
+        }
         publishAll()
         mainHandler.postDelayed({
             if (records[rec.key] !== rec) return@postDelayed
-            if (rec.movedTo != null && !rec.movedLingered) {
+            if ((rec.movedTo != null || rec.moved || rec.stayedElsewhere) && !rec.movedLingered) {
                 // Moved: let "Moved to …" be read before the screen closes.
                 rec.movedLingered = true
                 mainHandler.postDelayed({
@@ -1834,6 +1990,10 @@ object CallManager {
         codec = codec,
         movingFrom = movingFrom,
         movedTo = movedTo,
+        moved = moved,
+        stayedElsewhere = stayedElsewhere,
+        pulling = pullId != null && connectedAtElapsed == null && phase != CallPhase.ENDED,
+        reconnecting = reconnecting,
         originalStartMillis = originalStartMillis,
         heldForYou = heldForYou,
         holdReturnId = holdReturnId,
