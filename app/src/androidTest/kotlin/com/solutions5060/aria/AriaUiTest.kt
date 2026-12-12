@@ -10,6 +10,7 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -313,7 +314,9 @@ class AriaUiTest {
         compose.onNodeWithText(str(R.string.ui_call_hide_keypad)).assertExists()
         compose.onNodeWithContentDescription("5, J K L").performClick()
         compose.onNodeWithContentDescription("5, J K L").performClick()
-        compose.onNodeWithText("55").assertExists()
+        // The digits are one TalkBack node ("Digits sent 55"); its text has no node of its own.
+        compose.onNodeWithTag(KeypadTags.SENT)
+            .assertContentDescriptionEquals("${str(R.string.ui_call_keypad_sent)} 55")
         compose.onNodeWithTag(KeypadTags.HIDE).performClick()
         compose.onNodeWithTag(KeypadTags.PANEL).assertDoesNotExist()
         compose.onNodeWithContentDescription(str(R.string.ui_call_mute)).assertExists()

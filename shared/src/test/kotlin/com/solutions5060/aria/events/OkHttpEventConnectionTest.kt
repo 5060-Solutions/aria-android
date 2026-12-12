@@ -42,16 +42,20 @@ class OkHttpEventConnectionTest {
             }),
         )
         val texts = mutableListOf<String>()
-        val code = withTimeout(10_000) { connection().run("token") { texts += it } }
+        var opens = 0
+        val code = withTimeout(10_000) { connection().run("token", onOpen = { opens++ }) { texts += it } }
         assertEquals(4001, code)
         assertEquals(listOf("one"), texts)
+        assertEquals("the accepted socket opened once", 1, opens)
         assertEquals("Bearer token", server.takeRequest().headers["Authorization"])
     }
 
     @Test
     fun aRefusedUpgradeReturnsItsStatus() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(401))
-        assertEquals(401, withTimeout(10_000) { connection().run("token") { } })
+        var opens = 0
+        assertEquals(401, withTimeout(10_000) { connection().run("token", onOpen = { opens++ }) { } })
+        assertEquals("a refused upgrade never opened", 0, opens)
     }
 
     @Test
