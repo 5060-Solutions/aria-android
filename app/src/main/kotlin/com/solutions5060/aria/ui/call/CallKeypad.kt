@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -82,8 +83,11 @@ internal fun InCallKeypad(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Sizes.dialKeyGapV),
     ) {
+        // One node for TalkBack ("Digits sent 55", read politely as it grows): the
+        // text inside has no semantics of its own, so tests find it by [KeypadTags.SENT].
         Box(
             Modifier
+                .testTag(KeypadTags.SENT)
                 .fillMaxWidth()
                 .heightIn(min = Sizes.primaryButton)
                 .clearAndSetSemantics {

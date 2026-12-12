@@ -1,2 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<!--
+  What the engine itself uses, declared here so the library says what it needs
+  (and lint checks its calls against it); the app declares the same, and the
+  merged manifest holds each once.
+  RECORD_AUDIO: AudioBridge captures the microphone (checked at runtime first).
+  ACCESS_NETWORK_STATE: DnsServers reads the active network's DNS servers.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+</manifest>
