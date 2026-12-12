@@ -8,9 +8,9 @@ sealed interface PullResult {
     data object Connected : PullResult
 
     /**
-     * Nothing to pull where the INVITE landed (SIP 404), or the pull could not
-     * be sent at all (a malformed id, no engine yet). The call may be on the
-     * other node of a cluster, which only the move API reaches.
+     * Nothing to pull where the INVITE landed (SIP 404), or no engine to pull
+     * with yet. The call may be on the other node of a cluster, which only
+     * the move API reaches.
      */
     data object NothingToPull : PullResult
 
@@ -69,8 +69,6 @@ class MoveHereFlow(
         fun classify(error: Throwable): PullResult = when (error) {
             is MobileException.NothingToPull -> PullResult.NothingToPull
             is MobileException.PullBusy -> PullResult.Busy
-            // Malformed id: nothing was sent, and the move API takes the id as it is.
-            is MobileException.InvalidState -> PullResult.NothingToPull
             is MobileException.Cancelled -> PullResult.Canceled
             else -> PullResult.Failed(error)
         }

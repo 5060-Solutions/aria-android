@@ -65,18 +65,18 @@ class NetworkChangeDetectorTest {
     }
 
     @Test
-    fun moreChangesInTheBurstAreReportedOnceMoreAtItsEnd() {
+    fun aLossThenANewNetworkTellsTheCoreOfTheNewNetworkAtOnce() {
         connect("100", wifi, setOf("192.168.1.20"))
         scheduler.advance(1_000)
-        detector.onLinkPropertiesChanged("100", setOf("192.168.1.30"))
-        assertEquals("leading edge", 2, notified)
-        scheduler.advance(300)
-        detector.onLinkPropertiesChanged("100", setOf("192.168.1.31"))
-        detector.onLinkPropertiesChanged("100", setOf("192.168.1.32"))
+        detector.onLost("100")
         assertEquals(2, notified)
-        scheduler.advance(1_000)
-        assertEquals("one trailing notification for the rest of the burst", 3, notified)
+        scheduler.advance(200)
+        // Not held back by the loss reported a moment ago: the core coalesces the burst.
+        detector.onAvailable("101")
+        assertEquals(3, notified)
         assertEquals(1, settled)
+        scheduler.advance(1_000)
+        assertEquals("the DNS servers once, after the burst", 2, settled)
     }
 
     @Test
@@ -92,8 +92,8 @@ class NetworkChangeDetectorTest {
         // And back to Wi-Fi, this time lost first.
         detector.onLost("101")
         connect("102", wifi, setOf("192.168.1.21"))
-        // The loss is told at once, and the new network once more at the end of the burst.
-        assertEquals(3, notified)
+        // The loss and the new network, each at once.
+        assertEquals(4, notified)
         scheduler.advance(1_000)
         assertEquals(4, notified)
         assertEquals(listOf(true, true, false, true), connectivity)
@@ -143,13 +143,14 @@ class NetworkChangeDetectorTest {
     }
 
     @Test
-    fun aFlapIsTheFirstChangeAndOneMoreAtTheEnd() {
+    fun aFlapIsToldAsItHappensAndSettlesOnce() {
         connect("100", wifi, setOf("192.168.1.20"))
         detector.onLost("100")
         connect("101", wifi, setOf("192.168.1.20"))
-        assertEquals(1, notified)
+        assertEquals(3, notified)
         scheduler.advance(1_000)
-        assertEquals(2, notified)
+        assertEquals(3, notified)
+        assertEquals(1, settled)
     }
 
     @Test

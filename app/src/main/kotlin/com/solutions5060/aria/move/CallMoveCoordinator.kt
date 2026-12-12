@@ -88,9 +88,10 @@ object CallMoveCoordinator {
      */
     val movingHere: StateFlow<String?> = _movingHere.asStateFlow()
 
-    private fun tell(notice: MoveNotice) {
+    /** Tell the user [notice]; [moveHere]: it ends "Move here" (another move's failure leaves its progress alone). */
+    private fun tell(notice: MoveNotice, moveHere: Boolean = false) {
         _movingTo.value = null
-        _movingHere.value = null
+        if (moveHere) _movingHere.value = null
         _notices.trySend(notice)
     }
 
@@ -102,7 +103,11 @@ object CallMoveCoordinator {
                 MoveWatcher.parse(auth.withAuth { PbxApiClient(auth.apiUrl()).moveStatus(it, id) })
             }
         },
-        notify = { DiagLog.log("call", "move failed"); tell(it) },
+        notify = {
+            DiagLog.log("call", "move failed")
+            // A failed API move that "Move here" fell back to ends its progress too.
+            tell(it, moveHere = _movingHere.value != null && pendingMoveHereFailed())
+        },
         onConfirmedLabel = { number, label -> CallManager.markMovedForNumber(number, label) },
         // A confirmed move keeps "Moving to…" up until the leg here ends; a failed one has told already.
         onSettled = {
@@ -116,6 +121,9 @@ object CallMoveCoordinator {
             refresh()
         },
     )
+
+    /** Whether the move that just failed is the API move "Move here" fell back to (this device was its target). */
+    private fun pendingMoveHereFailed(): Boolean = session.pending.get()?.callId.let { it == null || it == _movingHere.value }
 
     private val _devices = MutableStateFlow<List<MoveDevice>>(emptyList())
     val devices: StateFlow<List<MoveDevice>> = _devices.asStateFlow()
@@ -355,12 +363,20 @@ object CallMoveCoordinator {
         // One at a time: the buttons are disabled meanwhile, and a second tap is ignored.
         if (!_movingHere.compareAndSet(null, call.id)) return
         AppScope.scope.launch {
-            val outcome = MoveHereFlow(
-                pull = { CallManager.pullCall(call) },
-                apiMove = { requestMoveHere(call) },
-                sleep = { delay(it) },
-                messageFor = ::messageFor,
-            ).run()
+            val outcome = try {
+                MoveHereFlow(
+                    pull = { CallManager.pullCall(call) },
+                    apiMove = { requestMoveHere(call) },
+                    sleep = { delay(it) },
+                    messageFor = ::messageFor,
+                ).run()
+            } catch (e: CancellationException) {
+                _movingHere.compareAndSet(call.id, null)
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Move here failed: ${e.javaClass.simpleName}")
+                MoveHereOutcome.Failed(MoveMessage.FAILED)
+            }
             DiagLog.log("call", "move here: ${outcome.javaClass.simpleName.lowercase()}")
             when (outcome) {
                 MoveHereOutcome.Pulled -> {
@@ -375,8 +391,8 @@ object CallMoveCoordinator {
                     _movingHere.compareAndSet(call.id, null)
                 }
                 MoveHereOutcome.Canceled -> _movingHere.compareAndSet(call.id, null)
-                MoveHereOutcome.Busy -> tell(MoveNotice(MoveMessage.BUSY))
-                is MoveHereOutcome.Failed -> tell(MoveNotice(outcome.message))
+                MoveHereOutcome.Busy -> tell(MoveNotice(MoveMessage.BUSY), moveHere = true)
+                is MoveHereOutcome.Failed -> tell(MoveNotice(outcome.message), moveHere = true)
             }
         }
     }

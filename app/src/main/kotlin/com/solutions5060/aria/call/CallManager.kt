@@ -295,6 +295,8 @@ object CallManager {
         var pullResult: CompletableDeferred<com.solutions5060.aria.move.PullResult>? = null
         /** The direction of the pulled call as it began, for history; null: [direction]. */
         var historyDirection: CallDirection? = null
+        /** The pull reported Connected: the call is here now, whatever happens next. */
+        var pullConnected = false
         /** Ended by the PBX because the call moved to another device. */
         var moved = false
         /** `on_media_recovering`: the core is recovering this call's audio. */
@@ -564,6 +566,8 @@ object CallManager {
         // A pull's far end is `*11`: it keeps the pulled call's party.
         if (rec.pullId == null) info.remoteName?.takeIf { it.isNotBlank() }?.let { rec.remoteName = it }
         if (info.onHold) rec.reconnecting = false
+        // The PBX has swapped the legs: from here on a pull is the user's call, ended or not.
+        if (info.state == CallState.CONNECTED) rec.pullConnected = true
         rec.muted = info.muted
         rec.onHold = info.onHold
         rec.inConference = info.inConference
@@ -1347,7 +1351,7 @@ object CallManager {
         // hangup never waits on the gateway, so the call ends here at once;
         // the Ended it reports is then ignored. A pull given up before it
         // connected was never a call here: no history row.
-        finish(rec, EndReason.LOCAL_HANGUP, quiet = rec.pullId != null && rec.connectedAtElapsed == null)
+        finish(rec, EndReason.LOCAL_HANGUP, quiet = rec.pullId != null && !rec.pullConnected)
         val accepted = rec.accepted || rec.connectedAtElapsed != null
         if (callId == null || !CallWaiting.hangupReachesEngine(rec.direction, true, accepted)) {
             // An answer still in flight: answer() hangs the call up when the
@@ -1811,7 +1815,8 @@ object CallManager {
         val releaseAudio = remaining.isEmpty() || onlyRinging
         // Telecom resets its own routing; only the no-Telecom fallback needs undoing.
         if (releaseAudio && rec.connection == null && rec.audio.isSpeaker) SpeakerFallback.setSpeaker(appContext, false)
-        applyTelecom(rec, CallStateMapping.disconnectFor(reason))
+        // A quiet end is a pull that never connected: CANCELED keeps it out of the system call log.
+        applyTelecom(rec, if (quiet) TelecomUpdate.Disconnect(DisconnectCause.CANCELED) else CallStateMapping.disconnectFor(reason))
 
         if (releaseAudio) {
             // Release the audio hardware (and the microphone service) so

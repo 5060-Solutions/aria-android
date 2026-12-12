@@ -81,7 +81,8 @@ class MoveHereFlowTest {
     fun theCoresRefusalsAreClassified() {
         assertEquals(PullResult.NothingToPull, MoveHereFlow.classify(MobileException.NothingToPull("SIP 404")))
         assertEquals(PullResult.Busy, MoveHereFlow.classify(MobileException.PullBusy("SIP 491")))
-        assertEquals(PullResult.NothingToPull, MoveHereFlow.classify(MobileException.InvalidState("bad id")))
+        // A malformed id or a call limit here: an API move would not do better.
+        assertTrue(MoveHereFlow.classify(MobileException.InvalidState("bad id")) is PullResult.Failed)
         assertEquals(PullResult.Canceled, MoveHereFlow.classify(MobileException.Cancelled("hung up")))
         assertTrue(MoveHereFlow.classify(MobileException.CallFailed("SIP 403")) is PullResult.Failed)
         assertTrue(MoveHereFlow.classify(MobileException.NetworkException("down")) is PullResult.Failed)
