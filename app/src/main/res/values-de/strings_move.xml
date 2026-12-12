@@ -40,5 +40,7 @@
     <string name="move_to_watch">Auf die Uhr verschieben</string>
     <string name="move_moving_here">Anruf wird hierher verschoben…</string>
     <string name="move_moved_elsewhere">Auf ein anderes Gerät verschoben</string>
+    <string name="move_stayed_on">Der Anruf ist auf %1$s geblieben: Hier kam keine Audioverbindung zustande</string>
+    <string name="move_stayed_elsewhere">Der Anruf ist auf dem anderen Gerät geblieben: Hier kam keine Audioverbindung zustande</string>
     <string name="move_err_busy">Der Anruf wird gerade verschoben oder weitergeleitet. Versuchen Sie es gleich noch einmal.</string>
 </resources>

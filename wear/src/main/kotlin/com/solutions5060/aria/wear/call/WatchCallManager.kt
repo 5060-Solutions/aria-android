@@ -819,6 +819,7 @@ object WatchCallManager {
         WatchEndReason.ANSWERED_ELSEWHERE -> DisconnectCause.ANSWERED_ELSEWHERE
         WatchEndReason.CALLER_CANCELED -> DisconnectCause.MISSED
         WatchEndReason.BUSY -> DisconnectCause.BUSY
+        WatchEndReason.STAYED_ELSEWHERE -> DisconnectCause.OTHER
         WatchEndReason.FAILED, WatchEndReason.NO_NETWORK, WatchEndReason.NO_MICROPHONE,
         WatchEndReason.ENGINE_UNAVAILABLE,
         -> DisconnectCause.ERROR

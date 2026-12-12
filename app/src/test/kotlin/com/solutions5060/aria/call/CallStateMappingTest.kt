@@ -213,6 +213,7 @@ class CallStateMappingTest {
             CoreEndReason.FAILED to (EndReason.FAILED to DisconnectCause.ERROR),
             CoreEndReason.HELD_FOR_YOU to (EndReason.HELD_FOR_YOU to DisconnectCause.REMOTE),
             CoreEndReason.MOVED to (EndReason.MOVED to DisconnectCause.CALL_PULLED),
+            CoreEndReason.NO_MEDIA to (EndReason.NO_MEDIA to DisconnectCause.CANCELED),
         )
         assertEquals(CoreEndReason.entries.toSet(), expected.keys)
         for ((core, pair) in expected) {

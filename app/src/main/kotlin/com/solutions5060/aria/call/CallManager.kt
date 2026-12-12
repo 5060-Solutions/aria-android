@@ -100,6 +100,11 @@ data class CallUiState(
      */
     val moved: Boolean = false,
     /**
+     * The PBX ended this call, moved or pulled here, because its audio never
+     * connected here (core `EndReason.NoMedia`): it stayed on [movingFrom].
+     */
+    val stayedElsewhere: Boolean = false,
+    /**
      * "Move here" is pulling this call to this phone (`pull_call`) and it has
      * not connected yet: it reads "Moving call here…", with no ringback.
      */
@@ -299,6 +304,8 @@ object CallManager {
         var pullConnected = false
         /** Ended by the PBX because the call moved to another device. */
         var moved = false
+        /** Ended by the PBX because no audio arrived from here: the call stayed on [movingFrom]. */
+        var stayedElsewhere = false
         /** `on_media_recovering`: the core is recovering this call's audio. */
         var reconnecting = false
     }
@@ -1798,6 +1805,7 @@ object CallManager {
         rec.finished = true
         rec.reconnecting = false
         if (reason == EndReason.MOVED) rec.moved = true
+        if (reason == EndReason.NO_MEDIA) rec.stayedElsewhere = true
         // Whatever ended a pull that had not reported yet (a hangup here, Require encryption).
         rec.pullResult?.complete(com.solutions5060.aria.move.PullResult.Canceled)
         // Silence ringback first, before the audio mode is released below.
@@ -1836,7 +1844,8 @@ object CallManager {
         val connectedAt = rec.connectedAtElapsed
         val durationSeconds = connectedAt?.let { ((SystemClock.elapsedRealtime() - it) / 1000).toInt() } ?: 0
         // The originate leg is plumbing: no row, answered or not. The outgoing call it leads to is recorded on its own.
-        if (!quiet && OriginateCall.recordsHistory(rec.originateTo != null)) {
+        // A call that stayed on the device it came from is that device's call, not this one's.
+        if (!quiet && reason != EndReason.NO_MEDIA && OriginateCall.recordsHistory(rec.originateTo != null)) {
             recordHistory(
                 rec.remoteUri, rec.contactName ?: rec.company?.displayName ?: rec.remoteName, rec.historyDirection ?: rec.direction,
                 rec.startedAtMillis, durationSeconds, CallStateMapping.historyReason(reason, rec.movedTo), rec.callerVerification,
@@ -1880,7 +1889,7 @@ object CallManager {
         publishAll()
         mainHandler.postDelayed({
             if (records[rec.key] !== rec) return@postDelayed
-            if ((rec.movedTo != null || rec.moved) && !rec.movedLingered) {
+            if ((rec.movedTo != null || rec.moved || rec.stayedElsewhere) && !rec.movedLingered) {
                 // Moved: let "Moved to …" be read before the screen closes.
                 rec.movedLingered = true
                 mainHandler.postDelayed({
@@ -1982,6 +1991,7 @@ object CallManager {
         movingFrom = movingFrom,
         movedTo = movedTo,
         moved = moved,
+        stayedElsewhere = stayedElsewhere,
         pulling = pullId != null && connectedAtElapsed == null && phase != CallPhase.ENDED,
         reconnecting = reconnecting,
         originalStartMillis = originalStartMillis,

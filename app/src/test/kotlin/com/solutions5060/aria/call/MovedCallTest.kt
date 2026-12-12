@@ -3,6 +3,7 @@ package com.solutions5060.aria.call
 import com.solutions5060.aria.history.CallHistoryRecorder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.aria_mobile.CallDirection
@@ -51,6 +52,21 @@ class MovedCallTest {
         assertEquals(EndReason.MOVED, CallStateMapping.historyReason(EndReason.REMOTE_HANGUP, "Aria for Mac"))
         assertEquals(EndReason.REMOTE_HANGUP, CallStateMapping.historyReason(EndReason.REMOTE_HANGUP, null))
         assertEquals(EndReason.LOCAL_HANGUP, CallStateMapping.historyReason(EndReason.LOCAL_HANGUP, "Aria for Mac"))
+    }
+
+    @Test
+    fun aNoMediaEndSaysTheCallStayedOnTheOldDeviceNeverCallEnded() {
+        assertEquals(EndReason.NO_MEDIA, CallStateMapping.endReasonFor(CoreEndReason.NO_MEDIA))
+        assertEquals(
+            EndReason.NO_MEDIA,
+            CallStateMapping.endReasonForEngineEnd(false, true, CallDirection.OUTBOUND, CoreEndReason.NO_MEDIA),
+        )
+        assertFalse(CallStateMapping.isConnectionLoss(CoreEndReason.NO_MEDIA, wasAnswered = true, localHangupRequested = false))
+        val stayed = call(CallPhase.ENDED).copy(stayedElsewhere = true, movingFrom = "Desk phone")
+        assertEquals(EndedLine.StayedOn("Desk phone"), CallStateMapping.endedLine(stayed))
+        assertEquals(EndedLine.StayedOn(null), CallStateMapping.endedLine(stayed.copy(movingFrom = null)))
+        assertEquals(EndedLine.StayedOn(null), CallStateMapping.endedLine(stayed.copy(movingFrom = " ")))
+        assertNotEquals(EndedLine.Ended, CallStateMapping.endedLine(stayed))
     }
 
     @Test

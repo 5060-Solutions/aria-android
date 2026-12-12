@@ -797,6 +797,7 @@ private fun announcementFor(call: CallUiState, holdRingReason: String?): String 
     val moved = when (movedLine) {
         is EndedLine.MovedTo -> stringResource(R.string.move_moved_to, movedLine.device)
         EndedLine.MovedElsewhere -> stringResource(R.string.move_moved_elsewhere)
+        is EndedLine.StayedOn -> stayedText(movedLine)
         else -> null
     }
     return when {
@@ -906,6 +907,7 @@ private fun StateLine(call: CallUiState, elapsed: Long, incomingOverride: String
         CallPhase.ENDED -> when (val line = CallStateMapping.endedLine(call)) {
             is EndedLine.MovedTo -> stringResource(R.string.move_moved_to, line.device)
             EndedLine.MovedElsewhere -> stringResource(R.string.move_moved_elsewhere)
+            is EndedLine.StayedOn -> stayedText(line)
             EndedLine.HeldForYou -> stringResource(R.string.ui_hold_holding_for_you)
             EndedLine.Ended -> stringResource(R.string.ui_call_ended)
         }
@@ -918,7 +920,7 @@ private fun StateLine(call: CallUiState, elapsed: Long, incomingOverride: String
         color = when (call.phase) {
             CallPhase.HELD -> MaterialTheme.colorScheme.tertiary
             CallPhase.ENDED -> when {
-                call.movedTo != null || call.moved -> MaterialTheme.colorScheme.primary
+                call.movedTo != null || call.moved || call.stayedElsewhere -> MaterialTheme.colorScheme.primary
                 call.heldForYou -> MaterialTheme.colorScheme.onSurfaceVariant
                 else -> MaterialTheme.colorScheme.error
             }
@@ -1369,6 +1371,11 @@ private fun MovingStatus(device: String, modifier: Modifier = Modifier) {
         )
     }
 }
+
+/** "The call stayed on <device>: audio didn't connect here". */
+@Composable
+private fun stayedText(line: EndedLine.StayedOn): String =
+    line.device?.let { stringResource(R.string.move_stayed_on, it) } ?: stringResource(R.string.move_stayed_elsewhere)
 
 /** "Reconnecting…" with a spinner while the core brings the call's audio back (the core plays the beep). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

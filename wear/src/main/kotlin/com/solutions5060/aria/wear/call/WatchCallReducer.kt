@@ -192,6 +192,7 @@ object WatchCallReducer {
             if (direction == WatchCallDirection.OUTGOING) WatchEndReason.BUSY else WatchEndReason.DECLINED
         EndReason.TRANSFERRED, EndReason.MOVED -> WatchEndReason.MOVED
         EndReason.FAILED -> WatchEndReason.FAILED
+        EndReason.NO_MEDIA -> WatchEndReason.STAYED_ELSEWHERE
     }
 
     private fun refer(current: WatchCall?, outcome: ReferOutcome, isEmergency: (String) -> Boolean): WatchCallUpdate? {

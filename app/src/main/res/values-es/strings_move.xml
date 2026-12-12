@@ -40,5 +40,7 @@
     <string name="move_to_watch">Mover al reloj</string>
     <string name="move_moving_here">Moviendo la llamada aquí…</string>
     <string name="move_moved_elsewhere">Movida a otro dispositivo</string>
+    <string name="move_stayed_on">La llamada siguió en %1$s: el audio no se conectó aquí</string>
+    <string name="move_stayed_elsewhere">La llamada siguió en el otro dispositivo: el audio no se conectó aquí</string>
     <string name="move_err_busy">La llamada se está moviendo o transfiriendo. Inténtalo de nuevo en un momento.</string>
 </resources>

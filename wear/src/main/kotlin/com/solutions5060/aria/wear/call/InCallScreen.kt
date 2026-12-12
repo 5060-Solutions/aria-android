@@ -359,6 +359,7 @@ internal fun endedText(reason: WatchEndReason, movedTo: String?, originateTo: St
     WatchEndReason.MOVED ->
         movedTo?.let { stringResource(R.string.wear_moved_to, it) } ?: stringResource(R.string.wear_call_moved)
     WatchEndReason.BUSY -> stringResource(R.string.wear_call_busy)
+    WatchEndReason.STAYED_ELSEWHERE -> stringResource(R.string.wear_call_stayed)
     // A call another device asked for, to an emergency number: refused, and the user is told why.
     WatchEndReason.FAILED ->
         if (originateTo != null && WatchEmergency.isEmergency(originateTo)) {

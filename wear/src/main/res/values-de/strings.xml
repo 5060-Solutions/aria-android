@@ -85,6 +85,7 @@
     <string name="wear_answered_elsewhere">Auf einem anderen Gerät angenommen</string>
     <string name="wear_call_busy">Besetzt</string>
     <string name="wear_call_moved">Anruf verschoben</string>
+    <string name="wear_call_stayed">Der Anruf ist auf dem anderen Gerät geblieben: Hier kam keine Audioverbindung zustande</string>
     <string name="wear_move_none">Kein anderes Gerät ist online.</string>
     <string name="wear_moving">Wird verschoben…</string>
     <string name="wear_done">Fertig</string>

@@ -54,6 +54,13 @@ enum class EndReason {
      * there, or "Move to…" here); it goes on without this phone. Not a hangup.
      */
     MOVED,
+
+    /**
+     * The PBX ended a call moved or pulled to this phone because no audio
+     * arrived from it in time (`no_media`): the call went on on the device
+     * it came from. Not a hangup and not a failure of the call.
+     */
+    NO_MEDIA,
 }
 
 /** What the call screen says about a call that ended. */
@@ -63,6 +70,12 @@ sealed interface EndedLine {
 
     /** "Moved to another device": moved, and where to is not known (yet). */
     data object MovedElsewhere : EndedLine
+
+    /**
+     * "The call stayed on <device>: audio didn't connect here" ([device] null:
+     * "the other device"): a move or pull here whose audio never connected.
+     */
+    data class StayedOn(val device: String?) : EndedLine
 
     /** "Holding for you". */
     data object HeldForYou : EndedLine
@@ -154,6 +167,8 @@ object CallStateMapping {
         EndReason.MOVED -> DisconnectCause.CALL_PULLED
         EndReason.ANSWERED_ELSEWHERE -> DisconnectCause.ANSWERED_ELSEWHERE
         EndReason.HELD_FOR_YOU -> DisconnectCause.REMOTE
+        // The call goes on on the device it came from: like a refused pull, it stays out of the system call log.
+        EndReason.NO_MEDIA -> DisconnectCause.CANCELED
     }
 
     /**
@@ -172,6 +187,7 @@ object CallStateMapping {
         CoreEndReason.FAILED -> EndReason.FAILED
         CoreEndReason.HELD_FOR_YOU -> EndReason.HELD_FOR_YOU
         CoreEndReason.MOVED -> EndReason.MOVED
+        CoreEndReason.NO_MEDIA -> EndReason.NO_MEDIA
     }
 
     /**
@@ -188,6 +204,7 @@ object CallStateMapping {
      * ended as moved; never "Call ended" for a moved call.
      */
     fun endedLine(call: CallUiState): EndedLine = when {
+        call.stayedElsewhere -> EndedLine.StayedOn(call.movingFrom?.takeIf { it.isNotBlank() })
         call.movedTo != null -> EndedLine.MovedTo(call.movedTo)
         call.moved -> EndedLine.MovedElsewhere
         call.heldForYou -> EndedLine.HeldForYou
