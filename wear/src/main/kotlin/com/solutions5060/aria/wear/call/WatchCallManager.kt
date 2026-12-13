@@ -163,7 +163,7 @@ object WatchCallManager {
         }
 
         override fun onCallStateChanged(info: CallInfo) {
-            dispatch(WatchCallEvent.Engine(info.callId, info.state, info.endReason))
+            dispatch(WatchCallEvent.Engine(info.callId, info.state, info.endReason, info.cancelReason))
         }
 
         override fun onMediaStats(callId: String, stats: MediaStats) = Unit
@@ -756,7 +756,11 @@ object WatchCallManager {
                 _offer.value = effect
                 WatchCallActivity.show(context)
             }
-            is WatchCallEffect.PostMissed -> IncomingCallNotification.postMissed(context, effect.remote, effect.remoteName)
+            is WatchCallEffect.ReleaseMissed -> ReturningMissedNotices.release(effect.remote)
+            is WatchCallEffect.PostMissed ->
+                if (!effect.returning || ReturningMissedNotices.claim(effect.remote)) {
+                    IncomingCallNotification.postMissed(context, effect.remote, effect.remoteName)
+                }
             WatchCallEffect.StartForeground -> WatchCallService.start(context)
             WatchCallEffect.StopForeground -> WatchCallService.stop(context)
         }

@@ -52,6 +52,13 @@ class CallPushTest {
     }
 
     @Test
+    fun readsReturning() {
+        assertEquals(true, CallPush.from(mapOf("callToken" to "t1", "returning" to "move"))?.returning)
+        assertEquals(false, CallPush.from(mapOf("callToken" to "t1", "returning" to ""))?.returning)
+        assertEquals(false, CallPush.from(mapOf("callToken" to "t1"))?.returning)
+    }
+
+    @Test
     fun missingFieldsFallBackLikeThePhone() {
         val push = CallPush.from(mapOf("callToken" to "t1"))!!
         assertEquals("Unknown", push.callerUri)

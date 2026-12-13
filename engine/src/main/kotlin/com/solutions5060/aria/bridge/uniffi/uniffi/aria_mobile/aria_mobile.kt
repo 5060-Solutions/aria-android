@@ -4107,6 +4107,13 @@ data class CallInfo (
      * `call_is_encrypted`. See "Media encryption" in the README.
      */
     var `encrypted`: kotlin.Boolean = false 
+    , 
+    /**
+     * On the `Ended` of an unanswered incoming call the PBX canceled: why,
+     * when the gateway said. Null otherwise (the caller gave up: a missed
+     * call, as before).
+     */
+    var `cancelReason`: CancelReason? = null 
     
 ){
     
@@ -4136,6 +4143,7 @@ public object FfiConverterTypeCallInfo: FfiConverterRustBuffer<CallInfo> {
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeCancelReason.read(buf),
         )
     }
 
@@ -4152,7 +4160,8 @@ public object FfiConverterTypeCallInfo: FfiConverterRustBuffer<CallInfo> {
             FfiConverterBoolean.allocationSize(value.`inConference`) +
             FfiConverterBoolean.allocationSize(value.`recording`) +
             FfiConverterOptionalString.allocationSize(value.`codec`) +
-            FfiConverterBoolean.allocationSize(value.`encrypted`)
+            FfiConverterBoolean.allocationSize(value.`encrypted`) +
+            FfiConverterOptionalTypeCancelReason.allocationSize(value.`cancelReason`)
     )
 
     override fun write(value: CallInfo, buf: ByteBuffer) {
@@ -4169,6 +4178,7 @@ public object FfiConverterTypeCallInfo: FfiConverterRustBuffer<CallInfo> {
             FfiConverterBoolean.write(value.`recording`, buf)
             FfiConverterOptionalString.write(value.`codec`, buf)
             FfiConverterBoolean.write(value.`encrypted`, buf)
+            FfiConverterOptionalTypeCancelReason.write(value.`cancelReason`, buf)
     }
 }
 
@@ -4207,6 +4217,14 @@ data class CallOffer (
      * Never dial from this alone: wait for `fetch_originate_refer`.
      */
     var `originate`: OriginateMarker?
+    , 
+    /**
+     * Set when the INVITE carries X-Aria-Returning: the PBX is ringing the
+     * user's own call back to them (after a failed move). The caller is the
+     * far party. Show "Your call is coming back"; it is still an incoming
+     * call. An emergency call may come back several times.
+     */
+    var `returning`: CallReturning? = null 
     
 ){
     
@@ -4231,6 +4249,7 @@ public object FfiConverterTypeCallOffer: FfiConverterRustBuffer<CallOffer> {
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalTypeOriginateMarker.read(buf),
+            FfiConverterOptionalTypeCallReturning.read(buf),
         )
     }
 
@@ -4242,7 +4261,8 @@ public object FfiConverterTypeCallOffer: FfiConverterRustBuffer<CallOffer> {
             FfiConverterOptionalString.allocationSize(value.`moveId`) +
             FfiConverterOptionalString.allocationSize(value.`holdReturnId`) +
             FfiConverterOptionalString.allocationSize(value.`holdReturnName`) +
-            FfiConverterOptionalTypeOriginateMarker.allocationSize(value.`originate`)
+            FfiConverterOptionalTypeOriginateMarker.allocationSize(value.`originate`) +
+            FfiConverterOptionalTypeCallReturning.allocationSize(value.`returning`)
     )
 
     override fun write(value: CallOffer, buf: ByteBuffer) {
@@ -4254,6 +4274,7 @@ public object FfiConverterTypeCallOffer: FfiConverterRustBuffer<CallOffer> {
             FfiConverterOptionalString.write(value.`holdReturnId`, buf)
             FfiConverterOptionalString.write(value.`holdReturnName`, buf)
             FfiConverterOptionalTypeOriginateMarker.write(value.`originate`, buf)
+            FfiConverterOptionalTypeCallReturning.write(value.`returning`, buf)
     }
 }
 
@@ -5237,6 +5258,49 @@ public object FfiConverterTypeCallQuality: FfiConverterRustBuffer<CallQuality> {
 
 
 /**
+ * Why the PBX is ringing a call back to the user (X-Aria-Returning).
+ */
+
+enum class CallReturning {
+    
+    /**
+     * `move`: a call move failed and the old device was already gone.
+     */
+    MOVE,
+    /**
+     * A value this core does not know yet; still a call coming back.
+     */
+    OTHER;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCallReturning: FfiConverterRustBuffer<CallReturning> {
+    override fun read(buf: ByteBuffer) = try {
+        CallReturning.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CallReturning) = 4UL
+
+    override fun write(value: CallReturning, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Current call state.
  */
 
@@ -5270,6 +5334,57 @@ public object FfiConverterTypeCallState: FfiConverterRustBuffer<CallState> {
     override fun allocationSize(value: CallState) = 4UL
 
     override fun write(value: CallState, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Why the PBX canceled an incoming call that rang here (the gateway's
+ * `cancel_reason`, from the CANCEL's RFC 3326 `Reason`).
+ */
+
+enum class CancelReason {
+    
+    /**
+     * Another device or person answered (`SIP;cause=200`). Not a missed
+     * call: show "Answered elsewhere" if a history row is kept, no missed
+     * notification. `end_reason` is `AnsweredElsewhere`.
+     * Key "not missed" off `end_reason == AnsweredElsewhere`: a call seen
+     * answered elsewhere without a CANCEL has no `cancel_reason`.
+     */
+    ANSWERED_ELSEWHERE,
+    /**
+     * One 30 s round of a call coming back (`returning`) timed out and the
+     * PBX rings it again (`SIP;cause=480`). File at most one missed call per
+     * far party for the rounds, and notify once. `end_reason` is
+     * `CallerCancelled`.
+     */
+    ROUND_ENDED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCancelReason: FfiConverterRustBuffer<CancelReason> {
+    override fun read(buf: ByteBuffer) = try {
+        CancelReason.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CancelReason) = 4UL
+
+    override fun write(value: CancelReason, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -6236,6 +6351,70 @@ public object FfiConverterOptionalTypeOriginateRefer: FfiConverterRustBuffer<Ori
         } else {
             buf.put(1)
             FfiConverterTypeOriginateRefer.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCallReturning: FfiConverterRustBuffer<CallReturning?> {
+    override fun read(buf: ByteBuffer): CallReturning? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCallReturning.read(buf)
+    }
+
+    override fun allocationSize(value: CallReturning?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCallReturning.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CallReturning?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCallReturning.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCancelReason: FfiConverterRustBuffer<CancelReason?> {
+    override fun read(buf: ByteBuffer): CancelReason? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCancelReason.read(buf)
+    }
+
+    override fun allocationSize(value: CancelReason?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCancelReason.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CancelReason?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCancelReason.write(value, buf)
         }
     }
 }

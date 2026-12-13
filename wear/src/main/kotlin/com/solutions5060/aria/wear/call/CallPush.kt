@@ -14,6 +14,8 @@ data class CallPush(
     val moveId: String? = null,
     /** The device the call is moving from, for "Moving call from …". */
     val moveFrom: String? = null,
+    /** `X-Aria-Returning`: the PBX is ringing the user's own call back after a move failed. */
+    val returning: Boolean = false,
 ) {
     companion object {
         private const val DEFAULT_GATEWAY_URL = "https://push.ariaroute.com"
@@ -29,6 +31,7 @@ data class CallPush(
                 originate = OriginatePush.from(data),
                 moveId = (data["moveId"] ?: data["move_id"])?.trim()?.ifEmpty { null },
                 moveFrom = (data["moveFrom"] ?: data["move_from"])?.trim()?.ifEmpty { null },
+                returning = !data["returning"].isNullOrBlank(),
             )
         }
 

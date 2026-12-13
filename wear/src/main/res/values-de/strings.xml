@@ -197,4 +197,5 @@
     <string name="wear_company_extension">Durchwahl %1$s</string>
     <string name="wear_company_groups">Gruppen</string>
     <string name="wear_home_company">Unternehmen</string>
+    <string name="wear_call_coming_back">Anruf kommt zurück</string>
 </resources>

@@ -565,7 +565,10 @@ fun CallScreen(
                     )
                 }
                 Spacer(Modifier.height(Spacing.sm))
-                StateLine(call, elapsed, holdStatus)
+                StateLine(
+                    call, elapsed,
+                    holdStatus ?: if (call.returning) stringResource(R.string.call_coming_back) else null,
+                )
                 HoldReturnTranscript(
                     context.holdTranscript,
                     Modifier.padding(top = Spacing.md),

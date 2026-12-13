@@ -119,6 +119,11 @@ data class CallUiState(
     val holdReturnId: String? = null,
     /** Hold for me: who is back, as the PBX named them. */
     val holdReturnName: String? = null,
+    /**
+     * The PBX is ringing the user's own call back to them after a move failed (`X-Aria-Returning`).
+     * The caller is the far party; the ring says "Your call is coming back".
+     */
+    val returning: Boolean = false,
     /** When this device joined a hold-return call, in epoch milliseconds; null until then. */
     val joinedAtMillis: Long? = null,
     /** What the PBX said about the caller ID of an incoming carrier call; shown only if the user opted in. */
@@ -170,6 +175,7 @@ object CallManager {
     const val EXTRA_CALLER_NAME = "caller_name"
     const val EXTRA_HOLD_RETURN_ID = "hold_return_id"
     const val EXTRA_HOLD_RETURN_NAME = "hold_return_name"
+    const val EXTRA_RETURNING = "returning"
     const val EXTRA_VERIFICATION_RESULT = "caller_verification_result"
     const val EXTRA_VERIFICATION_ATTEST = "caller_verification_attest"
     const val EXTRA_ORIGINATE_TO = "originate_to"
@@ -280,6 +286,8 @@ object CallManager {
         var originalStartMillis: Long? = null
         var holdReturnId: String? = null
         var holdReturnName: String? = null
+        /** The PBX is ringing the user's own call back after a failed move: from the push, or the offer. */
+        var returning = false
         var joinedAtMillis: Long? = null
         var callerVerification: CallerVerification? = null
         /** Set when the PBX rang this phone to place a call to this number. */
@@ -518,6 +526,15 @@ object CallManager {
                         showIncoming(rec)
                     }
                 }
+                // The push did not say the call is coming back (an older gateway), but the offer does.
+                // A move or hold return on the same offer keeps its own label.
+                if (!rec.returning && offer.returning != null && offer.moveId.isNullOrEmpty() &&
+                    ReturningCall.applies(true, rec.holdReturnId, rec.originateTo, rec.movingFrom)
+                ) {
+                    rec.returning = true
+                    publishAll()
+                    if (rec.incomingShown && rec.phase == CallPhase.INCOMING && !rec.finished) showIncoming(rec)
+                }
                 applyMoveDecision(rec)
             }
         }
@@ -627,6 +644,7 @@ object CallManager {
                     wasAnswered = rec.connectedAtElapsed != null,
                     direction = rec.direction,
                     coreReason = info.endReason,
+                    cancelReason = info.cancelReason,
                 ),
             )
             return
@@ -966,6 +984,7 @@ object CallManager {
         callerVerification: CallerVerification? = null,
         originateTo: String? = null,
         originateId: String? = null,
+        returning: Boolean = false,
     ): Boolean {
         // FCM can deliver the same push twice. A repeat for the ringing (or
         // answered, or just-ended) call would otherwise reach Telecom as a
@@ -980,6 +999,7 @@ object CallManager {
             putString(EXTRA_CALLER_NAME, callerName)
             putString(EXTRA_HOLD_RETURN_ID, holdReturnId)
             putString(EXTRA_HOLD_RETURN_NAME, holdReturnName)
+            putBoolean(EXTRA_RETURNING, returning)
             putString(EXTRA_VERIFICATION_RESULT, callerVerification?.result?.wire)
             putString(EXTRA_VERIFICATION_ATTEST, callerVerification?.attest)
             putString(EXTRA_ORIGINATE_TO, originateTo)
@@ -1033,9 +1053,10 @@ object CallManager {
         // Never decline a call already here.
         if (token.isNotEmpty() && records.values.any { it.callToken == token }) return
         Log.w(TAG, "Telecom refused incoming call; declining as busy")
-        if (OriginateCall.recordsHistory(extras.getString(EXTRA_ORIGINATE_TO) != null)) {
+        val callerUri = extras.getString(EXTRA_CALLER_URI) ?: Txt.get(R.string.caller_unknown, "Unknown")
+        if (filesBusyMiss(extras, callerUri)) {
             recordHistory(
-                remoteUri = extras.getString(EXTRA_CALLER_URI) ?: Txt.get(R.string.caller_unknown, "Unknown"),
+                remoteUri = callerUri,
                 remoteName = extras.getString(EXTRA_CALLER_NAME),
                 direction = CallDirection.INBOUND,
                 startedAtMillis = System.currentTimeMillis(),
@@ -1044,6 +1065,19 @@ object CallManager {
             )
         }
         rejectToken(token)
+    }
+
+    /**
+     * Whether a ring turned away busy is filed as missed: never the originate ring (plumbing), and a round
+     * of a call coming back only once per far party in [ReturningCall.MISSED_WINDOW_MS].
+     */
+    private fun filesBusyMiss(extras: Bundle, callerUri: String): Boolean {
+        if (!OriginateCall.recordsHistory(extras.getString(EXTRA_ORIGINATE_TO) != null)) return false
+        val returning = ReturningCall.applies(
+            extras.getBoolean(EXTRA_RETURNING, false), extras.getString(EXTRA_HOLD_RETURN_ID),
+            extras.getString(EXTRA_ORIGINATE_TO), null,
+        )
+        return !returning || ReturningCall.missedRows.claim(callerUri)
     }
 
     private fun createIncomingRecord(extras: Bundle): CallRecord? {
@@ -1060,8 +1094,8 @@ object CallManager {
             // Two calls already (the core's limit), or another call is still
             // ringing, dialling or being answered: this caller gets busy and
             // a missed entry, and Telecom a failed connection (BUSY).
-            // The originate ring is plumbing, never a missed call.
-            if (OriginateCall.recordsHistory(extras.getString(EXTRA_ORIGINATE_TO) != null)) {
+            // The originate ring is plumbing, never a missed call; a round of a call coming back is filed once.
+            if (filesBusyMiss(extras, callerUri)) {
                 recordHistory(callerUri, callerName, CallDirection.INBOUND, System.currentTimeMillis(), 0, EndReason.MISSED)
             }
             if (token.isNotEmpty()) rejectToken(token)
@@ -1088,6 +1122,9 @@ object CallManager {
         )
         rec.originateTo = marker?.to
         rec.originateId = marker?.id
+        rec.returning = ReturningCall.applies(
+            extras.getBoolean(EXTRA_RETURNING, false), rec.holdReturnId, rec.originateTo, rec.movingFrom,
+        )
         // The engine names an offered call after its token, so a caller who
         // hangs up before we answer can be matched before accept.
         if (token.isNotEmpty()) rec.callId = "incoming-$token"
@@ -1136,10 +1173,17 @@ object CallManager {
         if (company != null && photo == null) {
             com.solutions5060.aria.directory.CompanyDirectory.prefetch(appContext, company, com.solutions5060.aria.directory.DirectoryRepository.MEDIUM)
         }
+        // A call coming back after a failed move: the far party by name, under "Your call is coming back".
+        val comingBack = if (label == null && rec.toUiState().returning) {
+            Txt.get(R.string.call_coming_back, "Your call is coming back")
+        } else {
+            null
+        }
         IncomingCallNotifier.show(
             appContext, rec.key, label ?: rec.displayName(), rec.callToken ?: "", waiting,
             verification = badge?.let { CallerBadges.label(it) },
             photo = photo,
+            text = comingBack,
         )
     }
 
@@ -1823,8 +1867,21 @@ object CallManager {
         val releaseAudio = remaining.isEmpty() || onlyRinging
         // Telecom resets its own routing; only the no-Telecom fallback needs undoing.
         if (releaseAudio && rec.connection == null && rec.audio.isSpeaker) SpeakerFallback.setSpeaker(appContext, false)
-        // A quiet end is a pull that never connected: CANCELED keeps it out of the system call log.
-        applyTelecom(rec, if (quiet) TelecomUpdate.Disconnect(DisconnectCause.CANCELED) else CallStateMapping.disconnectFor(reason))
+        // The originate leg is plumbing: no row, answered or not. The outgoing call it leads to is recorded on its own.
+        // A call that stayed on the device it came from is that device's call, not this one's.
+        val files = !quiet && reason != EndReason.NO_MEDIA && OriginateCall.recordsHistory(rec.originateTo != null)
+        // A call coming back rings in 30 s rounds until answered: one missed row stands for a far party's rounds.
+        // Only a row that would be written claims the party.
+        val repeatRound = files && reason == EndReason.MISSED && rec.returning && !ReturningCall.missedRows.claim(rec.remoteUri)
+        if (rec.returning && (rec.connectedAtElapsed != null || reason == EndReason.ANSWERED_ELSEWHERE)) {
+            ReturningCall.missedRows.release(rec.remoteUri)
+        }
+        // A quiet end is a pull that never connected: CANCELED keeps it out of the system call log, and so does
+        // a repeated round of a call coming back.
+        applyTelecom(
+            rec,
+            if (quiet || repeatRound) TelecomUpdate.Disconnect(DisconnectCause.CANCELED) else CallStateMapping.disconnectFor(reason),
+        )
 
         if (releaseAudio) {
             // Release the audio hardware (and the microphone service) so
@@ -1843,9 +1900,7 @@ object CallManager {
 
         val connectedAt = rec.connectedAtElapsed
         val durationSeconds = connectedAt?.let { ((SystemClock.elapsedRealtime() - it) / 1000).toInt() } ?: 0
-        // The originate leg is plumbing: no row, answered or not. The outgoing call it leads to is recorded on its own.
-        // A call that stayed on the device it came from is that device's call, not this one's.
-        if (!quiet && reason != EndReason.NO_MEDIA && OriginateCall.recordsHistory(rec.originateTo != null)) {
+        if (files && !repeatRound) {
             recordHistory(
                 rec.remoteUri, rec.contactName ?: rec.company?.displayName ?: rec.remoteName, rec.historyDirection ?: rec.direction,
                 rec.startedAtMillis, durationSeconds, CallStateMapping.historyReason(reason, rec.movedTo), rec.callerVerification,
@@ -1998,6 +2053,8 @@ object CallManager {
         heldForYou = heldForYou,
         holdReturnId = holdReturnId,
         holdReturnName = holdReturnName,
+        // Decided here, so a move or hold return the offer reveals later takes the line.
+        returning = ReturningCall.applies(returning, holdReturnId, originateTo, movingFrom),
         joinedAtMillis = joinedAtMillis,
         callerVerification = callerVerification,
         originateTo = originateTo,

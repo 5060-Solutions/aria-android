@@ -197,4 +197,5 @@
     <string name="wear_company_extension">Ext. %1$s</string>
     <string name="wear_company_groups">Groups</string>
     <string name="wear_home_company">Company</string>
+    <string name="wear_call_coming_back">Call coming back</string>
 </resources>
