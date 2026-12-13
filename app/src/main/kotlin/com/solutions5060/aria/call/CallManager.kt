@@ -1281,8 +1281,15 @@ object CallManager {
                 mainHandler.post {
                     rec.answerInFlight = false
                     if (!rec.finished) {
-                        _error.value = Txt.get(R.string.call_err_answer_failed, "Failed to answer: %1\$s", e.message ?: e.javaClass.simpleName)
-                        finish(rec, EndReason.FAILED)
+                        // Answered on another device, or the caller gave up, as the user tapped Answer: the
+                        // gateway then refuses the accept, but the call ended for that reason, not this failure.
+                        val ended = CallStateMapping.endAfterFailedAnswer(rec.endedDuringAnswer, rec.deferredEndReason)
+                        if (ended != null) {
+                            finish(rec, ended)
+                        } else {
+                            _error.value = Txt.get(R.string.call_err_answer_failed, "Failed to answer: %1\$s", e.message ?: e.javaClass.simpleName)
+                            finish(rec, EndReason.FAILED)
+                        }
                     }
                 }
             }

@@ -201,6 +201,28 @@ class CallStateMappingTest {
     }
 
     @Test
+    fun anAnswerThatFailsAfterTheCallWasAnsweredElsewhereEndsAsAnsweredElsewhere() {
+        // The PBX canceled the ring (another device answered) as the user tapped Answer: the core reported
+        // that, then the gateway refused the accept. Not "Failed to answer".
+        assertEquals(
+            EndReason.ANSWERED_ELSEWHERE,
+            CallStateMapping.endAfterFailedAnswer(endedDuringAnswer = true, deferred = EndReason.ANSWERED_ELSEWHERE),
+        )
+        // The caller hung up as the user answered: a missed call, not a failure.
+        assertEquals(EndReason.MISSED, CallStateMapping.endAfterFailedAnswer(endedDuringAnswer = true, deferred = EndReason.MISSED))
+    }
+
+    @Test
+    fun anAnswerThatFailedOnItsOwnIsAFailure() {
+        assertNull(CallStateMapping.endAfterFailedAnswer(endedDuringAnswer = false, deferred = null))
+        // An accept with an unknown outcome: the core reports Ended (Failed) and throws.
+        assertNull(CallStateMapping.endAfterFailedAnswer(endedDuringAnswer = true, deferred = EndReason.FAILED))
+        assertNull(CallStateMapping.endAfterFailedAnswer(endedDuringAnswer = true, deferred = null))
+        // A reason left from before the answer does not count unless the call ended during it.
+        assertNull(CallStateMapping.endAfterFailedAnswer(endedDuringAnswer = false, deferred = EndReason.ANSWERED_ELSEWHERE))
+    }
+
+    @Test
     fun coreEndReasonsMapToTelecomAndHistory() {
         val expected = mapOf(
             CoreEndReason.LOCAL_HANGUP to (EndReason.LOCAL_HANGUP to DisconnectCause.LOCAL),

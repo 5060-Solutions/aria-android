@@ -323,6 +323,14 @@ object CallStateMapping {
     }
 
     /**
+     * How a call whose answer failed ends, when the engine had already reported it ended during the answer
+     * ([endedDuringAnswer], for [deferred]): answered on another device, or the caller gave up. Null when the
+     * answer itself failed (the core reports an accept with an unknown outcome as Failed): "Failed to answer".
+     */
+    fun endAfterFailedAnswer(endedDuringAnswer: Boolean, deferred: EndReason?): EndReason? =
+        deferred.takeIf { endedDuringAnswer && (it == EndReason.ANSWERED_ELSEWHERE || it == EndReason.MISSED) }
+
+    /**
      * After a failed answer, whether this app must still decline the call at
      * the gateway. On `Timeout` or `NetworkError` the gateway may have taken
      * the answer, so the core resolves it (hangs up or rejects) and reports
