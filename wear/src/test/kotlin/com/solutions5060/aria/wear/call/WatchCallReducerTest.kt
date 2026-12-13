@@ -83,7 +83,7 @@ class WatchCallReducerTest {
         val update = reduce(current, WatchCallEvent.Push(push("token2")))
         assertEquals(current, update.call)
         assertEquals(
-            listOf(WatchCallEffect.RejectBusy("token2"), WatchCallEffect.PostMissed("+13035550100", "Alex")),
+            listOf(WatchCallEffect.RejectBusy("token2"), WatchCallEffect.PostMissed("+13035550100", "Alex", onAnotherCall = true)),
             update.effects,
         )
     }

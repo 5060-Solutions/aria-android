@@ -1062,6 +1062,7 @@ object CallManager {
                 startedAtMillis = System.currentTimeMillis(),
                 durationSeconds = 0,
                 reason = EndReason.MISSED,
+                onAnotherCall = true,
             )
         }
         rejectToken(token)
@@ -1096,7 +1097,7 @@ object CallManager {
             // a missed entry, and Telecom a failed connection (BUSY).
             // The originate ring is plumbing, never a missed call; a round of a call coming back is filed once.
             if (filesBusyMiss(extras, callerUri)) {
-                recordHistory(callerUri, callerName, CallDirection.INBOUND, System.currentTimeMillis(), 0, EndReason.MISSED)
+                recordHistory(callerUri, callerName, CallDirection.INBOUND, System.currentTimeMillis(), 0, EndReason.MISSED, onAnotherCall = true)
             }
             if (token.isNotEmpty()) rejectToken(token)
             return null
@@ -1970,10 +1971,11 @@ object CallManager {
         durationSeconds: Int,
         reason: EndReason,
         callerVerification: CallerVerification? = null,
+        onAnotherCall: Boolean = false,
     ) {
         val entry = CallHistoryRecorder.entryFor(
             remoteUri, remoteName, direction, startedAtMillis, durationSeconds, reason,
-            callerVerification = callerVerification,
+            callerVerification = callerVerification, onAnotherCall = onAnotherCall,
         ) ?: return
         try {
             CallHistoryStore.add(appContext, entry)

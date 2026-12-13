@@ -30,6 +30,12 @@ data class CallHistoryEntry(
     val transferred: Boolean = false,
     /** An incoming call picked up on another of this user's devices. */
     val answeredElsewhere: Boolean = false,
+    /**
+     * A missed call this phone turned away busy because the user was on another call. The PBX
+     * cannot cancel a ring to a device that already answered busy, so whether someone else
+     * picked it up is unknown: it is labeled for what this phone saw.
+     */
+    val onAnotherCall: Boolean = false,
     /** What the PBX said about the caller ID of an incoming carrier call; null when it said nothing. */
     val callerVerification: CallerVerification? = null,
 ) {
@@ -49,6 +55,7 @@ data class CallHistoryEntry(
         put("rejected", rejected)
         put("transferred", transferred)
         put("answeredElsewhere", answeredElsewhere)
+        put("onAnotherCall", onAnotherCall)
         callerVerification?.let { put("callerVerification", it.toJson()) }
     }
 
@@ -65,6 +72,7 @@ data class CallHistoryEntry(
             rejected = json.optBoolean("rejected", false),
             transferred = json.optBoolean("transferred", false),
             answeredElsewhere = json.optBoolean("answeredElsewhere", false),
+            onAnotherCall = json.optBoolean("onAnotherCall", false),
             callerVerification = CallerVerification.fromJson(json.optJSONObject("callerVerification")),
         )
     }
@@ -80,7 +88,8 @@ object CallHistoryRecorder {
 
     /**
      * The entry for a call that ended for [reason]. Null when there is nothing
-     * to show (no remote party).
+     * to show (no remote party). [onAnotherCall] marks a missed ring turned away
+     * busy while the user was on another call; it applies only to a missed call.
      */
     fun entryFor(
         remoteUri: String,
@@ -91,6 +100,7 @@ object CallHistoryRecorder {
         reason: EndReason,
         id: String = UUID.randomUUID().toString(),
         callerVerification: CallerVerification? = null,
+        onAnotherCall: Boolean = false,
     ): CallHistoryEntry? {
         if (remoteUri.isBlank()) return null
         return CallHistoryEntry(
@@ -105,6 +115,7 @@ object CallHistoryRecorder {
             // A call moved to another of the user's devices is kept like a transferred one.
             transferred = reason == EndReason.TRANSFERRED || reason == EndReason.MOVED,
             answeredElsewhere = reason == EndReason.ANSWERED_ELSEWHERE,
+            onAnotherCall = onAnotherCall && reason == EndReason.MISSED,
             callerVerification = callerVerification,
         )
     }
@@ -135,6 +146,7 @@ object CallHistoryRecorder {
 
     /** The secondary line in the history list. */
     fun summary(entry: CallHistoryEntry): String = when {
+        entry.missed && entry.onAnotherCall -> Txt.get(R.string.history_missed_on_another_call, "Missed while on another call")
         entry.missed -> Txt.get(R.string.history_missed, "Missed")
         entry.rejected -> Txt.get(R.string.history_declined, "Declined")
         entry.answeredElsewhere -> Txt.get(R.string.history_answered_elsewhere, "Answered elsewhere")

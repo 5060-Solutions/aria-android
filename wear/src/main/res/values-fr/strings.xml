@@ -76,6 +76,7 @@
     <string name="wear_offer_other_mode">Connexion impossible sur la montre. Voulez-vous parler sur votre téléphone ?</string>
     <string name="wear_reason_no_microphone">Aria a besoin du micro pour les appels.</string>
     <string name="wear_missed_call">Appel manqué</string>
+    <string name="wear_missed_while_on_another_call">Manqué pendant un autre appel</string>
     <string name="wear_channel_missed">Appels manqués</string>
     <string name="wear_calling">Appel en cours…</string>
     <string name="wear_connecting">Connexion…</string>

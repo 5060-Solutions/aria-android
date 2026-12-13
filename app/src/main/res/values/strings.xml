@@ -213,6 +213,7 @@
     <string name="notif_call_waiting">Call Waiting</string>
     <string name="caller_unknown">Unknown</string>
     <string name="history_missed">Missed</string>
+    <string name="history_missed_on_another_call">Missed while on another call</string>
     <string name="history_declined">Declined</string>
     <string name="history_answered_elsewhere">Answered elsewhere</string>
     <string name="history_not_answered">Not answered</string>

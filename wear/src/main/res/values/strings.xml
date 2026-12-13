@@ -76,6 +76,7 @@
     <string name="wear_offer_other_mode">Couldn\'t connect on the watch. Talk on your phone?</string>
     <string name="wear_reason_no_microphone">Aria needs the microphone for calls.</string>
     <string name="wear_missed_call">Missed call</string>
+    <string name="wear_missed_while_on_another_call">Missed while on another call</string>
     <string name="wear_channel_missed">Missed calls</string>
     <string name="wear_calling">Calling…</string>
     <string name="wear_connecting">Connecting…</string>

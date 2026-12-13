@@ -45,6 +45,14 @@ class ServerHistoryTest {
     }
 
     @Test
+    fun aMissedWhileOnAnotherCallKeepsItsLabelWhenTheServerAlsoRecordedIt() {
+        val l = local("L1", "+15550100", "inbound", t0 + 2_000, missed = true).copy(onAnotherCall = true)
+        val merged = ServerHistory.merge(listOf(l), listOf(server("1", "inbound", "+15550100", "101", "no_answer")), "101")
+        assertTrue(merged.single().onAnotherCall)
+        assertEquals("Missed while on another call", CallHistoryRecorder.summary(merged.single()))
+    }
+
+    @Test
     fun aCallBothSidesRecordedAppearsOnceKeepingTheLocalEntry() {
         val l = local("L1", "+15550100", "inbound", t0 + 2_000).copy(rejected = true)
         val merged = ServerHistory.merge(

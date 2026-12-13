@@ -103,7 +103,13 @@ sealed interface WatchCallEffect {
     /** "Couldn't connect on the watch. Talk on your phone?" for [destination]. */
     data class OfferOtherMode(val destination: String, val reason: WatchEndReason) : WatchCallEffect
     /** "Missed call" from [remote]. A [returning] call's rounds post it once per far party (see [ReturningMissedNotices]). */
-    data class PostMissed(val remote: String, val remoteName: String?, val returning: Boolean = false) : WatchCallEffect
+    /** [onAnotherCall]: turned away busy while the user was on another call, so whether someone else answered is unknown. */
+    data class PostMissed(
+        val remote: String,
+        val remoteName: String?,
+        val returning: Boolean = false,
+        val onAnotherCall: Boolean = false,
+    ) : WatchCallEffect
     /** A call coming back from [remote] was answered (here or elsewhere): its next unanswered return is a new miss. */
     data class ReleaseMissed(val remote: String) : WatchCallEffect
     data object StartForeground : WatchCallEffect

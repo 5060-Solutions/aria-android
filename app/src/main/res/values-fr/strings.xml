@@ -175,6 +175,7 @@
     <string name="notif_call_waiting">Appel en attente</string>
     <string name="caller_unknown">Inconnu</string>
     <string name="history_missed">Manqué</string>
+    <string name="history_missed_on_another_call">Manqué pendant un autre appel</string>
     <string name="history_declined">Refusé</string>
     <string name="history_answered_elsewhere">Répondu ailleurs</string>
     <string name="history_not_answered">Sans réponse</string>

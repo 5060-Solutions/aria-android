@@ -76,6 +76,7 @@
     <string name="wear_offer_other_mode">Keine Verbindung auf der Uhr. Möchten Sie auf Ihrem Telefon sprechen?</string>
     <string name="wear_reason_no_microphone">Aria benötigt das Mikrofon für Anrufe.</string>
     <string name="wear_missed_call">Verpasster Anruf</string>
+    <string name="wear_missed_while_on_another_call">Verpasst während eines anderen Anrufs</string>
     <string name="wear_channel_missed">Verpasste Anrufe</string>
     <string name="wear_calling">Anruf wird aufgebaut…</string>
     <string name="wear_connecting">Verbindung wird hergestellt…</string>
