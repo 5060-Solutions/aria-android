@@ -9,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.aria_mobile.CallState
+import uniffi.aria_mobile.CancelReason
 import uniffi.aria_mobile.EndReason
 import uniffi.aria_mobile.MobileException
 
@@ -68,6 +69,29 @@ class WatchCallStepsTest {
         assertEquals(WatchCallPhase.Ended(WatchEndReason.CALLER_CANCELED), ended.call!!.phase)
         assertEquals(1, ended.effects.count { it is WatchCallEffect.PostMissed })
         assertFalse(ended.effects.any { it is WatchCallEffect.OfferOtherMode })
+    }
+
+    @Test
+    fun aCallThatEndedBeforeItsOfferIsLeftToTheCoresEnded() {
+        // The core reports Ended with the reason (answered elsewhere, or the caller gave up): no plain missed call here.
+        assertNull(
+            WatchCallSteps.pushFailure(
+                "incoming-t1",
+                MobileException.CallFailed("Call failed: the call ended before its offer was fetched"),
+            ),
+        )
+        val ringing = WatchCallReducer.reduce(
+            null,
+            WatchCallEvent.Push(CallPush("t1", "sip:102@pbx", null, "https://gw", null)),
+            0L,
+        ) { false }.call
+        val ended = WatchCallReducer.reduce(
+            ringing,
+            WatchCallEvent.Engine("incoming-t1", CallState.ENDED, EndReason.ANSWERED_ELSEWHERE, CancelReason.ANSWERED_ELSEWHERE),
+            0L,
+        ) { false }
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.ANSWERED_ELSEWHERE), ended.call!!.phase)
+        assertFalse(ended.effects.any { it is WatchCallEffect.PostMissed })
     }
 
     @Test
