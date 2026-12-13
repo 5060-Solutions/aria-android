@@ -59,7 +59,39 @@ class CallHistoryRecorderTest {
         val e = entry(EndReason.MISSED)!!
         assertTrue(e.missed)
         assertFalse(e.rejected)
+        assertFalse(e.onAnotherCall)
         assertEquals("inbound", e.direction)
+        assertEquals("Missed", CallHistoryRecorder.summary(e))
+    }
+
+    @Test
+    fun aRingTurnedAwayBusyIsMissedWhileOnAnotherCall() {
+        val e = CallHistoryRecorder.entryFor(
+            "sip:1002@example.com", "Bob", CallDirection.INBOUND, 1_700_000_000_000, 0, EndReason.MISSED,
+            id = "id-1", onAnotherCall = true,
+        )!!
+        // Still a missed call for filters and badges, only labeled honestly.
+        assertTrue(e.missed)
+        assertTrue(e.onAnotherCall)
+        assertFalse(e.rejected)
+        assertEquals("Missed while on another call", CallHistoryRecorder.summary(e))
+        // Survives a save and load.
+        assertEquals(e, CallHistoryRecorder.decode(CallHistoryRecorder.encode(listOf(e))).single())
+    }
+
+    @Test
+    fun aDeclineIsNeverLabeledOnAnotherCall() {
+        val e = entry(EndReason.REJECTED)!!
+        assertFalse(e.onAnotherCall)
+        assertEquals("Declined", CallHistoryRecorder.summary(e))
+    }
+
+    @Test
+    fun anOlderStoredMissedCallIsAPlainMissedCall() {
+        val old = """[{"id":"1","remoteUri":"sip:a","remoteName":null,"direction":"inbound","timestamp":1,"durationSeconds":0,"missed":true}]"""
+        val e = CallHistoryRecorder.decode(old).single()
+        assertTrue(e.missed)
+        assertFalse(e.onAnotherCall)
         assertEquals("Missed", CallHistoryRecorder.summary(e))
     }
 

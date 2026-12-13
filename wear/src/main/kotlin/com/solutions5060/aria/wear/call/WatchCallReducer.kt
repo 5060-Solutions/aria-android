@@ -95,7 +95,7 @@ object WatchCallReducer {
                 if (push.moveId != null) {
                     listOf(busy)
                 } else {
-                    listOf(busy, WatchCallEffect.PostMissed(remote, name, returning = push.returning && push.originate == null))
+                    listOf(busy, WatchCallEffect.PostMissed(remote, name, returning = push.returning && push.originate == null, onAnotherCall = true))
                 },
             )
         }

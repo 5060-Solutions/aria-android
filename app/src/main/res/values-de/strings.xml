@@ -175,6 +175,7 @@
     <string name="notif_call_waiting">Anklopfen</string>
     <string name="caller_unknown">Unbekannt</string>
     <string name="history_missed">Verpasst</string>
+    <string name="history_missed_on_another_call">Verpasst während eines anderen Anrufs</string>
     <string name="history_declined">Abgelehnt</string>
     <string name="history_answered_elsewhere">Anderswo angenommen</string>
     <string name="history_not_answered">Nicht angenommen</string>

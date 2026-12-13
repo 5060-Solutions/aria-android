@@ -139,7 +139,11 @@ object IncomingCallNotification {
         manager(context)?.cancel(MOVED_HERE_ID)
     }
 
-    fun postMissed(context: Context, remote: String, remoteName: String?) {
+    /** The missed-call notification's title: a ring turned away busy says it came during another call. */
+    fun missedTitle(onAnotherCall: Boolean): Int =
+        if (onAnotherCall) R.string.wear_missed_while_on_another_call else R.string.wear_missed_call
+
+    fun postMissed(context: Context, remote: String, remoteName: String?, onAnotherCall: Boolean = false) {
         if (!canNotify(context)) return
         val open = PendingIntent.getActivity(
             context,
@@ -150,7 +154,7 @@ object IncomingCallNotification {
         val who = companyName(context, remote) ?: remoteName ?: PhoneFormat.display(remote).ifBlank { context.getString(R.string.wear_unknown_caller) }
         val notification = NotificationCompat.Builder(context, WatchNotifications.CHANNEL_MISSED)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(context.getString(R.string.wear_missed_call))
+            .setContentTitle(context.getString(missedTitle(onAnotherCall)))
             .setContentText(who)
             .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
             .setContentIntent(open)
