@@ -4107,6 +4107,13 @@ data class CallInfo (
      * `call_is_encrypted`. See "Media encryption" in the README.
      */
     var `encrypted`: kotlin.Boolean = false 
+    , 
+    /**
+     * On the `Ended` of an unanswered incoming call the PBX canceled: why,
+     * when the gateway said. Null otherwise (the caller gave up: a missed
+     * call, as before).
+     */
+    var `cancelReason`: CancelReason? = null 
     
 ){
     
@@ -4136,6 +4143,7 @@ public object FfiConverterTypeCallInfo: FfiConverterRustBuffer<CallInfo> {
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeCancelReason.read(buf),
         )
     }
 
@@ -4152,7 +4160,8 @@ public object FfiConverterTypeCallInfo: FfiConverterRustBuffer<CallInfo> {
             FfiConverterBoolean.allocationSize(value.`inConference`) +
             FfiConverterBoolean.allocationSize(value.`recording`) +
             FfiConverterOptionalString.allocationSize(value.`codec`) +
-            FfiConverterBoolean.allocationSize(value.`encrypted`)
+            FfiConverterBoolean.allocationSize(value.`encrypted`) +
+            FfiConverterOptionalTypeCancelReason.allocationSize(value.`cancelReason`)
     )
 
     override fun write(value: CallInfo, buf: ByteBuffer) {
@@ -4169,6 +4178,7 @@ public object FfiConverterTypeCallInfo: FfiConverterRustBuffer<CallInfo> {
             FfiConverterBoolean.write(value.`recording`, buf)
             FfiConverterOptionalString.write(value.`codec`, buf)
             FfiConverterBoolean.write(value.`encrypted`, buf)
+            FfiConverterOptionalTypeCancelReason.write(value.`cancelReason`, buf)
     }
 }
 
@@ -5333,6 +5343,57 @@ public object FfiConverterTypeCallState: FfiConverterRustBuffer<CallState> {
 
 
 /**
+ * Why the PBX canceled an incoming call that rang here (the gateway's
+ * `cancel_reason`, from the CANCEL's RFC 3326 `Reason`).
+ */
+
+enum class CancelReason {
+    
+    /**
+     * Another device or person answered (`SIP;cause=200`). Not a missed
+     * call: show "Answered elsewhere" if a history row is kept, no missed
+     * notification. `end_reason` is `AnsweredElsewhere`.
+     * Key "not missed" off `end_reason == AnsweredElsewhere`: a call seen
+     * answered elsewhere without a CANCEL has no `cancel_reason`.
+     */
+    ANSWERED_ELSEWHERE,
+    /**
+     * One 30 s round of a call coming back (`returning`) timed out and the
+     * PBX rings it again (`SIP;cause=480`). File at most one missed call per
+     * far party for the rounds, and notify once. `end_reason` is
+     * `CallerCancelled`.
+     */
+    ROUND_ENDED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCancelReason: FfiConverterRustBuffer<CancelReason> {
+    override fun read(buf: ByteBuffer) = try {
+        CancelReason.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CancelReason) = 4UL
+
+    override fun write(value: CancelReason, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Why a call ended. Set only on the `Ended` event.
  */
 
@@ -6322,6 +6383,38 @@ public object FfiConverterOptionalTypeCallReturning: FfiConverterRustBuffer<Call
         } else {
             buf.put(1)
             FfiConverterTypeCallReturning.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCancelReason: FfiConverterRustBuffer<CancelReason?> {
+    override fun read(buf: ByteBuffer): CancelReason? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCancelReason.read(buf)
+    }
+
+    override fun allocationSize(value: CancelReason?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCancelReason.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CancelReason?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCancelReason.write(value, buf)
         }
     }
 }

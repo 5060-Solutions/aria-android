@@ -4,6 +4,7 @@ import com.solutions5060.aria.move.MoveDecision
 import com.solutions5060.aria.originate.OriginatePush
 import com.solutions5060.aria.originate.ReferOutcome
 import uniffi.aria_mobile.CallState
+import uniffi.aria_mobile.CancelReason
 import uniffi.aria_mobile.EndReason
 
 enum class WatchCallDirection { INCOMING, OUTGOING }
@@ -68,7 +69,16 @@ sealed interface WatchCallEvent {
     /** The engine's offer for [callToken] carried a move id the push did not: [move] is the decision for it. */
     data class MoveOffer(val callToken: String, val move: MoveDecision, val movingFrom: String?) : WatchCallEvent
     data class Dial(val destination: String, val callId: String) : WatchCallEvent
-    data class Engine(val callId: String, val state: CallState, val endReason: EndReason?) : WatchCallEvent
+    /**
+     * The engine's state for [callId]. On an `Ended` ring, [cancelReason] says why the PBX canceled it
+     * (another device or person answered, or a round of a call coming back ended).
+     */
+    data class Engine(
+        val callId: String,
+        val state: CallState,
+        val endReason: EndReason?,
+        val cancelReason: CancelReason? = null,
+    ) : WatchCallEvent
     data object Answer : WatchCallEvent
     data object Decline : WatchCallEvent
     data object Hangup : WatchCallEvent
@@ -92,9 +102,38 @@ sealed interface WatchCallEffect {
 
     /** "Couldn't connect on the watch. Talk on your phone?" for [destination]. */
     data class OfferOtherMode(val destination: String, val reason: WatchEndReason) : WatchCallEffect
-    data class PostMissed(val remote: String, val remoteName: String?) : WatchCallEffect
+    /** "Missed call" from [remote]. A [returning] call's rounds post it once per far party (see [ReturningMissedNotices]). */
+    data class PostMissed(val remote: String, val remoteName: String?, val returning: Boolean = false) : WatchCallEffect
     data object StartForeground : WatchCallEffect
     data object StopForeground : WatchCallEffect
 }
 
 data class WatchCallUpdate(val call: WatchCall?, val effects: List<WatchCallEffect>)
+
+/**
+ * One "Missed call" notice per far party for a call coming back (`X-Aria-Returning`): the PBX rings it
+ * again every 30 s until answered (`Reason: SIP;cause=480` ends each round), and each unanswered round
+ * would otherwise post one more.
+ */
+object ReturningMissedNotices {
+    const val WINDOW_MS = 10 * 60 * 1000L
+    private val last = HashMap<String, Long>()
+
+    /** Whether to post the notice for [remote] now: once per [WINDOW_MS] for the same party. */
+    @Synchronized
+    fun claim(remote: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        last.entries.removeAll { nowMillis - it.value >= WINDOW_MS }
+        if (last.containsKey(remote)) return false
+        last[remote] = nowMillis
+        return true
+    }
+
+    /** The call coming back from [remote] was answered: the next unanswered return is a new miss. */
+    @Synchronized
+    fun release(remote: String) {
+        last.remove(remote)
+    }
+
+    @Synchronized
+    internal fun clear() = last.clear()
+}
