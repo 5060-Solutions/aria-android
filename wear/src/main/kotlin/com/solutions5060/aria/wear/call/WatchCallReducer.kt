@@ -103,6 +103,7 @@ object WatchCallReducer {
             direction = WatchCallDirection.INCOMING,
             phase = WatchCallPhase.Ringing,
             originate = push.originate,
+            returning = push.returning && push.originate == null && push.moveId == null,
         )
         return when (move) {
             // The watch's own move: answered with no ring (the manager accepts it once the engine knows it).
@@ -125,10 +126,10 @@ object WatchCallReducer {
         val from = event.movingFrom.orEmpty()
         return when (val move = event.move) {
             is MoveDecision.AutoAnswer -> {
-                val moved = live.copy(movingFrom = from, movedHere = true, originalStartMillis = move.callStartedAtMillis)
+                val moved = live.copy(movingFrom = from, movedHere = true, originalStartMillis = move.callStartedAtMillis, returning = false)
                 WatchCallUpdate(moved, listOf(WatchCallEffect.StopRinging, WatchCallEffect.AcceptMove(moved)))
             }
-            MoveDecision.RingMoving -> WatchCallUpdate(live.copy(movingFrom = from), emptyList())
+            MoveDecision.RingMoving -> WatchCallUpdate(live.copy(movingFrom = from, returning = false), emptyList())
             MoveDecision.Reject -> end(live, WatchEndReason.ANSWERED_ELSEWHERE) { false }.let {
                 it.copy(effects = it.effects.filterNot { e -> e is WatchCallEffect.PostMissed } + WatchCallEffect.RejectBusy(event.callToken))
             }

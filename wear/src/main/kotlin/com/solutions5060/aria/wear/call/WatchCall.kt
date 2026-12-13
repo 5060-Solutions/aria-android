@@ -52,6 +52,11 @@ data class WatchCall(
     val movedHere: Boolean = false,
     /** When the call began on the other device (epoch milliseconds), for "Already 1:27 in". */
     val originalStartMillis: Long? = null,
+    /**
+     * The PBX is ringing the user's own call back after a move failed (`X-Aria-Returning`): the
+     * caller is the far party, and the ring says "Your call is coming back".
+     */
+    val returning: Boolean = false,
 ) {
     val isLive: Boolean get() = phase !is WatchCallPhase.Ended
 }

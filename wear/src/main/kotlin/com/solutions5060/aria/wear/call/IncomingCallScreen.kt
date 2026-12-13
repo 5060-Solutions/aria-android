@@ -41,7 +41,8 @@ import kotlinx.coroutines.delay
  * name (two lines at most, never clipped) and number, then round Decline (red) and Answer
  * (green). A move of one of the user's calls rings as "Moving call" with the device it comes
  * from below the name, says how long the call has run, and offers
- * "Take call" (with a watch) instead of Answer.
+ * "Take call" (with a watch) instead of Answer. A call coming back after a failed move says
+ * "Your call is coming back" below the far party's name.
  */
 @Composable
 fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> Unit) {
@@ -70,9 +71,9 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                // On a 41 mm round the moving ring's extra line (the device) needs the avatar's room,
-                // so the name keeps its two lines.
-                if (!(moving && side < SMALL_SCREEN)) {
+                // On a 41 mm round the moving ring's extra line (the device), or a returning call's
+                // "Your call is coming back", needs the avatar's room, so the name keeps its two lines.
+                if (!((moving || call.returning) && side < SMALL_SCREEN)) {
                     // A colleague's directory photo and name (never on the originate ring, which is the user's own call).
                     val colleague = remember(call.remote, call.originate) {
                         if (call.originate == null) WatchDirectory.match(context, call.remote) else null
@@ -90,6 +91,7 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
                 CallerName(IncomingCallNotification.title(context, call), Modifier.weight(1f, fill = false))
                 val start = call.originalStartMillis
                 if (moving) CallSubline(stringResource(R.string.wear_moving_here_from, from), color = scheme.primary)
+                if (call.returning && !moving) CallSubline(stringResource(R.string.wear_call_coming_back), color = scheme.primary)
                 when {
                     moving && start != null -> CallSubline(stringResource(R.string.wear_already_in, runningFor(start)))
                     call.originate == null && IncomingCallNotification.title(context, call) != PhoneFormat.display(call.remote) -> CallSubline(PhoneFormat.display(call.remote))

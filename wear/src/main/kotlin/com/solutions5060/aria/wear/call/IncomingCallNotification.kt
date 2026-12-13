@@ -78,7 +78,7 @@ object IncomingCallNotification {
         val notification = NotificationCompat.Builder(context, WatchNotifications.CHANNEL_INCOMING)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(name)
-            .setContentText(context.getString(R.string.wear_incoming_call))
+            .setContentText(context.getString(if (call.returning) R.string.wear_call_coming_back else R.string.wear_incoming_call))
             .setStyle(NotificationCompat.CallStyle.forIncomingCall(person, decline, answer))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)

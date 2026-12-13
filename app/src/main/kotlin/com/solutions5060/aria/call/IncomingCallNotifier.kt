@@ -46,6 +46,11 @@ object IncomingCallNotifier {
         verification: String? = null,
         /** The caller's company directory photo, when it is already on the device. */
         photo: Bitmap? = null,
+        /**
+         * The line under the caller's name, e.g. "Your call is coming back". CallStyle titles the
+         * notification with the caller, so this goes in the text; null keeps the name there.
+         */
+        text: String? = null,
     ) {
         val fullScreen = activityIntent(context, ACTION_SHOW_INCOMING, callToken, requestCode = 0)
         val answer = activityIntent(context, ACTION_ANSWER, callToken, requestCode = 1)
@@ -67,7 +72,7 @@ object IncomingCallNotifier {
         val notification = NotificationCompat.Builder(context, AriaApplication.CHANNEL_INCOMING_CALL)
             .setSmallIcon(R.drawable.ic_phone)
             .setContentTitle(context.getString(if (waiting) R.string.notif_call_waiting else R.string.notif_incoming_call))
-            .setContentText(callerName)
+            .setContentText(text ?: callerName)
             // Whether the network verified the caller ID, when the user asked to see it.
             .setSubText(verification)
             .setPriority(NotificationCompat.PRIORITY_MAX)

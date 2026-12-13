@@ -97,6 +97,7 @@ class AriaFirebaseMessagingService : FirebaseMessagingService() {
         if (!CallManager.reportIncomingCall(
                 applicationContext, callToken, shownUri, shownName, holdReturn.id, holdReturn.name,
                 callerVerification = verification, originateTo = originate?.to, originateId = originate?.id,
+                returning = com.solutions5060.aria.call.ReturningCall.fromPush(data),
             )
         ) return
         // The far party is back: the wait's transcript and state come from the socket and REST, which may not be running.

@@ -30,6 +30,7 @@ Aria puts your business extension on your Android phone. Calls ring like ordinar
 - **Encrypted calls**: the padlock appears only when the call audio really is encrypted (SRTP)
 - **Call waiting, conference and transfer**: hold and answer, swap, merge into a three-way call, transfer
 - **Move a live call** to your desk phone or computer, or pull one from them, without hanging up
+- **A call that comes back** after a move that could not finish rings as the other party with "Your call is coming back" (the PBX marks it `X-Aria-Returning`), on the phone and the watch
 - **Business texting** (SMS and MMS) on the numbers assigned to you
 - **Visual voicemail**
 - **QR setup**: scan the code from your administrator, nothing to type

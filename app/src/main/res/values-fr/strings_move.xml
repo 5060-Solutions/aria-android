@@ -43,4 +43,5 @@
     <string name="move_stayed_on">L\'appel est resté sur %1$s : l\'audio ne s\'est pas connecté ici</string>
     <string name="move_stayed_elsewhere">L\'appel est resté sur l\'autre appareil : l\'audio ne s\'est pas connecté ici</string>
     <string name="move_err_busy">L\'appel est en cours de déplacement ou de transfert. Réessayez dans un instant.</string>
+    <string name="call_coming_back">Votre appel vous revient</string>
 </resources>

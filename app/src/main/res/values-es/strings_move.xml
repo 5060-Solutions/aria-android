@@ -43,4 +43,5 @@
     <string name="move_stayed_on">La llamada siguió en %1$s: el audio no se conectó aquí</string>
     <string name="move_stayed_elsewhere">La llamada siguió en el otro dispositivo: el audio no se conectó aquí</string>
     <string name="move_err_busy">La llamada se está moviendo o transfiriendo. Inténtalo de nuevo en un momento.</string>
+    <string name="call_coming_back">Tu llamada vuelve a ti</string>
 </resources>

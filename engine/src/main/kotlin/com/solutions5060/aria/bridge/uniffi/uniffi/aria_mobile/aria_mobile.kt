@@ -4207,6 +4207,14 @@ data class CallOffer (
      * Never dial from this alone: wait for `fetch_originate_refer`.
      */
     var `originate`: OriginateMarker?
+    , 
+    /**
+     * Set when the INVITE carries X-Aria-Returning: the PBX is ringing the
+     * user's own call back to them (after a failed move). The caller is the
+     * far party. Show "Your call is coming back"; it is still an incoming
+     * call. An emergency call may come back several times.
+     */
+    var `returning`: CallReturning? = null 
     
 ){
     
@@ -4231,6 +4239,7 @@ public object FfiConverterTypeCallOffer: FfiConverterRustBuffer<CallOffer> {
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalTypeOriginateMarker.read(buf),
+            FfiConverterOptionalTypeCallReturning.read(buf),
         )
     }
 
@@ -4242,7 +4251,8 @@ public object FfiConverterTypeCallOffer: FfiConverterRustBuffer<CallOffer> {
             FfiConverterOptionalString.allocationSize(value.`moveId`) +
             FfiConverterOptionalString.allocationSize(value.`holdReturnId`) +
             FfiConverterOptionalString.allocationSize(value.`holdReturnName`) +
-            FfiConverterOptionalTypeOriginateMarker.allocationSize(value.`originate`)
+            FfiConverterOptionalTypeOriginateMarker.allocationSize(value.`originate`) +
+            FfiConverterOptionalTypeCallReturning.allocationSize(value.`returning`)
     )
 
     override fun write(value: CallOffer, buf: ByteBuffer) {
@@ -4254,6 +4264,7 @@ public object FfiConverterTypeCallOffer: FfiConverterRustBuffer<CallOffer> {
             FfiConverterOptionalString.write(value.`holdReturnId`, buf)
             FfiConverterOptionalString.write(value.`holdReturnName`, buf)
             FfiConverterOptionalTypeOriginateMarker.write(value.`originate`, buf)
+            FfiConverterOptionalTypeCallReturning.write(value.`returning`, buf)
     }
 }
 
@@ -5228,6 +5239,49 @@ public object FfiConverterTypeCallQuality: FfiConverterRustBuffer<CallQuality> {
     override fun allocationSize(value: CallQuality) = 4UL
 
     override fun write(value: CallQuality, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Why the PBX is ringing a call back to the user (X-Aria-Returning).
+ */
+
+enum class CallReturning {
+    
+    /**
+     * `move`: a call move failed and the old device was already gone.
+     */
+    MOVE,
+    /**
+     * A value this core does not know yet; still a call coming back.
+     */
+    OTHER;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCallReturning: FfiConverterRustBuffer<CallReturning> {
+    override fun read(buf: ByteBuffer) = try {
+        CallReturning.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CallReturning) = 4UL
+
+    override fun write(value: CallReturning, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -6236,6 +6290,38 @@ public object FfiConverterOptionalTypeOriginateRefer: FfiConverterRustBuffer<Ori
         } else {
             buf.put(1)
             FfiConverterTypeOriginateRefer.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCallReturning: FfiConverterRustBuffer<CallReturning?> {
+    override fun read(buf: ByteBuffer): CallReturning? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCallReturning.read(buf)
+    }
+
+    override fun allocationSize(value: CallReturning?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCallReturning.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CallReturning?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCallReturning.write(value, buf)
         }
     }
 }

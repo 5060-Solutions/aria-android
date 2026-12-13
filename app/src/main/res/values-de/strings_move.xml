@@ -43,4 +43,5 @@
     <string name="move_stayed_on">Der Anruf ist auf %1$s geblieben: Hier kam keine Audioverbindung zustande</string>
     <string name="move_stayed_elsewhere">Der Anruf ist auf dem anderen Gerät geblieben: Hier kam keine Audioverbindung zustande</string>
     <string name="move_err_busy">Der Anruf wird gerade verschoben oder weitergeleitet. Versuchen Sie es gleich noch einmal.</string>
+    <string name="call_coming_back">Ihr Anruf kommt zurück</string>
 </resources>

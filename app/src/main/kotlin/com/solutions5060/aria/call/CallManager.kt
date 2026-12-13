@@ -119,6 +119,11 @@ data class CallUiState(
     val holdReturnId: String? = null,
     /** Hold for me: who is back, as the PBX named them. */
     val holdReturnName: String? = null,
+    /**
+     * The PBX is ringing the user's own call back to them after a move failed (`X-Aria-Returning`).
+     * The caller is the far party; the ring says "Your call is coming back".
+     */
+    val returning: Boolean = false,
     /** When this device joined a hold-return call, in epoch milliseconds; null until then. */
     val joinedAtMillis: Long? = null,
     /** What the PBX said about the caller ID of an incoming carrier call; shown only if the user opted in. */
@@ -170,6 +175,7 @@ object CallManager {
     const val EXTRA_CALLER_NAME = "caller_name"
     const val EXTRA_HOLD_RETURN_ID = "hold_return_id"
     const val EXTRA_HOLD_RETURN_NAME = "hold_return_name"
+    const val EXTRA_RETURNING = "returning"
     const val EXTRA_VERIFICATION_RESULT = "caller_verification_result"
     const val EXTRA_VERIFICATION_ATTEST = "caller_verification_attest"
     const val EXTRA_ORIGINATE_TO = "originate_to"
@@ -280,6 +286,8 @@ object CallManager {
         var originalStartMillis: Long? = null
         var holdReturnId: String? = null
         var holdReturnName: String? = null
+        /** The PBX is ringing the user's own call back after a failed move: from the push, or the offer. */
+        var returning = false
         var joinedAtMillis: Long? = null
         var callerVerification: CallerVerification? = null
         /** Set when the PBX rang this phone to place a call to this number. */
@@ -517,6 +525,15 @@ object CallManager {
                     ) {
                         showIncoming(rec)
                     }
+                }
+                // The push did not say the call is coming back (an older gateway), but the offer does.
+                // A move or hold return on the same offer keeps its own label.
+                if (!rec.returning && offer.returning != null && offer.moveId.isNullOrEmpty() &&
+                    ReturningCall.applies(true, rec.holdReturnId, rec.originateTo, rec.movingFrom)
+                ) {
+                    rec.returning = true
+                    publishAll()
+                    if (rec.incomingShown && rec.phase == CallPhase.INCOMING && !rec.finished) showIncoming(rec)
                 }
                 applyMoveDecision(rec)
             }
@@ -966,6 +983,7 @@ object CallManager {
         callerVerification: CallerVerification? = null,
         originateTo: String? = null,
         originateId: String? = null,
+        returning: Boolean = false,
     ): Boolean {
         // FCM can deliver the same push twice. A repeat for the ringing (or
         // answered, or just-ended) call would otherwise reach Telecom as a
@@ -980,6 +998,7 @@ object CallManager {
             putString(EXTRA_CALLER_NAME, callerName)
             putString(EXTRA_HOLD_RETURN_ID, holdReturnId)
             putString(EXTRA_HOLD_RETURN_NAME, holdReturnName)
+            putBoolean(EXTRA_RETURNING, returning)
             putString(EXTRA_VERIFICATION_RESULT, callerVerification?.result?.wire)
             putString(EXTRA_VERIFICATION_ATTEST, callerVerification?.attest)
             putString(EXTRA_ORIGINATE_TO, originateTo)
@@ -1088,6 +1107,9 @@ object CallManager {
         )
         rec.originateTo = marker?.to
         rec.originateId = marker?.id
+        rec.returning = ReturningCall.applies(
+            extras.getBoolean(EXTRA_RETURNING, false), rec.holdReturnId, rec.originateTo, rec.movingFrom,
+        )
         // The engine names an offered call after its token, so a caller who
         // hangs up before we answer can be matched before accept.
         if (token.isNotEmpty()) rec.callId = "incoming-$token"
@@ -1136,10 +1158,17 @@ object CallManager {
         if (company != null && photo == null) {
             com.solutions5060.aria.directory.CompanyDirectory.prefetch(appContext, company, com.solutions5060.aria.directory.DirectoryRepository.MEDIUM)
         }
+        // A call coming back after a failed move: the far party by name, under "Your call is coming back".
+        val comingBack = if (label == null && rec.toUiState().returning) {
+            Txt.get(R.string.call_coming_back, "Your call is coming back")
+        } else {
+            null
+        }
         IncomingCallNotifier.show(
             appContext, rec.key, label ?: rec.displayName(), rec.callToken ?: "", waiting,
             verification = badge?.let { CallerBadges.label(it) },
             photo = photo,
+            text = comingBack,
         )
     }
 
@@ -1998,6 +2027,8 @@ object CallManager {
         heldForYou = heldForYou,
         holdReturnId = holdReturnId,
         holdReturnName = holdReturnName,
+        // Decided here, so a move or hold return the offer reveals later takes the line.
+        returning = ReturningCall.applies(returning, holdReturnId, originateTo, movingFrom),
         joinedAtMillis = joinedAtMillis,
         callerVerification = callerVerification,
         originateTo = originateTo,

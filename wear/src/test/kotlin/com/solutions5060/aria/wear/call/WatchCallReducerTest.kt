@@ -38,6 +38,34 @@ class WatchCallReducerTest {
     }
 
     @Test
+    fun aCallComingBackRingsAsTheFarPartyMarkedReturning() {
+        val update = reduce(null, WatchCallEvent.Push(push().copy(returning = true)))
+        val call = update.call!!
+        assertTrue(call.returning)
+        assertEquals("Alex", call.remoteName)
+        assertEquals("+13035550100", call.remote)
+        assertEquals(WatchCallDirection.INCOMING, call.direction)
+        assertEquals(listOf<WatchCallEffect>(WatchCallEffect.ShowIncoming(call)), update.effects)
+        assertFalse(ringing().returning)
+    }
+
+    @Test
+    fun aMoveTheOfferRevealsTakesTheLineFromReturning() {
+        val ringing = reduce(null, WatchCallEvent.Push(push().copy(returning = true))).call!!
+        val moving = reduce(ringing, WatchCallEvent.MoveOffer("token1", MoveDecision.RingMoving, "Desk")).call!!
+        assertFalse(moving.returning)
+        assertEquals("Desk", moving.movingFrom)
+    }
+
+    @Test
+    fun aMoveOrOriginateRingIsNeverMarkedReturning() {
+        val moving = reduce(null, WatchCallEvent.Push(push().copy(returning = true, moveId = "m-1"), MoveDecision.RingMoving)).call!!
+        assertFalse(moving.returning)
+        val originate = reduce(null, WatchCallEvent.Push(push(originate = OriginatePush("o-1", "+13035550100")).copy(returning = true))).call!!
+        assertFalse(originate.returning)
+    }
+
+    @Test
     fun pushRingsAndShowsIncoming() {
         val update = reduce(null, WatchCallEvent.Push(push()))
         val call = update.call!!
