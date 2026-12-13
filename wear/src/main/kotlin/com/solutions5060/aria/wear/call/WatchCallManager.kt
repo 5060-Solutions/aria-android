@@ -43,7 +43,6 @@ import uniffi.aria_mobile.AriaMobileEngine
 import uniffi.aria_mobile.CallInfo
 import uniffi.aria_mobile.CallOffer
 import uniffi.aria_mobile.CallState
-import uniffi.aria_mobile.CancelReason
 import uniffi.aria_mobile.EndReason
 import uniffi.aria_mobile.MediaStats
 import uniffi.aria_mobile.MobileEventHandler
@@ -164,12 +163,6 @@ object WatchCallManager {
         }
 
         override fun onCallStateChanged(info: CallInfo) {
-            _call.value?.takeIf { it.callId == info.callId && it.returning }?.let { call ->
-                val answered = info.state == CallState.CONNECTED ||
-                    info.endReason == EndReason.ANSWERED_ELSEWHERE ||
-                    info.cancelReason == CancelReason.ANSWERED_ELSEWHERE
-                if (answered) ReturningMissedNotices.release(call.remote)
-            }
             dispatch(WatchCallEvent.Engine(info.callId, info.state, info.endReason, info.cancelReason))
         }
 
@@ -763,6 +756,7 @@ object WatchCallManager {
                 _offer.value = effect
                 WatchCallActivity.show(context)
             }
+            is WatchCallEffect.ReleaseMissed -> ReturningMissedNotices.release(effect.remote)
             is WatchCallEffect.PostMissed ->
                 if (!effect.returning || ReturningMissedNotices.claim(effect.remote)) {
                     IncomingCallNotification.postMissed(context, effect.remote, effect.remoteName)

@@ -176,6 +176,7 @@ object WatchCallReducer {
                 val effects = mutableListOf<WatchCallEffect>()
                 if (live.phase == WatchCallPhase.Ringing) effects += WatchCallEffect.StopRinging
                 if (live.originate == null) effects += WatchCallEffect.StartForeground
+                if (live.returning && live.connectedAtElapsed == null) effects += WatchCallEffect.ReleaseMissed(live.remote)
                 WatchCallUpdate(
                     live.copy(phase = WatchCallPhase.Active, connectedAtElapsed = live.connectedAtElapsed ?: nowElapsed),
                     effects,
@@ -190,7 +191,12 @@ object WatchCallReducer {
                 } else {
                     endReason(event.endReason, live.direction)
                 }
-                end(live, reason, isEmergency)
+                val ended = end(live, reason, isEmergency)
+                if (live.returning && reason == WatchEndReason.ANSWERED_ELSEWHERE) {
+                    ended.copy(effects = ended.effects + WatchCallEffect.ReleaseMissed(live.remote))
+                } else {
+                    ended
+                }
             }
             CallState.IDLE, CallState.INCOMING, CallState.RINGING, CallState.CONNECTING -> null
         }

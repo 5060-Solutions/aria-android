@@ -104,6 +104,8 @@ sealed interface WatchCallEffect {
     data class OfferOtherMode(val destination: String, val reason: WatchEndReason) : WatchCallEffect
     /** "Missed call" from [remote]. A [returning] call's rounds post it once per far party (see [ReturningMissedNotices]). */
     data class PostMissed(val remote: String, val remoteName: String?, val returning: Boolean = false) : WatchCallEffect
+    /** A call coming back from [remote] was answered (here or elsewhere): its next unanswered return is a new miss. */
+    data class ReleaseMissed(val remote: String) : WatchCallEffect
     data object StartForeground : WatchCallEffect
     data object StopForeground : WatchCallEffect
 }
