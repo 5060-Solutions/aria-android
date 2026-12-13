@@ -58,6 +58,24 @@ class CallWaitingTest {
         assertTrue(CallWaiting.shouldRejectIncomingAsBusy(listOf(call("a", CallPhase.INCOMING))))
     }
 
+    @Test
+    fun aCallerTurnedAwayWhileTheUserTalksOrDialsWasMissedOnAnotherCall() {
+        assertTrue(CallWaiting.busyOnAnotherCall(listOf(call("a", CallPhase.ACTIVE), call("b", CallPhase.HELD))))
+        assertTrue(CallWaiting.busyOnAnotherCall(listOf(call("a", CallPhase.CONNECTING, CallDirection.OUTBOUND))))
+        // Placing a call that rings out, or a Move here pull still connecting.
+        assertTrue(CallWaiting.busyOnAnotherCall(listOf(call("a", CallPhase.RINGING, CallDirection.OUTBOUND))))
+        assertTrue(CallWaiting.busyOnAnotherCall(listOf(call("a", CallPhase.CONNECTING, CallDirection.OUTBOUND).copy(pulling = true))))
+        assertTrue(CallWaiting.busyOnAnotherCall(listOf(call("a", CallPhase.INCOMING), call("b", CallPhase.ACTIVE))))
+    }
+
+    @Test
+    fun aCallerTurnedAwayBecauseAnotherCallWasOnlyRingingWasNotMissedOnAnotherCall() {
+        // The user was on no call: the second ring is a plain missed call.
+        assertFalse(CallWaiting.busyOnAnotherCall(listOf(call("a", CallPhase.INCOMING))))
+        assertFalse(CallWaiting.busyOnAnotherCall(listOf(call("a", CallPhase.INCOMING), call("b", CallPhase.ENDED))))
+        assertFalse(CallWaiting.busyOnAnotherCall(emptyList()))
+    }
+
     // ── Outgoing ─────────────────────────────────────────────────────────
 
     @Test

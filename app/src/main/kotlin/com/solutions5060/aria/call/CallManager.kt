@@ -1097,7 +1097,10 @@ object CallManager {
             // a missed entry, and Telecom a failed connection (BUSY).
             // The originate ring is plumbing, never a missed call; a round of a call coming back is filed once.
             if (filesBusyMiss(extras, callerUri)) {
-                recordHistory(callerUri, callerName, CallDirection.INBOUND, System.currentTimeMillis(), 0, EndReason.MISSED, onAnotherCall = true)
+                recordHistory(
+                    callerUri, callerName, CallDirection.INBOUND, System.currentTimeMillis(), 0, EndReason.MISSED,
+                    onAnotherCall = CallWaiting.busyOnAnotherCall(uiStates()),
+                )
             }
             if (token.isNotEmpty()) rejectToken(token)
             return null
