@@ -644,6 +644,7 @@ object CallManager {
                     wasAnswered = rec.connectedAtElapsed != null,
                     direction = rec.direction,
                     coreReason = info.endReason,
+                    cancelReason = info.cancelReason,
                 ),
             )
             return
@@ -1052,9 +1053,10 @@ object CallManager {
         // Never decline a call already here.
         if (token.isNotEmpty() && records.values.any { it.callToken == token }) return
         Log.w(TAG, "Telecom refused incoming call; declining as busy")
-        if (OriginateCall.recordsHistory(extras.getString(EXTRA_ORIGINATE_TO) != null)) {
+        val callerUri = extras.getString(EXTRA_CALLER_URI) ?: Txt.get(R.string.caller_unknown, "Unknown")
+        if (filesBusyMiss(extras, callerUri)) {
             recordHistory(
-                remoteUri = extras.getString(EXTRA_CALLER_URI) ?: Txt.get(R.string.caller_unknown, "Unknown"),
+                remoteUri = callerUri,
                 remoteName = extras.getString(EXTRA_CALLER_NAME),
                 direction = CallDirection.INBOUND,
                 startedAtMillis = System.currentTimeMillis(),
@@ -1063,6 +1065,19 @@ object CallManager {
             )
         }
         rejectToken(token)
+    }
+
+    /**
+     * Whether a ring turned away busy is filed as missed: never the originate ring (plumbing), and a round
+     * of a call coming back only once per far party in [ReturningCall.MISSED_WINDOW_MS].
+     */
+    private fun filesBusyMiss(extras: Bundle, callerUri: String): Boolean {
+        if (!OriginateCall.recordsHistory(extras.getString(EXTRA_ORIGINATE_TO) != null)) return false
+        val returning = ReturningCall.applies(
+            extras.getBoolean(EXTRA_RETURNING, false), extras.getString(EXTRA_HOLD_RETURN_ID),
+            extras.getString(EXTRA_ORIGINATE_TO), null,
+        )
+        return !returning || ReturningCall.missedRows.claim(callerUri)
     }
 
     private fun createIncomingRecord(extras: Bundle): CallRecord? {
@@ -1079,8 +1094,8 @@ object CallManager {
             // Two calls already (the core's limit), or another call is still
             // ringing, dialling or being answered: this caller gets busy and
             // a missed entry, and Telecom a failed connection (BUSY).
-            // The originate ring is plumbing, never a missed call.
-            if (OriginateCall.recordsHistory(extras.getString(EXTRA_ORIGINATE_TO) != null)) {
+            // The originate ring is plumbing, never a missed call; a round of a call coming back is filed once.
+            if (filesBusyMiss(extras, callerUri)) {
                 recordHistory(callerUri, callerName, CallDirection.INBOUND, System.currentTimeMillis(), 0, EndReason.MISSED)
             }
             if (token.isNotEmpty()) rejectToken(token)
@@ -1852,8 +1867,21 @@ object CallManager {
         val releaseAudio = remaining.isEmpty() || onlyRinging
         // Telecom resets its own routing; only the no-Telecom fallback needs undoing.
         if (releaseAudio && rec.connection == null && rec.audio.isSpeaker) SpeakerFallback.setSpeaker(appContext, false)
-        // A quiet end is a pull that never connected: CANCELED keeps it out of the system call log.
-        applyTelecom(rec, if (quiet) TelecomUpdate.Disconnect(DisconnectCause.CANCELED) else CallStateMapping.disconnectFor(reason))
+        // The originate leg is plumbing: no row, answered or not. The outgoing call it leads to is recorded on its own.
+        // A call that stayed on the device it came from is that device's call, not this one's.
+        val files = !quiet && reason != EndReason.NO_MEDIA && OriginateCall.recordsHistory(rec.originateTo != null)
+        // A call coming back rings in 30 s rounds until answered: one missed row stands for a far party's rounds.
+        // Only a row that would be written claims the party.
+        val repeatRound = files && reason == EndReason.MISSED && rec.returning && !ReturningCall.missedRows.claim(rec.remoteUri)
+        if (rec.returning && (rec.connectedAtElapsed != null || reason == EndReason.ANSWERED_ELSEWHERE)) {
+            ReturningCall.missedRows.release(rec.remoteUri)
+        }
+        // A quiet end is a pull that never connected: CANCELED keeps it out of the system call log, and so does
+        // a repeated round of a call coming back.
+        applyTelecom(
+            rec,
+            if (quiet || repeatRound) TelecomUpdate.Disconnect(DisconnectCause.CANCELED) else CallStateMapping.disconnectFor(reason),
+        )
 
         if (releaseAudio) {
             // Release the audio hardware (and the microphone service) so
@@ -1872,9 +1900,7 @@ object CallManager {
 
         val connectedAt = rec.connectedAtElapsed
         val durationSeconds = connectedAt?.let { ((SystemClock.elapsedRealtime() - it) / 1000).toInt() } ?: 0
-        // The originate leg is plumbing: no row, answered or not. The outgoing call it leads to is recorded on its own.
-        // A call that stayed on the device it came from is that device's call, not this one's.
-        if (!quiet && reason != EndReason.NO_MEDIA && OriginateCall.recordsHistory(rec.originateTo != null)) {
+        if (files && !repeatRound) {
             recordHistory(
                 rec.remoteUri, rec.contactName ?: rec.company?.displayName ?: rec.remoteName, rec.historyDirection ?: rec.direction,
                 rec.startedAtMillis, durationSeconds, CallStateMapping.historyReason(reason, rec.movedTo), rec.callerVerification,

@@ -11,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.aria_mobile.CallState
+import uniffi.aria_mobile.CancelReason
 import uniffi.aria_mobile.EndReason
 
 class WatchCallReducerTest {
@@ -375,5 +376,64 @@ class WatchCallReducerTest {
         assertTrue(WatchPendingMove.recentlyFailed("m-1", nowMillis = 2_000L))
         assertFalse(WatchPendingMove.recentlyFailed("m-1", nowMillis = 1_000L + WatchPendingMove.FAILED_KEEP_MS + 1))
         WatchPendingMove.clear()
+    }
+
+    @Test
+    fun aRingCanceledBecauseItWasAnsweredElsewhereIsNotMissed() {
+        val call = ringing()
+        val update = reduce(
+            call,
+            WatchCallEvent.Engine(call.callId!!, CallState.ENDED, EndReason.CALLER_CANCELLED, CancelReason.ANSWERED_ELSEWHERE),
+        )
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.ANSWERED_ELSEWHERE), update.call!!.phase)
+        assertTrue(update.effects.none { it is WatchCallEffect.PostMissed })
+    }
+
+    @Test
+    fun aRingCanceledWithNoReasonIsStillMissed() {
+        val call = ringing()
+        val update = reduce(call, WatchCallEvent.Engine(call.callId!!, CallState.ENDED, EndReason.CALLER_CANCELLED, null))
+        assertEquals(WatchCallPhase.Ended(WatchEndReason.CALLER_CANCELED), update.call!!.phase)
+        assertEquals(listOf(WatchCallEffect.PostMissed("+13035550100", "Alex", false)), update.effects.filterIsInstance<WatchCallEffect.PostMissed>())
+    }
+
+    @Test
+    fun aMissedRoundOfACallComingBackIsMarkedSoItIsPostedOnce() {
+        val call = reduce(null, WatchCallEvent.Push(push().copy(returning = true))).call!!
+        val update = reduce(call, WatchCallEvent.Engine(call.callId!!, CallState.ENDED, EndReason.CALLER_CANCELLED, CancelReason.ROUND_ENDED))
+        val missed = update.effects.filterIsInstance<WatchCallEffect.PostMissed>().single()
+        assertTrue(missed.returning)
+    }
+
+    @Test
+    fun missedNoticesForACallComingBackArePostedOncePerPartyInTenMinutes() {
+        ReturningMissedNotices.clear()
+        assertTrue(ReturningMissedNotices.claim("911", nowMillis = 0))
+        assertFalse("the next round", ReturningMissedNotices.claim("911", nowMillis = 30_000))
+        assertTrue("another party", ReturningMissedNotices.claim("+13035550100", nowMillis = 30_000))
+        assertTrue("after the window", ReturningMissedNotices.claim("911", nowMillis = ReturningMissedNotices.WINDOW_MS))
+        ReturningMissedNotices.release("911")
+        assertTrue("answered, so a new miss", ReturningMissedNotices.claim("911", nowMillis = ReturningMissedNotices.WINDOW_MS + 1))
+        ReturningMissedNotices.clear()
+    }
+
+    @Test
+    fun aCallComingBackThatIsAnsweredReleasesItsMissedNotice() {
+        val ringing = reduce(null, WatchCallEvent.Push(push().copy(returning = true))).call!!
+        val connected = reduce(ringing, WatchCallEvent.Engine(ringing.callId!!, CallState.CONNECTED, null))
+        assertTrue(WatchCallEffect.ReleaseMissed("+13035550100") in connected.effects)
+        val elsewhere = reduce(
+            ringing,
+            WatchCallEvent.Engine(ringing.callId!!, CallState.ENDED, EndReason.ANSWERED_ELSEWHERE, CancelReason.ANSWERED_ELSEWHERE),
+        )
+        assertTrue(WatchCallEffect.ReleaseMissed("+13035550100") in elsewhere.effects)
+        val plain = reduce(ringing(), WatchCallEvent.Engine("incoming-token1", CallState.CONNECTED, null))
+        assertTrue(plain.effects.none { it is WatchCallEffect.ReleaseMissed })
+    }
+
+    @Test
+    fun aCallComingBackTurnedAwayBusyIsMarkedReturning() {
+        val busy = reduce(active(), WatchCallEvent.Push(push("token2").copy(returning = true)))
+        assertTrue(busy.effects.filterIsInstance<WatchCallEffect.PostMissed>().single().returning)
     }
 }

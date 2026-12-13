@@ -5,6 +5,7 @@ import com.solutions5060.aria.R
 import com.solutions5060.aria.Txt
 import uniffi.aria_mobile.CallDirection
 import uniffi.aria_mobile.CallState
+import uniffi.aria_mobile.CancelReason
 import uniffi.aria_mobile.MobileException
 import uniffi.aria_mobile.EndReason as CoreEndReason
 
@@ -236,9 +237,14 @@ object CallStateMapping {
         wasAnswered: Boolean,
         direction: CallDirection,
         coreReason: CoreEndReason? = null,
+        cancelReason: CancelReason? = null,
     ): EndReason =
         when {
             localHangupRequested -> EndReason.LOCAL_HANGUP
+            // The PBX canceled the ring because another device or person answered
+            // (`Reason: SIP;cause=200`): never a missed call.
+            cancelReason == CancelReason.ANSWERED_ELSEWHERE && !wasAnswered && direction == CallDirection.INBOUND ->
+                EndReason.ANSWERED_ELSEWHERE
             coreReason != null -> endReasonFor(coreReason)
             !wasAnswered && direction == CallDirection.INBOUND -> EndReason.MISSED
             else -> EndReason.REMOTE_HANGUP

@@ -3,6 +3,7 @@ package com.solutions5060.aria.wear.call
 import com.solutions5060.aria.move.MoveDecision
 import com.solutions5060.aria.originate.ReferOutcome
 import uniffi.aria_mobile.CallState
+import uniffi.aria_mobile.CancelReason
 import uniffi.aria_mobile.EndReason
 
 /**
@@ -91,7 +92,11 @@ object WatchCallReducer {
             val busy = WatchCallEffect.RejectBusy(push.callToken)
             return WatchCallUpdate(
                 current,
-                if (push.moveId != null) listOf(busy) else listOf(busy, WatchCallEffect.PostMissed(remote, name)),
+                if (push.moveId != null) {
+                    listOf(busy)
+                } else {
+                    listOf(busy, WatchCallEffect.PostMissed(remote, name, returning = push.returning && push.originate == null))
+                },
             )
         }
         val call = WatchCall(
@@ -171,6 +176,7 @@ object WatchCallReducer {
                 val effects = mutableListOf<WatchCallEffect>()
                 if (live.phase == WatchCallPhase.Ringing) effects += WatchCallEffect.StopRinging
                 if (live.originate == null) effects += WatchCallEffect.StartForeground
+                if (live.returning && live.connectedAtElapsed == null) effects += WatchCallEffect.ReleaseMissed(live.remote)
                 WatchCallUpdate(
                     live.copy(phase = WatchCallPhase.Active, connectedAtElapsed = live.connectedAtElapsed ?: nowElapsed),
                     effects,
@@ -178,7 +184,20 @@ object WatchCallReducer {
             }
             CallState.ON_HOLD ->
                 if (live.connectedAtElapsed != null) WatchCallUpdate(live.copy(phase = WatchCallPhase.Held), emptyList()) else null
-            CallState.ENDED -> end(live, endReason(event.endReason, live.direction), isEmergency)
+            CallState.ENDED -> {
+                // Canceled because another device or person answered: never a missed call.
+                val reason = if (event.cancelReason == CancelReason.ANSWERED_ELSEWHERE && live.connectedAtElapsed == null) {
+                    WatchEndReason.ANSWERED_ELSEWHERE
+                } else {
+                    endReason(event.endReason, live.direction)
+                }
+                val ended = end(live, reason, isEmergency)
+                if (live.returning && reason == WatchEndReason.ANSWERED_ELSEWHERE) {
+                    ended.copy(effects = ended.effects + WatchCallEffect.ReleaseMissed(live.remote))
+                } else {
+                    ended
+                }
+            }
             CallState.IDLE, CallState.INCOMING, CallState.RINGING, CallState.CONNECTING -> null
         }
     }
@@ -243,7 +262,7 @@ object WatchCallReducer {
             // The originate ring is the user's own call starting, never a missed call; nor is a move,
             // whose call was already answered on another device.
             val moving = call.movingFrom != null || call.movedHere
-            if (reason in MISSED && call.originate == null && !moving) effects += WatchCallEffect.PostMissed(call.remote, call.remoteName)
+            if (reason in MISSED && call.originate == null && !moving) effects += WatchCallEffect.PostMissed(call.remote, call.remoteName, call.returning)
             return WatchCallUpdate(ended, effects)
         }
         effects += WatchCallEffect.StopForeground
