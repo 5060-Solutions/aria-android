@@ -183,6 +183,9 @@ object WatchCallManager {
 
     // ── Incoming ────────────────────────────────────────────────────
 
+    /** Each call's push is handled once. */
+    private val pushGate = WatchPushGate()
+
     /** What to do with a call that may be a move: see [CallMovePolicy.decide]. */
     private fun moveDecision(moveId: String?): MoveDecision {
         val now = System.currentTimeMillis()
@@ -192,6 +195,11 @@ object WatchCallManager {
     /** A call push: ring first, then hand the push to the engine so it knows the call. Blocks; FCM's thread. */
     fun onPush(context: Context, incoming: CallPush) {
         init(context)
+        // A push delivered twice: the call was already rung, answered, turned away or ended here.
+        if (!pushGate.admit(incoming)) {
+            Log.i(TAG, "Ignoring a repeated push for a call already handled")
+            return
+        }
         // The PBX can send the INVITE for the watch's own "Move here" before the request's answer
         // (the move id) is back: wait a moment for it, so the move is answered with no ring.
         pullJob?.takeIf { it.isActive }?.let { inFlight ->

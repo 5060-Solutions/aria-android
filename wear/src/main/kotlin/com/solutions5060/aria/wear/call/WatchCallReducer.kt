@@ -87,15 +87,16 @@ object WatchCallReducer {
         val remote = push.originate?.to ?: CallPush.number(push.callerUri)
         val name = if (push.originate != null) null else push.callerName
         if (live != null) {
-            // One call at a time: the second caller hears busy and the user sees a missed call. A move
-            // is refused too, but its call goes on where it was: not a missed call.
+            // One call at a time: the second caller hears busy and the user sees a missed call ("while on
+            // another call" unless the call here was only ringing). A move is refused too, but its call goes
+            // on where it was: not a missed call.
             val busy = WatchCallEffect.RejectBusy(push.callToken)
             return WatchCallUpdate(
                 current,
                 if (push.moveId != null) {
                     listOf(busy)
                 } else {
-                    listOf(busy, WatchCallEffect.PostMissed(remote, name, returning = push.returning && push.originate == null, onAnotherCall = true))
+                    listOf(busy, WatchCallEffect.PostMissed(remote, name, returning = push.returning && push.originate == null, onAnotherCall = live.phase != WatchCallPhase.Ringing))
                 },
             )
         }

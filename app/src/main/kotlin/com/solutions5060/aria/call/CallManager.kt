@@ -384,6 +384,9 @@ object CallManager {
     /** Pushes already handled; a repeat for the same call must not ring, reject or log it again. */
     private val handledCallTokens = RecentCallTokens()
 
+    /** Ends reported for offered calls before their record existed; main thread only. */
+    private val earlyEnds = EarlyEnds()
+
     fun init(context: Context) {
         appContext = context.applicationContext
         com.solutions5060.aria.move.CallMoveCoordinator.init(appContext)
@@ -585,7 +588,11 @@ object CallManager {
         // Outgoing ids are chosen before dialling and incoming ids come from
         // the push, so every event can be matched; one without a match is
         // for some other call (or one already finished here).
-        val rec = CallWaiting.recordFor(info.callId, records.values, { it.callId }, { it.finished }) ?: return
+        val rec = CallWaiting.recordFor(info.callId, records.values, { it.callId }, { it.finished })
+        if (rec == null) {
+            rememberEarlyEnd(info)
+            return
+        }
 
         // A pull's far end is `*11`: it keeps the pulled call's party.
         if (rec.pullId == null) info.remoteName?.takeIf { it.isNotBlank() }?.let { rec.remoteName = it }
@@ -657,6 +664,32 @@ object CallManager {
         applyTelecom(rec, CallStateMapping.telecomUpdateFor(info.state, info.direction))
         publishAll()
     }
+
+    /**
+     * The engine ended an offered call this app has no record of at all yet: a call that ended before its
+     * offer was fetched, reported before Telecom created its connection. Kept, so its ring ends at once.
+     */
+    private fun rememberEarlyEnd(info: CallInfo) {
+        if (info.state != CallState.ENDED || info.direction != CallDirection.INBOUND) return
+        val token = EarlyEnds.tokenOf(info.callId) ?: return
+        if (records.values.any { it.callToken == token }) return
+        earlyEnds.put(
+            token,
+            CallStateMapping.endReasonForEngineEnd(
+                localHangupRequested = false,
+                wasAnswered = false,
+                direction = CallDirection.INBOUND,
+                coreReason = info.endReason,
+                cancelReason = info.cancelReason,
+            ),
+        )
+    }
+
+    /** Why [rec]'s call ended before it rang, when the engine already said (see [rememberEarlyEnd]); once. */
+    private fun earlyEndFor(rec: CallRecord): EndReason? =
+        rec.callToken?.takeIf { it.isNotEmpty() }?.let { earlyEnds.take(it) }?.also {
+            Log.i(TAG, "Incoming call ended before it rang: $it")
+        }
 
     /**
      * "Require encryption" is on and the call's media is not encrypted: stop
@@ -1017,6 +1050,7 @@ object CallManager {
             mainHandler.post {
                 val rec = createIncomingRecord(extras) ?: return@post
                 rec.audio = SpeakerFallback.routes(speaker = false)
+                earlyEndFor(rec)?.let { finish(rec, it); return@post }
                 showIncoming(rec)
             }
         }
@@ -1027,6 +1061,12 @@ object CallManager {
     fun onIncomingConnectionCreated(connection: AriaConnection, extras: Bundle?): Boolean {
         val rec = createIncomingRecord(extras ?: Bundle()) ?: return false
         rec.connection = connection
+        // Answered elsewhere (or the caller gave up) before the offer could be fetched: it never rings, and ends
+        // once Telecom has the connection (it is still being created here).
+        earlyEndFor(rec)?.let { reason ->
+            mainHandler.post { finish(rec, reason) }
+            return true
+        }
         val token = rec.callToken.orEmpty()
         if (com.solutions5060.aria.move.CallMoveCoordinator.mayWaitForMove(rec.remoteUri)) {
             // A move to this device is on its way and this call is from the
@@ -1097,7 +1137,10 @@ object CallManager {
             // a missed entry, and Telecom a failed connection (BUSY).
             // The originate ring is plumbing, never a missed call; a round of a call coming back is filed once.
             if (filesBusyMiss(extras, callerUri)) {
-                recordHistory(callerUri, callerName, CallDirection.INBOUND, System.currentTimeMillis(), 0, EndReason.MISSED, onAnotherCall = true)
+                recordHistory(
+                    callerUri, callerName, CallDirection.INBOUND, System.currentTimeMillis(), 0, EndReason.MISSED,
+                    onAnotherCall = CallWaiting.busyOnAnotherCall(uiStates()),
+                )
             }
             if (token.isNotEmpty()) rejectToken(token)
             return null
@@ -1278,8 +1321,15 @@ object CallManager {
                 mainHandler.post {
                     rec.answerInFlight = false
                     if (!rec.finished) {
-                        _error.value = Txt.get(R.string.call_err_answer_failed, "Failed to answer: %1\$s", e.message ?: e.javaClass.simpleName)
-                        finish(rec, EndReason.FAILED)
+                        // Answered on another device, or the caller gave up, as the user tapped Answer: the
+                        // gateway then refuses the accept, but the call ended for that reason, not this failure.
+                        val ended = CallStateMapping.endAfterFailedAnswer(rec.endedDuringAnswer, rec.deferredEndReason)
+                        if (ended != null) {
+                            finish(rec, ended)
+                        } else {
+                            _error.value = Txt.get(R.string.call_err_answer_failed, "Failed to answer: %1\$s", e.message ?: e.javaClass.simpleName)
+                            finish(rec, EndReason.FAILED)
+                        }
                     }
                 }
             }

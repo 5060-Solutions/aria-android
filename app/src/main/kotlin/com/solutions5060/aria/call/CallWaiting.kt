@@ -41,6 +41,14 @@ object CallWaiting {
     }
 
     /**
+     * Whether a call turned away busy came while the user was on another call (talking, holding, or
+     * placing one), so it is filed as "Missed while on another call". A caller turned away only because
+     * another call was still ringing here is a plain missed call: the user was on no call.
+     */
+    fun busyOnAnotherCall(calls: List<CallUiState>): Boolean =
+        calls.filter(::isLive).any { it.phase != CallPhase.INCOMING }
+
+    /**
      * Why a new outgoing call cannot be placed alongside [calls], or null when
      * it can. A second call is placed only from an answered call, so the
      * first is never left half set up.

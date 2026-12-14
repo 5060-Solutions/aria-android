@@ -1,5 +1,6 @@
 package com.solutions5060.aria.wear.call
 
+import com.solutions5060.aria.call.EndedBeforeOffer
 import com.solutions5060.aria.move.CallMovePolicy
 import com.solutions5060.aria.move.PendingMove
 import com.solutions5060.aria.watch.WatchCallTake
@@ -37,14 +38,18 @@ object WatchCallSteps {
 
     /**
      * What a failed hand-off of the push to the engine means for the ring. No offer
-     * (`CallFailed`) means the caller already hung up: a quiet missed call. Network
+     * (`CallFailed`) means the caller already hung up: a quiet missed call, unless the core
+     * says the call ended before its offer was fetched and reports the `Ended` itself. Network
      * trouble keeps ringing (answering tries again). Anything else ends with a reason.
      * The watch's own move ([accepting]) has no ring and no Answer to try again: network
      * trouble ends it too.
      */
-    fun pushFailure(callId: String, error: Throwable, accepting: Boolean = false): WatchCallEvent? = when (error) {
-        is MobileException.CallFailed -> WatchCallEvent.Engine(callId, CallState.ENDED, EndReason.CALLER_CANCELLED)
-        is MobileException.NetworkException, is MobileException.Timeout, is IOException ->
+    fun pushFailure(callId: String, error: Throwable, accepting: Boolean = false): WatchCallEvent? = when {
+        // The call ended before its offer was fetched: the core reports Ended with why (answered elsewhere,
+        // or the caller gave up), and that ends the ring.
+        EndedBeforeOffer.matches(error) -> null
+        error is MobileException.CallFailed -> WatchCallEvent.Engine(callId, CallState.ENDED, EndReason.CALLER_CANCELLED)
+        error is MobileException.NetworkException || error is MobileException.Timeout || error is IOException ->
             if (accepting) WatchCallEvent.Failed(WatchEndReason.NO_NETWORK) else null
         else -> WatchCallEvent.Failed(WatchEndReason.FAILED)
     }

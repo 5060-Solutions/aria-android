@@ -89,6 +89,24 @@ class WatchCallReducerTest {
     }
 
     @Test
+    fun aSecondPushWhileOneRingsIsAPlainMissedCall() {
+        // The user was on no call: only another ring was up.
+        val current = ringing()
+        val update = reduce(current, WatchCallEvent.Push(push("token2")))
+        assertEquals(current, update.call)
+        assertEquals(
+            listOf(WatchCallEffect.RejectBusy("token2"), WatchCallEffect.PostMissed("+13035550100", "Alex", onAnotherCall = false)),
+            update.effects,
+        )
+    }
+
+    @Test
+    fun aSecondPushWhilePlacingACallIsMissedWhileOnAnotherCall() {
+        val update = reduce(dialing(), WatchCallEvent.Push(push("token2")))
+        assertTrue(update.effects.filterIsInstance<WatchCallEffect.PostMissed>().single().onAnotherCall)
+    }
+
+    @Test
     fun duplicatePushIsDropped() {
         val first = ringing()
         val update = reduce(first, WatchCallEvent.Push(push()))
