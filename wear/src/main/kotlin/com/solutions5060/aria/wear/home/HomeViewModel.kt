@@ -22,6 +22,7 @@ import com.solutions5060.aria.wear.glance.LastMissed
 import com.solutions5060.aria.wear.glance.PrefsGlanceStore
 import com.solutions5060.aria.wear.glance.WatchGlance
 import com.solutions5060.aria.wear.recents.RecentCall
+import com.solutions5060.aria.wear.recents.PhoneRecents
 import com.solutions5060.aria.wear.recents.Recents
 import com.solutions5060.aria.wear.status.WatchLineStatus
 import com.solutions5060.aria.wear.status.WatchStatus
@@ -143,7 +144,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val repo = SelfServiceRepository(WatchApi.client(app), WatchApi.auth(app))
         val own = WatchAccountStore(app).extensionId().orEmpty()
-        return Recents.from(repo.serverCalls(limit = 50), own)
+        val calls = repo.serverCalls(limit = 50)
+        return Recents.from(calls, own, PhoneRecents.outcomes(app, calls))
     }
 
     private companion object {

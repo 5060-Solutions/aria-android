@@ -27,6 +27,9 @@
     <string name="wear_recents_missed">Perdida</string>
     <string name="wear_recents_incoming">Entrante</string>
     <string name="wear_recents_outgoing">Saliente</string>
+    <string name="wear_recents_answered_elsewhere">Contestada en otro dispositivo</string>
+    <string name="wear_recents_missed_on_another_call">Perdida durante otra llamada</string>
+    <string name="wear_recents_declined">Rechazada</string>
     <string name="wear_call">Llamar</string>
     <string name="wear_message">Mensaje</string>
     <string name="wear_keypad_delete">Borrar</string>

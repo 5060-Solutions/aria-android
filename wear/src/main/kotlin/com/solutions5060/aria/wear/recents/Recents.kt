@@ -1,6 +1,8 @@
 package com.solutions5060.aria.wear.recents
 
 import com.solutions5060.aria.pbx.ServerCall
+import com.solutions5060.aria.watch.RecentOutcome
+import com.solutions5060.aria.wear.R
 import java.net.URLDecoder
 import java.time.OffsetDateTime
 
@@ -15,10 +17,17 @@ data class RecentCall(
     val direction: RecentDirection,
     val missed: Boolean,
     val startedAt: String,
+    /** What the phone's History says about this call where it says more than the PBX's record; null to go by the record. */
+    val outcome: RecentOutcome? = null,
 )
 
 object Recents {
-    fun from(calls: List<ServerCall>, ownExtension: String): List<RecentCall> = calls.map { call ->
+    /**
+     * The PBX's records as the watch lists them. [outcomes] (record id to the phone's outcome,
+     * [PhoneRecents.outcomes]) relabels the records that are the phone's own calls; a record
+     * without one keeps its own label.
+     */
+    fun from(calls: List<ServerCall>, ownExtension: String, outcomes: Map<String, RecentOutcome> = emptyMap()): List<RecentCall> = calls.map { call ->
         val outgoing = when (call.direction) {
             "outbound" -> true
             "internal" -> userPart(call.fromUri) == ownExtension || call.fromNumber == ownExtension
@@ -29,15 +38,30 @@ object Recents {
         val user = userPart(uri)
         val cleaned = numberField?.let(::clean)?.ifEmpty { null }
         val dialable = (cleaned ?: user)?.takeUnless { it.equals("anonymous", ignoreCase = true) }
+        // Every outcome is about a call that rang the phone: an outgoing record is another call.
+        val outcome = if (outgoing) null else outcomes[call.id]
         RecentCall(
             id = call.id,
             name = if (outgoing) call.toName else call.fromName,
             number = cleaned ?: user ?: uri,
             dialable = dialable?.ifEmpty { null },
             direction = if (outgoing) RecentDirection.OUT else RecentDirection.IN,
-            missed = !outgoing && call.answeredAt == null && call.disposition != "answered",
+            missed = outcome?.missed ?: (!outgoing && call.answeredAt == null && call.disposition != "answered"),
             startedAt = call.startedAt,
+            outcome = outcome,
         )
+    }
+
+    /** The row's word for the call: the phone's History words for an outcome only the phone knows. */
+    fun kindLabel(call: RecentCall): Int = when (call.outcome) {
+        RecentOutcome.ANSWERED_ELSEWHERE -> R.string.wear_recents_answered_elsewhere
+        RecentOutcome.MISSED_ON_ANOTHER_CALL -> R.string.wear_recents_missed_on_another_call
+        RecentOutcome.DECLINED -> R.string.wear_recents_declined
+        null -> when {
+            call.missed -> R.string.wear_recents_missed
+            call.direction == RecentDirection.IN -> R.string.wear_recents_incoming
+            else -> R.string.wear_recents_outgoing
+        }
     }
 
     /** Missed inbound calls that started after [sinceIso] (all when null). */

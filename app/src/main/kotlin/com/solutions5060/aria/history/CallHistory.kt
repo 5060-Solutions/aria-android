@@ -8,6 +8,10 @@ import com.solutions5060.aria.R
 import com.solutions5060.aria.Txt
 import com.solutions5060.aria.call.CallerVerification
 import com.solutions5060.aria.call.EndReason
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.aria_mobile.CallDirection
@@ -175,6 +179,11 @@ object CallHistoryStore {
     @Volatile
     private var shared: SealedStringStore? = null
 
+    private val _changes = MutableStateFlow(0L)
+
+    /** Counts saves and clears, so others can follow the list (the watch's Recents). */
+    val changes: StateFlow<Long> = _changes.asStateFlow()
+
     private fun sealedStore(context: Context): SealedStringStore = shared ?: synchronized(this) {
         shared ?: run {
             val app = context.applicationContext
@@ -195,6 +204,7 @@ object CallHistoryStore {
 
     fun save(context: Context, history: List<CallHistoryEntry>) {
         sealedStore(context).write(CallHistoryRecorder.encode(history))
+        _changes.update { it + 1 }
     }
 
     @Synchronized
@@ -205,5 +215,6 @@ object CallHistoryStore {
     /** Forgets every call (sign-out: the next account must not see this one's calls). */
     fun clear(context: Context) {
         sealedStore(context).clear()
+        _changes.update { it + 1 }
     }
 }

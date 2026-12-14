@@ -12,7 +12,9 @@ import com.solutions5060.aria.AppScope
 import com.solutions5060.aria.call.CallManager
 import com.solutions5060.aria.call.CallPhase
 import com.solutions5060.aria.call.CallUiState
+import com.solutions5060.aria.history.CallHistoryStore
 import com.solutions5060.aria.move.CallMoveCoordinator
+import com.solutions5060.aria.service.EngineManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -25,7 +27,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * The phone's side of the watch link for calls and settings: "Move to watch", the call the
- * phone has now (for the watch's "Move here"), and the app language the watch follows.
+ * phone has now (for the watch's "Move here"), the app language the watch follows, and
+ * History's incoming calls for the watch's Recents.
  */
 object WatchHandoff {
     private const val TAG = "WatchHandoff"
@@ -87,6 +90,13 @@ object WatchHandoff {
         val app = context.applicationContext
         publishSettings(app)
         AppScope.scope.launch {
+            // History's incoming calls, whenever History changes, for the watch's Recents.
+            CallHistoryStore.changes
+                .map { withContext(Dispatchers.IO) { recentCalls(app) } }
+                .distinctUntilChanged()
+                .collect { put(app, WatchPaths.PHONE_RECENT_CALLS, it.toBytes()) }
+        }
+        AppScope.scope.launch {
             CallManager.calls
                 .map { calls -> phoneCall(calls) }
                 .distinctUntilChanged()
@@ -106,6 +116,21 @@ object WatchHandoff {
         val started = call.connectedAtElapsed?.let { System.currentTimeMillis() - (SystemClock.elapsedRealtime() - it) }
         // Rounded to the second, so the item is not rewritten for every state change of the same call.
         return PhoneCallState(true, null, call.remoteUri, call.remoteName, started?.let { it / 1000 * 1000 }, Build.MODEL.orEmpty())
+    }
+
+    /** History's incoming calls for the signed-in account; none while signed out. */
+    private fun recentCalls(context: Context): PhoneRecentCalls {
+        val credentials = EngineManager.savedCredentials(context)
+            ?: return PhoneRecentCalls("", "", emptyList())
+        val prefs = context.getSharedPreferences(EngineManager.PREFS_NAME, Context.MODE_PRIVATE)
+        val tenantDomain = prefs.getString("tenant_domain", "") ?: ""
+        val history = try {
+            CallHistoryStore.load(context)
+        } catch (e: Exception) {
+            Log.d(TAG, "History not read for the watch: ${e.javaClass.simpleName}")
+            emptyList()
+        }
+        return WatchRecentCalls.from(history, tenantDomain, credentials.username)
     }
 
     /** Tells the watch about the phone's call ([PhoneCallState.NONE] when there is none), for its "Move here". */

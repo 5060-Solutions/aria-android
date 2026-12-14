@@ -48,7 +48,8 @@ class RecentsViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val repo = SelfServiceRepository(WatchApi.client(app), WatchApi.auth(app))
         val own = WatchAccountStore(app).extensionId().orEmpty()
-        return Recents.from(repo.serverCalls(limit = LIMIT), own)
+        val calls = repo.serverCalls(limit = LIMIT)
+        return Recents.from(calls, own, PhoneRecents.outcomes(app, calls))
     }
 
     /** Opening the list means the missed calls were seen. */

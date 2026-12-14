@@ -36,6 +36,9 @@ object WatchPaths {
 
     /** Data item owned by the phone: [PhoneSettings] the watch follows (its app language). */
     const val PHONE_SETTINGS = "/aria/phone-settings"
+
+    /** Data item owned by the phone: [PhoneRecentCalls], its History's incoming calls for the watch's Recents. */
+    const val PHONE_RECENT_CALLS = "/aria/recent-calls"
 }
 
 /**
