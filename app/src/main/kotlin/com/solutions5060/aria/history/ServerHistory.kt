@@ -5,6 +5,7 @@ import android.util.Log
 import com.solutions5060.aria.pbx.SelfServiceRepository
 import com.solutions5060.aria.pbx.from
 import com.solutions5060.aria.pbx.ServerCall
+import com.solutions5060.aria.watch.RecentOutcomeMatch
 import java.time.OffsetDateTime
 import kotlin.math.abs
 
@@ -16,7 +17,7 @@ import kotlin.math.abs
 object ServerHistory {
 
     /** Two records of one call start within this much of each other. */
-    const val MATCH_WINDOW_MS = 90_000L
+    const val MATCH_WINDOW_MS = RecentOutcomeMatch.WINDOW_MS
 
     /** Cap on the merged list. */
     const val MAX_ENTRIES = 200
@@ -79,14 +80,8 @@ object ServerHistory {
         return result.sortedByDescending { it.timestamp }.take(MAX_ENTRIES)
     }
 
-    /** The digits/user part two records are compared on. */
-    fun partyKey(uriOrNumber: String): String {
-        val user = uriOrNumber.trim().removePrefix("sips:").removePrefix("sip:").removePrefix("tel:")
-            .substringBefore('@').substringBefore(';')
-        val digits = user.filter { it.isDigit() }
-        // Compare the national part of an E.164 number with a dialled one.
-        return if (digits.length >= 10) digits.takeLast(10) else user.lowercase()
-    }
+    /** The digits/user part two records are compared on; the watch compares on the same ([RecentOutcomeMatch]). */
+    fun partyKey(uriOrNumber: String): String = RecentOutcomeMatch.partyKey(uriOrNumber)
 
     private fun sameParty(a: CallHistoryEntry, b: CallHistoryEntry) = partyKey(a.remoteUri) == partyKey(b.remoteUri)
 

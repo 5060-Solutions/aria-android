@@ -16,6 +16,7 @@ import com.solutions5060.aria.service.EnginePrefs
 import com.solutions5060.aria.wear.WatchScope
 import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchApi
+import com.solutions5060.aria.wear.recents.PhoneRecents
 import com.solutions5060.aria.wear.recents.Recents
 import com.solutions5060.aria.wear.status.WatchLineStatus
 import com.solutions5060.aria.wear.status.WatchStatus
@@ -88,7 +89,8 @@ class AriaTileService : TileService() {
                 val recents by lazy {
                     val repo = SelfServiceRepository(WatchApi.client(context), WatchApi.auth(context))
                     val own = WatchAccountStore(context).extensionId().orEmpty()
-                    Recents.from(repo.serverCalls(limit = RECENT_CALLS), own)
+                    val calls = repo.serverCalls(limit = RECENT_CALLS)
+                    Recents.from(calls, own, PhoneRecents.outcomes(context, calls))
                 }
                 val refresher = GlanceRefresher(
                     store = store,

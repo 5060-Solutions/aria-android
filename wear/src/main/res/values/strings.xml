@@ -27,6 +27,9 @@
     <string name="wear_recents_missed">Missed</string>
     <string name="wear_recents_incoming">Incoming</string>
     <string name="wear_recents_outgoing">Outgoing</string>
+    <string name="wear_recents_answered_elsewhere">Answered elsewhere</string>
+    <string name="wear_recents_missed_on_another_call">Missed while on another call</string>
+    <string name="wear_recents_declined">Declined</string>
     <string name="wear_call">Call</string>
     <string name="wear_message">Message</string>
     <string name="wear_keypad_delete">Delete</string>

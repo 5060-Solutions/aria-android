@@ -27,6 +27,9 @@
     <string name="wear_recents_missed">Verpasst</string>
     <string name="wear_recents_incoming">Eingehend</string>
     <string name="wear_recents_outgoing">Ausgehend</string>
+    <string name="wear_recents_answered_elsewhere">Anderswo angenommen</string>
+    <string name="wear_recents_missed_on_another_call">Verpasst während eines anderen Anrufs</string>
+    <string name="wear_recents_declined">Abgelehnt</string>
     <string name="wear_call">Anrufen</string>
     <string name="wear_message">Nachricht</string>
     <string name="wear_keypad_delete">Löschen</string>

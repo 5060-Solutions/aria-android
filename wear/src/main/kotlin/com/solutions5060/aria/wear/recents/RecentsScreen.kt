@@ -73,11 +73,7 @@ private fun RecentRow(call: RecentCall, onOpenNumber: (String, String?) -> Unit)
         dialable == null -> stringResource(R.string.wear_unknown_caller)
         else -> PhoneFormat.display(call.number)
     }
-    val kind = when {
-        call.missed -> stringResource(R.string.wear_recents_missed)
-        call.direction == RecentDirection.IN -> stringResource(R.string.wear_recents_incoming)
-        else -> stringResource(R.string.wear_recents_outgoing)
-    }
+    val kind = stringResource(Recents.kindLabel(call))
     val icon = when {
         call.missed -> Icons.AutoMirrored.Filled.CallMissed
         call.direction == RecentDirection.IN -> Icons.AutoMirrored.Filled.CallReceived
