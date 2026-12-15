@@ -122,6 +122,12 @@ elif grep -q -i 'draft app' <<<"$out"; then
   echo "play-upload: Play only accepts a draft release until the app's first review; saving as draft"
   set_track draft
   out=$(commit)
+elif grep -q 'changesNotSentForReview' <<<"$out"; then
+  # After a rejection (or with managed publishing) Play will not send an
+  # API edit for review; it saves it and the review is sent from Play
+  # Console (Publishing overview > Send changes for review).
+  echo "play-upload: Play will not send this for review automatically; saved it, send it for review in Play Console"
+  out=$(api POST "$API/edits/$EDIT:commit?changesNotSentForReview=true")
 else
   echo "$out" >&2
   exit 1
