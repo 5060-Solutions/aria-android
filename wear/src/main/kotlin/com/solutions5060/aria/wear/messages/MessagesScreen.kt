@@ -107,6 +107,8 @@ fun MessagesContent(
                     AriaListRow(
                         title = PhoneFormat.display(c.remoteNumber),
                         subtitle = preview,
+                        // A preview: the next screen shows it whole.
+                        subtitlePreview = true,
                         onClick = { onOpenThread(item.didId, c.remoteNumber) },
                         leading = { ListAvatar(name = null, number = c.remoteNumber) },
                         unread = item.unread,
@@ -118,6 +120,8 @@ fun MessagesContent(
                     AriaListRow(
                         title = name,
                         subtitle = stringResource(R.string.wear_messages_chat_preview, peer.lastBody),
+                        // A preview: the next screen shows it whole.
+                        subtitlePreview = true,
                         onClick = { onOpenChat(peer.extensionId) },
                         leading = { ListAvatar(name = peer.name, number = peer.number) },
                         unread = item.unread,

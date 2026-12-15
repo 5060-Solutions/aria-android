@@ -150,6 +150,8 @@ dependencies {
     implementation(libs.wear.compose.navigation)
     implementation(libs.compose.material.icons.extended)
     debugImplementation(libs.wear.compose.ui.tooling)
+    // The debug screen gallery draws the tile too, for screenshots.
+    debugImplementation(libs.wear.tiles.renderer)
 
     implementation(libs.activity.compose)
     // Firebase and Play services bring in Fragment 1.1 transitively; permission requests through

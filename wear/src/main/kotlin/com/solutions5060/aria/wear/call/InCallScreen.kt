@@ -222,13 +222,17 @@ private fun ControlsPane(
                 CallerName(IncomingCallNotification.title(context, call), Modifier.weight(1f, fill = false))
                 Spacer(Modifier.height(2.dp))
                 when {
-                    call.movedHere -> MovedChip(
-                        stringResource(R.string.wear_moved_from, call.movingFrom?.ifBlank { null } ?: stringResource(R.string.wear_another_device)),
-                    )
+                    call.movedHere -> {
+                        val from = call.movingFrom?.ifBlank { null } ?: stringResource(R.string.wear_another_device)
+                        MovedChip(stringResource(R.string.wear_moved_from, from), short = from)
+                    }
                     call.remoteName != null && call.originate == null -> CallSubline(PhoneFormat.display(call.remote))
                 }
             }
-            Spacer(Modifier.height(if (small) 4.dp else 8.dp))
+            Spacer(Modifier.height(if (small) 2.dp else 8.dp))
+            // 48 dp on a 41 mm round (still the minimum touch target), so the name keeps two lines
+            // at the largest font size.
+            val buttonSize = if (small) 48.dp else 52.dp
             Row(horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 8.dp)) {
                 RoundIconButton(
                     icon = if (call.muted) Icons.Filled.MicOff else Icons.Filled.Mic,
@@ -236,18 +240,21 @@ private fun ControlsPane(
                     onClick = { actions.setMuted(!call.muted) },
                     checked = call.muted,
                     enabled = answered,
+                    size = buttonSize,
                 )
                 RoundIconButton(
                     icon = Icons.Filled.Dialpad,
                     contentDescription = stringResource(R.string.wear_keypad),
                     onClick = onKeypad,
                     enabled = active,
+                    size = buttonSize,
                 )
                 RoundIconButton(
                     icon = Icons.Filled.MoreHoriz,
                     contentDescription = stringResource(R.string.wear_more),
                     onClick = onMore,
                     enabled = answered,
+                    size = buttonSize,
                 )
             }
         }

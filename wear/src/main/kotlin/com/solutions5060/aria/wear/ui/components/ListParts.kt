@@ -60,7 +60,8 @@ fun StateNote(text: String, onTap: (() -> Unit)? = null, error: Boolean = false)
         modifier = Modifier
             .fillMaxWidth()
             .let { if (onTap != null) it.clickable { onTap() } else it }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            // Wide side padding: as the list's first item it sits where the round is narrowest.
+            .padding(horizontal = 14.dp, vertical = 4.dp),
         style = MaterialTheme.typography.bodyMedium,
         color = if (error) scheme.error else scheme.onSurface,
         textAlign = TextAlign.Center,

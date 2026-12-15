@@ -1,16 +1,23 @@
 package com.solutions5060.aria.wear.ui.components
 
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import com.solutions5060.aria.wear.ui.WrapText
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -60,12 +67,15 @@ import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.IconButton
 import androidx.wear.compose.material3.IconButtonDefaults
+import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
 import androidx.wear.compose.material3.timeTextCurvedText
 import com.solutions5060.aria.wear.R
+import com.solutions5060.aria.wear.ui.FitText
+import com.solutions5060.aria.wear.ui.fitsOneLine
 import com.solutions5060.aria.wear.ui.theme.AriaWearColors
 
 /**
@@ -84,14 +94,23 @@ fun AriaScreen(
     // A screen title takes the clock's place at the top (as in the approved mockups); screens
     // without one show the time.
     val timeText: @Composable () -> Unit = { AriaTimeText(title) }
+    // The curved text grows with the user's font size but the scaffold's top padding does not: at
+    // the largest size the first item would touch it, so the list starts lower by the difference.
+    val curveGrowth = CURVED_TEXT_HEIGHT * (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
     val list: @Composable BoxScope.(PaddingValues) -> Unit = { padding ->
         // The scaffold's padding scales with the screen (192 dp and 227 dp rounds alike) and
         // already reserves room for the curved text and the edge button. ScalingLazyColumn's
         // default rotary behavior stays on, so the crown scrolls the list.
+        val direction = LocalLayoutDirection.current
         ScalingLazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = padding,
+            contentPadding = PaddingValues(
+                start = padding.calculateStartPadding(direction),
+                top = padding.calculateTopPadding() + curveGrowth,
+                end = padding.calculateEndPadding(direction),
+                bottom = padding.calculateBottomPadding(),
+            ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
             content = content,
@@ -103,6 +122,9 @@ fun AriaScreen(
         ScreenScaffold(scrollState = listState, timeText = timeText, content = list)
     }
 }
+
+/** About the height of the curved text at the default font size. */
+private val CURVED_TEXT_HEIGHT = 24.dp
 
 /** The curved text at the top of a screen: [title] when given, else the time. */
 @Composable
@@ -187,14 +209,36 @@ fun AriaEdgeButton(
         if (danger) {
             Icon(icon ?: Icons.Filled.CallEnd, contentDescription = text, modifier = Modifier.size(26.dp))
         } else {
-            if (icon != null) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-                Box(Modifier.width(6.dp))
-            }
-            Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            EdgeButtonLabel(text, icon)
         }
     }
 }
+
+/**
+ * The edge button's label, never cut: the icon and the text when both fit the button's width, the
+ * text alone when only it fits, and the icon alone (the text as its spoken label) when even the
+ * text does not, as at the largest system font size on a 41 mm round. The text shrinks to 12 sp
+ * at most before it gives way to the icon.
+ */
+@Composable
+private fun EdgeButtonLabel(text: String, icon: ImageVector?) {
+    BoxWithConstraints(contentAlignment = Alignment.Center) {
+        val style = LocalTextStyle.current
+        val width = maxWidth
+        when {
+            icon != null && fitsOneLine(text, style, width - EDGE_ICON - EDGE_GAP) -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(EDGE_ICON))
+                Box(Modifier.width(EDGE_GAP))
+                FitText(text, style = style)
+            }
+            icon == null || fitsOneLine(text, style, width) -> FitText(text, style = style)
+            else -> Icon(icon, contentDescription = text, modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+private val EDGE_ICON = 20.dp
+private val EDGE_GAP = 6.dp
 
 /** How long the edge button is held before it counts as a long press. */
 private const val LONG_PRESS_MS = 500L
@@ -236,7 +280,9 @@ fun InitialsAvatar(name: String?, number: String, size: Dp = 32.dp, emphasized: 
 
 /**
  * A dark list row: optional [leading] and [trailing] slots around a title (bold with a dot when
- * [unread]) and a 12 sp subtitle. Titles take one line and end in an ellipsis ([titleMaxLines] for more).
+ * [unread]) and a 12 sp subtitle. Both take one line at the default font size and wrap at larger
+ * ones (a long name, or a number at the largest system font size), so neither is cut; only past
+ * [titleMaxLines] and three subtitle lines does a line end in an ellipsis (a preview's sooner).
  */
 @Composable
 fun AriaListRow(
@@ -249,8 +295,10 @@ fun AriaListRow(
     titleColor: Color = MaterialTheme.colorScheme.onSurface,
     selected: Boolean = false,
     modifier: Modifier = Modifier,
-    /** One line (ellipsized) in lists; two where the whole title matters more than the list's rhythm. */
-    titleMaxLines: Int = 1,
+    /** The most lines the title wraps to (shrinking to 12 sp first) before it ends in an ellipsis. */
+    titleMaxLines: Int = 3,
+    /** The subtitle previews longer content (a message, a transcript): it keeps to [PREVIEW_LINES] and ends in an ellipsis. */
+    subtitlePreview: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     Button(
@@ -271,13 +319,11 @@ fun AriaListRow(
         }
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                WrapText(
                     text = title,
                     color = titleColor,
-                    fontSize = 14.sp,
-                    fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
+                    style = LocalTextStyle.current.merge(fontSize = 14.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium),
                     maxLines = titleMaxLines,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (unread) {
@@ -295,8 +341,9 @@ fun AriaListRow(
                     text = subtitle,
                     color = scheme.onSurfaceVariant,
                     fontSize = 12.sp,
-                    maxLines = 1,
+                    maxLines = if (subtitlePreview) PREVIEW_LINES else 3,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = if (subtitlePreview) Modifier.testTag(PREVIEW_TAG) else Modifier,
                 )
             }
         }
@@ -306,6 +353,12 @@ fun AriaListRow(
         }
     }
 }
+
+/** Lines of a list row's preview (a message, a transcript): it ends in an ellipsis, as the next screen shows it whole. */
+const val PREVIEW_LINES = 2
+
+/** Test tag of a list row's preview, the one text that may end in an ellipsis. */
+const val PREVIEW_TAG = "preview"
 
 enum class RoundStyle { Tonal, Primary, Danger }
 
@@ -349,50 +402,54 @@ fun RoundIconButton(
 
 /**
  * A 52 dp round shortcut with a [label] beneath and a count badge at the top right when
- * [badge] is above zero. The accessibility label includes the count.
+ * [badge] is above zero. The accessibility label includes the count. The label keeps to
+ * [labelWidth] (shrinking to 12 sp at most), so three shortcuts share a row evenly; the caller
+ * checks that it fits (see [fitsOneLine]).
  */
 @Composable
-fun BadgedShortcut(icon: ImageVector, label: String, badge: Int, onClick: () -> Unit) {
+fun BadgedShortcut(icon: ImageVector, label: String, badge: Int, labelWidth: Dp, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val description = if (badge > 0) {
-        stringResource(R.string.wear_shortcut_badge_description, label, badge)
-    } else {
-        label
-    }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
-            RoundIconButton(icon = icon, contentDescription = description, onClick = onClick)
-            if (badge > 0) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .widthIn(min = 18.dp)
-                        .height(18.dp)
-                        .clip(CircleShape)
-                        .background(scheme.primary)
-                        .padding(horizontal = 4.dp)
-                        .clearAndSetSemantics {},
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (badge > 99) "99+" else badge.toString(),
-                        color = scheme.onPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                    )
-                }
-            }
+            RoundIconButton(icon = icon, contentDescription = shortcutDescription(label, badge), onClick = onClick)
+            if (badge > 0) CountBadge(badge, Modifier.align(Alignment.TopEnd))
         }
-        Text(
+        FitText(
             text = label,
             color = scheme.onSurfaceVariant,
-            fontSize = 12.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clearAndSetSemantics {},
+            style = LocalTextStyle.current.merge(fontSize = 12.sp),
+            modifier = Modifier.width(labelWidth).clearAndSetSemantics {},
         )
     }
 }
 
+/** "Voicemail, 2 new", or the bare label when there is nothing new. */
+@Composable
+fun shortcutDescription(label: String, badge: Int): String =
+    if (badge > 0) stringResource(R.string.wear_shortcut_badge_description, label, badge) else label
+
+/** The green count of a shortcut ("99+" past 99); silent, as the shortcut's label says the count. */
+@Composable
+fun CountBadge(badge: Int, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .widthIn(min = 18.dp)
+            // At least 18 dp: the count's line grows with the user's font size.
+            .heightIn(min = 18.dp)
+            .clip(CircleShape)
+            .background(scheme.primary)
+            .padding(horizontal = 4.dp)
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = if (badge > 99) "99+" else badge.toString(),
+            color = scheme.onPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+    }
+}

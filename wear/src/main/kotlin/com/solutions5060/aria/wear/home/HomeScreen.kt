@@ -39,6 +39,12 @@ import com.solutions5060.aria.wear.ui.components.AriaEdgeButton
 import com.solutions5060.aria.wear.ui.components.AriaListRow
 import com.solutions5060.aria.wear.ui.components.AriaScreen
 import com.solutions5060.aria.wear.ui.components.BadgedShortcut
+import com.solutions5060.aria.wear.ui.components.CountBadge
+import com.solutions5060.aria.wear.ui.components.shortcutDescription
+import com.solutions5060.aria.wear.ui.fitsOneLine
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.text.font.FontWeight
@@ -87,17 +93,14 @@ fun HomeScreen(
             }
         }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                BadgedShortcut(Icons.Filled.History, stringResource(R.string.wear_home_recents), state.glance.missedCalls) {
-                    onOpen(Routes.RECENTS)
-                }
-                BadgedShortcut(Icons.Filled.Voicemail, stringResource(R.string.wear_home_voicemail), state.glance.unreadVoicemail) {
-                    onOpen(Routes.VOICEMAIL)
-                }
-                BadgedShortcut(Icons.Filled.Message, stringResource(R.string.wear_home_messages), state.glance.unreadMessages) {
-                    onOpen(Routes.MESSAGES)
-                }
-            }
+            Shortcuts(
+                listOf(
+                    Shortcut(Icons.Filled.History, stringResource(R.string.wear_home_recents), state.glance.missedCalls, Routes.RECENTS),
+                    Shortcut(Icons.Filled.Voicemail, stringResource(R.string.wear_home_voicemail), state.glance.unreadVoicemail, Routes.VOICEMAIL),
+                    Shortcut(Icons.Filled.Message, stringResource(R.string.wear_home_messages), state.glance.unreadMessages, Routes.MESSAGES),
+                ),
+                onOpen = onOpen,
+            )
         }
         // The company directory, when the PBX serves one.
         if (company) {
@@ -129,6 +132,46 @@ fun HomeScreen(
     }
 }
 
+private class Shortcut(val icon: ImageVector, val label: String, val badge: Int, val route: String)
+
+/**
+ * The three counted shortcuts: round buttons side by side with their names beneath when every
+ * name fits its third of the row (12 sp at the least), else full-width rows with the count at the
+ * end, as at the largest system font size or with longer names ("Nachrichten").
+ */
+@Composable
+private fun Shortcuts(shortcuts: List<Shortcut>, onOpen: (String) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val slot = maxWidth / shortcuts.size
+        val style = MaterialTheme.typography.bodySmall
+        val fits = shortcuts.all { fitsOneLine(it.label, style, slot - SHORTCUT_LABEL_MARGIN) }
+        if (fits) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                shortcuts.forEach {
+                    BadgedShortcut(it.icon, it.label, it.badge, labelWidth = slot - SHORTCUT_LABEL_MARGIN) { onOpen(it.route) }
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                shortcuts.forEach {
+                    val description = shortcutDescription(it.label, it.badge)
+                    AriaListRow(
+                        title = it.label,
+                        subtitle = null,
+                        onClick = { onOpen(it.route) },
+                        leading = { RowIcon(it.icon) },
+                        trailing = if (it.badge > 0) ({ CountBadge(it.badge) }) else null,
+                        modifier = Modifier.semantics { contentDescription = description },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Space kept between two shortcut names. */
+private val SHORTCUT_LABEL_MARGIN = 4.dp
+
 private fun forwardingText(summary: ForwardingSummary): Int = when (summary) {
     ForwardingSummary.DND -> R.string.wear_home_forwarding_dnd
     ForwardingSummary.ALWAYS -> R.string.wear_home_forwarding_always
@@ -158,13 +201,14 @@ private fun MoveHereRow(caller: String, device: String, onClick: () -> Unit) {
                 stringResource(R.string.wear_home_move_here),
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = if (device.isBlank()) caller else stringResource(R.string.wear_home_move_here_from, caller, device),
                 fontSize = 12.sp,
-                maxLines = 2,
+                // Four lines: a long name and the device at the largest font size.
+                maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
             )
         }

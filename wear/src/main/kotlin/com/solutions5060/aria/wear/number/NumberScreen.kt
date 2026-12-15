@@ -63,7 +63,7 @@ fun NumberScreen(
             CallerName(if (name.isNullOrEmpty()) formatted else name, Modifier.weight(1f, fill = false))
             if (!name.isNullOrEmpty()) CallSubline(formatted)
             if (onMessage != null) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(if (small) 2.dp else 4.dp))
                 CompactButton(
                     onClick = onMessage,
                     colors = ButtonDefaults.filledTonalButtonColors(

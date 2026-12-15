@@ -1,5 +1,6 @@
 package com.solutions5060.aria.wear.forwarding
 
+import com.solutions5060.aria.wear.ui.WrapText
 import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
@@ -102,13 +103,9 @@ fun ForwardingContent(
                 enabled = state.dnd != null && !state.busy,
                 modifier = Modifier.fillMaxWidth(),
                 icon = { Icon(Icons.Filled.DoNotDisturbOn, contentDescription = null, modifier = Modifier.size(24.dp)) },
-                label = { Text(stringResource(R.string.wear_dnd), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                label = { WrapText(stringResource(R.string.wear_dnd)) },
                 secondaryLabel = {
-                    Text(
-                        stringResource(if (state.dnd == true) R.string.wear_dnd_on_summary else R.string.wear_forward_off),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    WrapText(stringResource(if (state.dnd == true) R.string.wear_dnd_on_summary else R.string.wear_forward_off))
                 },
             )
         }
@@ -160,9 +157,9 @@ private fun ForwardRow(
         toggleContentDescription = title,
         enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
-        // The title may wrap at a word ("Always / forward") but is never cut; the destination keeps to one
-        // line and ends in an ellipsis (the picker shows it whole). The split button has no icon slot,
-        // so the icon leads the label.
+        // The title and the destination wrap (up to three lines each, shrinking to 12 sp if they must,
+        // for the largest system font size on a 41 mm round) rather than being cut. The split button has no icon slot, so the
+        // icon leads the label.
         label = {
             // A 41 mm screen has no room for the icon beside the switch: the title would break mid-word.
             if (LocalConfiguration.current.screenWidthDp >= 200) {
@@ -170,11 +167,9 @@ private fun ForwardRow(
                 Spacer(Modifier.width(8.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
+                WrapText(title)
+                WrapText(
                     secondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
