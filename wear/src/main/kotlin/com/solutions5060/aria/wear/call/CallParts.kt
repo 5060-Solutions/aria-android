@@ -1,5 +1,6 @@
 package com.solutions5060.aria.wear.call
 
+import com.solutions5060.aria.wear.ui.WrapText
 import com.solutions5060.aria.wear.directory.rememberWatchPhoto
 import com.solutions5060.aria.directory.DirectoryEntry
 import androidx.compose.ui.layout.ContentScale
@@ -33,6 +34,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.wear.compose.material3.LocalTextStyle
+import com.solutions5060.aria.wear.ui.FitText
+import com.solutions5060.aria.wear.ui.fitsOneLine
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -69,7 +76,8 @@ fun CallerName(name: String, modifier: Modifier = Modifier, maxSize: TextUnit = 
             fontSize = maxSize,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
-            lineHeight = 1.18.em,
+            // Tight enough that two lines at 12 sp fit the call screens at the largest font size.
+            lineHeight = 1.1.em,
         ),
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
@@ -131,22 +139,34 @@ fun CallAvatar(
     }
 }
 
-/** The green "Moved from Pixel 9 Pro" chip of a call this watch pulled. */
+/**
+ * The green "Moved from Pixel 9 Pro" chip of a call this watch pulled. When [text] does not fit on
+ * one line (the largest system font size on a 41 mm round), it shows [short] (the device alone,
+ * after the move icon) and still says [text] to a screen reader.
+ */
 @Composable
-fun MovedChip(text: String) {
+fun MovedChip(text: String, short: String = text) {
     val scheme = MaterialTheme.colorScheme
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(scheme.primaryContainer)
-            .padding(horizontal = 8.dp, vertical = 1.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.SwapVert, contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.size(14.dp))
-        Box(Modifier.width(4.dp))
-        Text(text, color = scheme.onPrimaryContainer, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    BoxWithConstraints(contentAlignment = Alignment.Center) {
+        val style = LocalTextStyle.current.merge(fontSize = 12.sp)
+        val shown = if (short == text || fitsOneLine(text, style, maxWidth - CHIP_CHROME)) text else short
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .background(scheme.primaryContainer)
+                .padding(horizontal = 8.dp, vertical = 1.dp)
+                .clearAndSetSemantics { contentDescription = text },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.SwapVert, contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.size(14.dp))
+            Box(Modifier.width(4.dp))
+            FitText(shown, style = style, color = scheme.onPrimaryContainer)
+        }
     }
 }
+
+/** The chip's padding and icon around its text. */
+private val CHIP_CHROME = 8.dp + 14.dp + 4.dp + 8.dp
 
 fun deviceIcon(kind: DeviceKind): ImageVector = when (kind) {
     DeviceKind.WATCH -> Icons.Filled.Watch
@@ -157,7 +177,7 @@ fun deviceIcon(kind: DeviceKind): ImageVector = when (kind) {
 
 /**
  * A full-width list row for the call screens: an icon, a title (two lines at most) and a 12 sp
- * subtitle. [emphasized] fills it green (the one-tap move, the remembered Talk on choice);
+ * subtitle (three at most). [emphasized] fills it green (the one-tap move, the remembered Talk on choice);
  * a disabled row stays readable (at least 4.5:1) rather than fading out.
  */
 @Composable
@@ -192,13 +212,14 @@ fun CallRow(
             Box(Modifier.width(10.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Text(title, color = tint, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            WrapText(title, color = tint, style = LocalTextStyle.current.merge(fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 2)
             if (subtitle != null) {
                 Text(
                     subtitle,
                     color = if (!enabled) scheme.outline else if (emphasized) content else scheme.onSurfaceVariant,
                     fontSize = 12.sp,
-                    maxLines = 2,
+                    // Three lines: a reason ("Desk phone isn't available right now") at the largest font size.
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

@@ -56,6 +56,8 @@ private fun VoicemailRow(message: VoicemailMessage, onOpen: (String) -> Unit) {
     AriaListRow(
         title = callerLabel(message),
         subtitle = "${VoicemailJson.displayDuration(message.durationSecs)} · $detail",
+        // A preview: the next screen shows it whole.
+        subtitlePreview = true,
         onClick = { onOpen(message.id) },
         leading = { ListAvatar(name = null, number = target.orEmpty()) },
         unread = !message.read,

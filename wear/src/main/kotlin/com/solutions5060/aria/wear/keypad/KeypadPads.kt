@@ -1,5 +1,7 @@
 package com.solutions5060.aria.wear.keypad
 
+import com.solutions5060.aria.wear.ui.fitsOneLine
+import androidx.wear.compose.material3.LocalTextStyle
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -127,6 +129,9 @@ fun DialPad(
     }
 }
 
+/** The widest the call keypad's top line can be inside the ring on a 41 mm round. */
+private val HINT_WIDTH = 80.dp
+
 /**
  * The call keypad (DTMF): the ring, with "Keypad · <timer>", the digits sent, Close and End in
  * the middle. Each tone goes out on lift.
@@ -142,11 +147,16 @@ fun DtmfPad(
     val scheme = MaterialTheme.colorScheme
     RingKeypad(onKey = onKey) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            // "Keypad · 1:27", or the timer alone where that does not fit the ring's middle (the
+            // largest font size on a 41 mm round).
+            val full = stringResource(R.string.wear_keypad_timer, timerText)
+            val style = LocalTextStyle.current.merge(fontSize = 12.sp)
             Text(
-                text = stringResource(R.string.wear_keypad_timer, timerText),
-                fontSize = 12.sp,
+                text = if (fitsOneLine(full, style, HINT_WIDTH)) full else timerText,
+                style = style,
                 color = scheme.onSurfaceVariant,
                 maxLines = 1,
+                modifier = Modifier.widthIn(max = HINT_WIDTH),
             )
             Text(
                 text = sent,

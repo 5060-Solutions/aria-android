@@ -6,6 +6,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.wear.compose.material3.AppScaffold
+import android.widget.FrameLayout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.wear.protolayout.DeviceParametersBuilders
+import androidx.wear.protolayout.LayoutElementBuilders
+import androidx.wear.tiles.renderer.TileRenderer
+import com.solutions5060.aria.wear.glance.AriaTileLayout
 import com.solutions5060.aria.messaging.Conversation
 import com.solutions5060.aria.messaging.DeliveryStatus
 import com.solutions5060.aria.messaging.MessageThread
@@ -70,6 +79,7 @@ import com.solutions5060.aria.wear.voicemail.VoicemailState
  * Debug builds only: draws one real screen with made-up data so it can be screenshotted on an
  * emulator without a phone or a PBX. Start it from the shell:
  * `adb shell am start -n com.solutions5060.aria/com.solutions5060.aria.wear.debug.ScreenGalleryActivity --es screen home`.
+ * "tile" and "tile_setup" draw the tile through the tile renderer.
  */
 class ScreenGalleryActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,7 +88,11 @@ class ScreenGalleryActivity : ComponentActivity() {
         setContent {
             WearTheme {
                 // The call screens are drawn by the call activity, outside the app scaffold.
-                if (screen in CALL_SCREENS) CallScreen(screen) else AppScaffold { Screen(screen) }
+                when (screen) {
+                    in CALL_SCREENS -> CallScreen(screen)
+                    in TILE_SCREENS -> Tile(screen)
+                    else -> AppScaffold { Screen(screen) }
+                }
             }
         }
     }
@@ -129,6 +143,32 @@ class ScreenGalleryActivity : ComponentActivity() {
             "moving_here_failed" -> MovingHereScreen(take = TAKE, failed = true, onTryAgain = {}, onClose = {})
             else -> IncomingCallScreen(call = RINGING, onAnswer = {}, onDecline = {})
         }
+    }
+
+    /** The tile as the system draws it, at this screen's size and font scale. */
+    @Composable
+    private fun Tile(screen: String) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context ->
+                FrameLayout(context).also { parent ->
+                    val config = context.resources.configuration
+                    val device = DeviceParametersBuilders.DeviceParameters.Builder()
+                        .setScreenWidthDp(config.screenWidthDp)
+                        .setScreenHeightDp(config.screenHeightDp)
+                        .setScreenDensity(context.resources.displayMetrics.density)
+                        .setFontScale(config.fontScale)
+                        .setScreenShape(
+                            if (config.isScreenRound) DeviceParametersBuilders.SCREEN_SHAPE_ROUND else DeviceParametersBuilders.SCREEN_SHAPE_RECT,
+                        )
+                        .build()
+                    val status = if (screen == "tile_setup") WatchLineStatus.UNPAIRED else WatchLineStatus.READY
+                    val layout = LayoutElementBuilders.Layout.fromLayoutElement(AriaTileLayout.build(context, device, TILE_GLANCE, status))
+                    TileRenderer(context, ContextCompat.getMainExecutor(context)) {}
+                        .inflateAsync(layout, AriaTileLayout.resources("gallery"), parent)
+                }
+            },
+        )
     }
 
     /** Stands in for the call: a nearby phone and a desk phone to move to, and nothing sent. */
@@ -296,6 +336,10 @@ class ScreenGalleryActivity : ComponentActivity() {
 
     private companion object {
         const val EXTRA_SCREEN = "screen"
+
+        val TILE_SCREENS = setOf("tile", "tile_setup")
+
+        val TILE_GLANCE = WatchGlance(unreadVoicemail = 1, missedCalls = 12, unreadMessages = 3)
 
         val CALL_SCREENS = setOf(
             "incoming", "incoming_moving", "incall", "incall_muted", "incall_volume", "incall_more",

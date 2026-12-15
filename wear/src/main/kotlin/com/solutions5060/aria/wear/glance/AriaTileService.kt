@@ -72,7 +72,7 @@ class AriaTileService : TileService() {
         requestParams: RequestBuilders.ResourcesRequest,
     ): ListenableFuture<ResourceBuilders.Resources> =
         SuspendToFutureAdapter.launchFuture(Dispatchers.Main.immediate) {
-            ResourceBuilders.Resources.Builder().setVersion(RESOURCES_VERSION).build()
+            AriaTileLayout.resources(RESOURCES_VERSION)
         }
 
     private fun refreshInBackground(context: Context) {
@@ -121,7 +121,8 @@ class AriaTileService : TileService() {
 
     private companion object {
         const val TAG = "AriaTileService"
-        const val RESOURCES_VERSION = "1"
+        // "2": the count icons.
+        const val RESOURCES_VERSION = "2"
         const val FRESHNESS_MILLIS = 900_000L
         const val REFRESH_TIMEOUT_MILLIS = 8_000L
         const val RECENT_CALLS = 50
