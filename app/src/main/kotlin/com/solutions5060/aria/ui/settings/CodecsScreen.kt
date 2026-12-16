@@ -42,6 +42,7 @@ private fun description(codec: AudioCodec): Int = when (codec) {
     AudioCodec.PCMU -> R.string.codec_pcmu_desc
     AudioCodec.PCMA -> R.string.codec_pcma_desc
     AudioCodec.G729 -> R.string.codec_g729_desc
+    AudioCodec.G722 -> R.string.codec_g722_desc
 }
 
 /**

@@ -102,6 +102,7 @@
     <string name="codec_opus_desc">Wideband, best quality, adapts to the network</string>
     <string name="codec_pcmu_desc">Standard telephone quality (North America)</string>
     <string name="codec_pcma_desc">Standard telephone quality (international)</string>
+    <string name="codec_g722_desc">Wideband voice at 64 kbps</string>
     <string name="codec_g729_desc">Low bandwidth, lower quality</string>
 
     <!-- Calls -->

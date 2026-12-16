@@ -73,6 +73,7 @@
     <string name="codec_opus_desc">Banda ancha, la mejor calidad, se adapta a la red</string>
     <string name="codec_pcmu_desc">Calidad telefónica estándar (Norteamérica)</string>
     <string name="codec_pcma_desc">Calidad telefónica estándar (internacional)</string>
+    <string name="codec_g722_desc">Voz de banda ancha a 64 kbps</string>
     <string name="codec_g729_desc">Poco ancho de banda, menor calidad</string>
     <string name="call_dropped_connection_lost">Llamada cortada: se perdió la conexión</string>
     <string name="diag_title">Diagnóstico de conexión</string>

@@ -73,6 +73,7 @@
     <string name="codec_opus_desc">Large bande, meilleure qualité, s\'adapte au réseau</string>
     <string name="codec_pcmu_desc">Qualité téléphonique standard (Amérique du Nord)</string>
     <string name="codec_pcma_desc">Qualité téléphonique standard (international)</string>
+    <string name="codec_g722_desc">Voix à large bande à 64 kbit/s</string>
     <string name="codec_g729_desc">Faible bande passante, qualité moindre</string>
     <string name="call_dropped_connection_lost">Appel interrompu – connexion perdue</string>
     <string name="diag_title">Diagnostic de connexion</string>

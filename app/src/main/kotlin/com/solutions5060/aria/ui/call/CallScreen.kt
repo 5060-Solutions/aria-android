@@ -1210,6 +1210,7 @@ internal fun codecDisplayName(sdp: String): String = when (sdp.lowercase()) {
     "pcma" -> "G.711 A-law"
     "g729" -> "G.729"
     "g722" -> "G.722"
+    "g722" -> "G.722"
     else -> sdp
 }
 

@@ -2446,7 +2446,7 @@ public interface AriaMobileEngineInterface {
     /**
      * Start recording a connected call to a new WAV file at `path`
      * (replaced if it exists): 16-bit PCM mono at the call's codec rate
-     * (8000 Hz, or 48000 Hz for Opus), the far end and this end mixed, plus
+     * (8000 Hz, 16000 Hz for G.722 or 48000 Hz for Opus), the far end and this end mixed, plus
      * the other far end while the call is in a conference. Held time is
      * recorded as silence. Reports the call with `recording` true. Throws
      * `InvalidState` for an unknown, ringing or already recorded call, and
@@ -3645,7 +3645,7 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     /**
      * Start recording a connected call to a new WAV file at `path`
      * (replaced if it exists): 16-bit PCM mono at the call's codec rate
-     * (8000 Hz, or 48000 Hz for Opus), the far end and this end mixed, plus
+     * (8000 Hz, 16000 Hz for G.722 or 48000 Hz for Opus), the far end and this end mixed, plus
      * the other far end while the call is in a conference. Held time is
      * recorded as silence. Reports the call with `recording` true. Throws
      * `InvalidState` for an unknown, ringing or already recorded call, and
@@ -5840,7 +5840,8 @@ enum class AudioCodec {
     PCMU,
     PCMA,
     OPUS,
-    G729;
+    G729,
+    G722;
 
     
 

@@ -14,6 +14,16 @@ class CodecOrderTest {
     }
 
     @Test
+    fun g722CanFollowOpusAndStaysOffForSavedPreferencesUntilEnabled() {
+        val old = CodecOrder.decode("OPUS:1,PCMU:1,PCMA:0,G729:0")
+        assertEquals(listOf(AudioCodec.OPUS, AudioCodec.PCMU), CodecOrder.offered(old))
+        val order = CodecOrder.setEnabled(CodecOrder.move(old, 4, -3), AudioCodec.G722, true)
+        val loaded = CodecOrder.decode(CodecOrder.encode(order))
+        assertEquals(listOf(AudioCodec.OPUS, AudioCodec.G722, AudioCodec.PCMU), CodecOrder.offered(loaded))
+        assertEquals("G.722", CodecPreferences.labelForSdp("G722"))
+    }
+
+    @Test
     fun movingIsClamped() {
         assertEquals(listOf(AudioCodec.PCMU, AudioCodec.OPUS, AudioCodec.PCMA), CodecOrder.offered(CodecOrder.move(d, 1, -1)))
         assertEquals(d, CodecOrder.move(d, 0, -1))
@@ -38,6 +48,6 @@ class CodecOrderTest {
         assertEquals(d, CodecOrder.decode("OPUS:0,PCMU:0"))
         val partial = CodecOrder.decode("PCMA:1,NOPE:1,PCMA:0")
         assertEquals(listOf(AudioCodec.PCMA), CodecOrder.offered(partial))
-        assertEquals(4, partial.size)
+        assertEquals(5, partial.size)
     }
 }

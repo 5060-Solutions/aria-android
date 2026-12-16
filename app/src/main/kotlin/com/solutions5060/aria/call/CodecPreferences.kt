@@ -15,12 +15,13 @@ data class CodecSetting(val codec: AudioCodec, val enabled: Boolean)
 /** Pure ordering rules for the codec list; unit-tested. */
 object CodecOrder {
 
-    /** The core's default order (Opus, PCMU, PCMA); G.729 is available but off. */
+    /** The core's default order (Opus, PCMU, PCMA); G.722 and G.729 are opt-in. */
     val DEFAULT: List<CodecSetting> = listOf(
         CodecSetting(AudioCodec.OPUS, true),
         CodecSetting(AudioCodec.PCMU, true),
         CodecSetting(AudioCodec.PCMA, true),
         CodecSetting(AudioCodec.G729, false),
+        CodecSetting(AudioCodec.G722, false),
     )
 
     /** Moves the codec at [index] by [delta] places, clamped to the list. */
@@ -103,6 +104,7 @@ object CodecPreferences {
         "pcma" -> label(AudioCodec.PCMA)
         "opus" -> label(AudioCodec.OPUS)
         "g729" -> label(AudioCodec.G729)
+        "g722" -> label(AudioCodec.G722)
         else -> sdpName
     }
 
@@ -112,5 +114,6 @@ object CodecPreferences {
         AudioCodec.PCMU -> "G.711 µ-law"
         AudioCodec.PCMA -> "G.711 A-law"
         AudioCodec.G729 -> "G.729"
+        AudioCodec.G722 -> "G.722"
     }
 }

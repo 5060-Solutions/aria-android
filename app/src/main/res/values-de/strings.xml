@@ -73,6 +73,7 @@
     <string name="codec_opus_desc">Breitband, beste Qualität, passt sich dem Netz an</string>
     <string name="codec_pcmu_desc">Standard-Telefonqualität (Nordamerika)</string>
     <string name="codec_pcma_desc">Standard-Telefonqualität (international)</string>
+    <string name="codec_g722_desc">Breitbandtelefonie mit 64 kbit/s</string>
     <string name="codec_g729_desc">Geringe Bandbreite, geringere Qualität</string>
     <string name="call_dropped_connection_lost">Anruf abgebrochen – Verbindung verloren</string>
     <string name="diag_title">Verbindungsdiagnose</string>

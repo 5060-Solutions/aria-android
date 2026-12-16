@@ -79,6 +79,13 @@ Native Android softphone built with Jetpack Compose, Android Telecom ConnectionS
 - **On-device transcription** -- opt-in, with transcripts encrypted at rest (arm64 builds with `AI=1`)
 - **Splash and icon** -- AndroidX Splash Screen API; adaptive icon with monochrome (themed) layer
 
+## Audio codecs
+
+Opus, G.711 µ-law and G.711 A-law are enabled by default. To add G.722
+wideband audio, enable it in the codec settings and move it below Opus.
+G.722 uses 16 kHz audio with an 8 kHz RTP clock. Existing codec choices
+stay in place after an upgrade. G.729 is also available on compatible routes.
+
 ## One-to-one video
 
 Video is off by default. Turn on **Video calls** in Settings → Advanced and use the video
