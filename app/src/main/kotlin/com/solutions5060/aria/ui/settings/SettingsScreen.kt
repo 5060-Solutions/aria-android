@@ -85,6 +85,7 @@ import com.solutions5060.aria.ui.theme.Sizes
 import com.solutions5060.aria.ui.theme.Spacing
 import com.solutions5060.aria.ui.theme.ThemeMode
 import com.solutions5060.aria.ui.theme.UiPreferences
+import com.solutions5060.aria.video.VideoOptions
 import kotlinx.coroutines.launch
 
 private const val PREFS_NAME = "aria_prefs"
@@ -426,6 +427,19 @@ fun SettingsScreen(
                 leading = { RowIcon(AriaIcons.Palette) },
             )
             SettingsRow.CODECS -> CodecsRow(onOpen = onOpenCodecs)
+            SettingsRow.VIDEO_CALLS -> {
+                var enabled by remember { mutableStateOf(VideoOptions.enabled(context)) }
+                AriaSwitchRow(
+                    headline = stringResource(R.string.video_calls),
+                    supporting = stringResource(R.string.video_explain),
+                    checked = enabled,
+                    onCheckedChange = {
+                        VideoOptions.setEnabled(context, it)
+                        enabled = it
+                    },
+                    leading = { RowIcon(AriaIcons.Video) },
+                )
+            }
             SettingsRow.TRANSPORT -> AriaListItem(
                 headline = stringResource(R.string.ui_connection_transport),
                 supporting = "${sipTransport.uppercase()} · $sipPort",

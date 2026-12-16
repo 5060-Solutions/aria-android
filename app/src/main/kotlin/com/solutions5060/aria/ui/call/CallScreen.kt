@@ -94,6 +94,8 @@ import com.solutions5060.aria.call.AudioRouteOption
 import com.solutions5060.aria.call.AudioRouteType
 import com.solutions5060.aria.call.CallManager
 import com.solutions5060.aria.call.CallPhase
+import com.solutions5060.aria.video.VideoOptions
+import com.solutions5060.aria.video.CallVideoTile
 import com.solutions5060.aria.call.CallStateMapping
 import com.solutions5060.aria.call.CallUiState
 import com.solutions5060.aria.call.CallWaiting
@@ -136,6 +138,7 @@ import kotlinx.coroutines.launch
 /** Everything the call screen can ask for. Every action names the call shown when it was tapped. */
 data class CallActions(
     val onAnswer: () -> Unit = {},
+    val onAnswerVideo: () -> Unit = {},
     val onDecline: () -> Unit = {},
     val onEndAndAnswer: () -> Unit = {},
     val onHangup: () -> Unit = {},
@@ -254,6 +257,7 @@ fun CallScreen(
     // Near the ear on the earpiece the screen goes dark, so a cheek cannot press End or Mute.
     ProximityScreenOffEffect(ProximityScreenOff.wanted(phase == CallPhase.ACTIVE, call.audio.current?.type, keypadOpen = showKeypad) && !Fixtures.active)
     val incoming = phase == CallPhase.INCOMING
+    val offerVideo = incoming && call.videoOffered && context.otherCalls.isEmpty()
 
     var elapsed by remember { mutableLongStateOf(0L) }
     LaunchedEffect(call.connectedAtElapsed, phase) {
@@ -521,7 +525,13 @@ fun CallScreen(
                 Spacer(Modifier.height(Spacing.xl))
                 AnimatedVisibility(showAvatar, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CallerAvatar(call, animate = incoming)
+                        if (showAvatar && !showKeypad && context.movingTo == null &&
+                            VideoOptions.eligible(call, context.otherCalls.isEmpty())
+                        ) {
+                            CallVideoTile(requireNotNull(call.callId), actions.onHangup)
+                        } else {
+                            CallerAvatar(call, animate = incoming)
+                        }
                         Spacer(Modifier.height(Spacing.lg))
                     }
                 }
@@ -695,6 +705,14 @@ fun CallScreen(
                         .testTag(HoldTags.STILL_ON_HOLD),
                 )
             }
+            if (offerVideo) {
+                AriaButton(
+                    text = stringResource(R.string.video_answer),
+                    onClick = actions.onAnswerVideo,
+                    style = AriaButtonStyle.Standard,
+                    modifier = Modifier.padding(bottom = Spacing.md),
+                )
+            }
             AnimatedContent(
                 targetState = when {
                     incoming && context.otherCalls.isNotEmpty() -> BottomMode.Waiting
@@ -705,7 +723,7 @@ fun CallScreen(
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "callActions",
             ) { mode ->
-                BottomActions(mode, actions)
+                BottomActions(mode, actions, offerVideo)
             }
         }
         if (landscape) {
@@ -1405,7 +1423,7 @@ private fun ReconnectingStatus(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BottomActions(mode: BottomMode, actions: CallActions) {
+private fun BottomActions(mode: BottomMode, actions: CallActions, offerVideo: Boolean) {
     when (mode) {
         BottomMode.Incoming -> Row(
             Modifier.fillMaxWidth(),
@@ -1420,8 +1438,8 @@ private fun BottomActions(mode: BottomMode, actions: CallActions) {
             CallActionButton(
                 kind = CallActionKind.Answer,
                 onClick = actions.onAnswer,
-                contentDescription = stringResource(R.string.ui_call_answer),
-                label = stringResource(R.string.ui_call_answer),
+                contentDescription = stringResource(if (offerVideo) R.string.video_audio else R.string.ui_call_answer),
+                label = stringResource(if (offerVideo) R.string.video_audio else R.string.ui_call_answer),
             )
         }
         BottomMode.Waiting -> Row(
@@ -1680,6 +1698,7 @@ fun ManagedCallScreen(call: CallUiState) {
         },
         actions = CallActions(
             onAnswer = { CallManager.answerByKey(key) },
+            onAnswerVideo = { CallManager.answerByKey(key, video = true) },
             onDecline = { CallManager.rejectByKey(key) },
             onEndAndAnswer = { CallManager.endOthersAndAnswer(key) },
             onHangup = { CallManager.hangup(key) },

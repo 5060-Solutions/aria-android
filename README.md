@@ -79,6 +79,25 @@ Native Android softphone built with Jetpack Compose, Android Telecom ConnectionS
 - **On-device transcription** -- opt-in, with transcripts encrypted at rest (arm64 builds with `AI=1`)
 - **Splash and icon** -- AndroidX Splash Screen API; adaptive icon with monochrome (themed) layer
 
+## One-to-one video
+
+Video is off by default. Turn on **Video calls** in Settings → Advanced and use the video
+button on the keypad or choose a video answer inside the app. Ordinary
+answers keep the call audio-only. Both phones and any anchoring PBX relay
+must agree on video. An audio-only answer keeps the voice call connected.
+
+**Preview camera** opens a local preview after permission. Only **Share
+video** sends camera frames. **Stop video**, dismissing the panel, hold
+and leaving the foreground stop sharing. Returning to the call needs a
+new Share action. Check the encryption label on the video panel.
+
+CameraX and MediaCodec handle H.264 constrained baseline at level 3.1 and VP8 when the device has compatible encoders and decoders. The camera targets 640 × 360 or 360 × 640 at up to 24 fps.
+Build with the matching `aria-mobile-core` video revision and regenerate
+bindings and native libraries together. For example, from this checkout
+run `RUST_DIR=../aria-mobile-core-video AI=0 ./build-rust.sh debug`.
+
+`CodecPictureTest` exercises both codecs in portrait and landscape. `PreviewConsentTest` uses the emulator camera to check local preview, sharing and stopping. Use a physical phone to measure heat and battery.
+
 ## Requirements
 
 - Android SDK 36 (minSdk 26 / Android 8.0+)
@@ -249,7 +268,7 @@ app/src/main/kotlin/com/solutions5060/aria/
 | `INTERNET` | SIP/RTP network traffic |
 | `RECORD_AUDIO` | Microphone for calls (asked before the first call) |
 | `READ_CONTACTS` | Contacts screen (asked on the Contacts tab) |
-| `CAMERA` | Provisioning QR scanner (asked when scanning) |
+| `CAMERA` | Provisioning QR scanner and local video preview, requested when you choose either action |
 | `MANAGE_OWN_CALLS` | Self-managed ConnectionService |
 | `FOREGROUND_SERVICE_PHONE_CALL` / `FOREGROUND_SERVICE_MICROPHONE` | Active call service |
 | `POST_NOTIFICATIONS` | Incoming call notifications (asked after sign-in, with the reason) |

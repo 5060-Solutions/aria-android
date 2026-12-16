@@ -241,7 +241,7 @@
     <string name="ui_primer_notifications">Notifications</string>
     <string name="ui_primer_notifications_body">To ring for incoming calls and show the call you\'re on.</string>
     <string name="ui_primer_camera">Camera</string>
-    <string name="ui_primer_camera_body">To scan the setup QR code. Nothing is recorded.</string>
+    <string name="ui_primer_camera_body">Scan the setup QR code or preview your camera for optional video calls. Sharing starts only when you choose it.</string>
     <string name="ui_primer_contacts">Contacts (later)</string>
     <string name="ui_primer_contacts_body">Asked when you first open Contacts, to show names for numbers.</string>
 
@@ -251,7 +251,7 @@
     <string name="ui_qr_close">Close scanner</string>
     <string name="ui_qr_flashlight">Flashlight</string>
     <string name="ui_qr_camera_title">Camera access needed</string>
-    <string name="ui_qr_camera_body">Aria uses the camera only to read the setup QR code. Allow it in Settings, or set up with a link or by hand.</string>
+    <string name="ui_qr_camera_body">Allow camera access in Settings to scan the setup QR code, or set up with a link or by hand.</string>
     <string name="ui_qr_open_settings">Open settings</string>
     <string name="ui_qr_confirm_title">Sign in with this code?</string>
     <string name="ui_qr_confirm_body">Only continue if you trust where this QR code came from.</string>

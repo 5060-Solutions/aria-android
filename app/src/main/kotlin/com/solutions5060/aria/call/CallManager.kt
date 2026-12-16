@@ -11,6 +11,9 @@ import android.telecom.DisconnectCause
 import android.telecom.TelecomManager
 import android.util.Log
 import android.widget.Toast
+import com.solutions5060.aria.video.VideoCodecs
+import com.solutions5060.aria.video.VideoOffers
+import com.solutions5060.aria.video.VideoOptions
 import com.solutions5060.aria.AppScope
 import com.solutions5060.aria.R
 import com.solutions5060.aria.Txt
@@ -133,6 +136,8 @@ data class CallUiState(
      * can place that call. It rings as "Your call to …" and, once answered, reads as a call to it.
      */
     val originateTo: String? = null,
+    val videoOffered: Boolean = false,
+    val videoRequested: Boolean = false,
 ) {
     /** The contact's name, else the company directory's, else the name the network sent, else the user part of the URI. */
     val displayName: String
@@ -246,6 +251,7 @@ object CallManager {
         val callToken: String? = null,
     ) {
         var callId: String? = null
+        var videoRequested = false
         var connection: AriaConnection? = null
         var phase: CallPhase = if (direction == CallDirection.INBOUND) CallPhase.INCOMING else CallPhase.CONNECTING
         var muted = false
@@ -392,6 +398,14 @@ object CallManager {
         com.solutions5060.aria.hold.HoldForMeCoordinator.init(appContext)
     }
 
+    private val videoOffers = VideoOffers()
+
+    private fun CallRecord.offeredVideo() = videoOffers.available(
+        callToken,
+        phase == CallPhase.INCOMING && !finished && !returning && originateTo == null &&
+            movingFrom == null && holdReturnId == null && pullId == null,
+    )
+
     /** `X-Aria-Move` per offered call token (null: the offer carried none). */
     private val offerMoveIds = java.util.concurrent.ConcurrentHashMap<String, String>()
 
@@ -500,8 +514,13 @@ object CallManager {
         }
 
         override fun onIncomingCall(offer: CallOffer) {
-            // The push already reported this call to Telecom; the offer only
-            // fills in a display name the push may not have carried.
+            // Codec discovery runs off the UI thread and only for opted-in video offers.
+            val video = if ("m=video " in offer.sdpOffer && VideoOptions.enabled(appContext) &&
+                offer.moveId.isNullOrEmpty() && offer.holdReturnId.isNullOrEmpty() &&
+                offer.returning == null && offer.originate == null
+            ) {
+                uniffi.aria_mobile.offeredVideoCodecs(offer.sdpOffer).filter { it in VideoCodecs.supported }
+            } else emptyList()
             offer.moveId?.takeIf { it.isNotEmpty() }?.let { offerMoveIds[offer.callToken] = it }
             com.solutions5060.aria.originate.OriginatePush.fromOffer(offer.originate)?.let { offerOriginates[offer.callToken] = it }
             val holdId = offer.holdReturnId?.takeIf { it.isNotEmpty() }
@@ -510,6 +529,7 @@ object CallManager {
                 offerHoldReturns[offer.callToken] = com.solutions5060.aria.hold.HoldReturnPush(holdId, holdName)
             }
             mainHandler.post {
+                videoOffers.update(offer.callToken, video)
                 val rec = records.values.firstOrNull { it.callToken == offer.callToken } ?: return@post
                 if (rec.originateTo == null && rec.remoteName.isNullOrBlank() && !offer.callerName.isNullOrBlank()) {
                     rec.remoteName = offer.callerName
@@ -538,6 +558,7 @@ object CallManager {
                     if (rec.incomingShown && rec.phase == CallPhase.INCOMING && !rec.finished) showIncoming(rec)
                 }
                 applyMoveDecision(rec)
+                publishAll()
             }
         }
 
@@ -757,7 +778,7 @@ object CallManager {
      * Starts an outgoing call through Telecom. Returns a user-facing error, or
      * null when the call is under way.
      */
-    fun placeCall(context: Context, number: String): String? {
+    fun placeCall(context: Context, number: String, video: Boolean = false): String? {
         // Before anything else, including the two-call limit: an emergency
         // number always reaches the native dialer, never the gateway.
         if (EmergencyRouting.isEmergency(number)) {
@@ -782,6 +803,7 @@ object CallManager {
         )
         // Known before dialling, so hangup(id) works at any point, even before
         // makeCallWithId runs (it then never dials).
+        rec.videoRequested = video && liveRecords().isEmpty() && VideoOptions.enabled(context) && VideoOptions.dialable(number)
         rec.callId = newOutgoingCallId()
         rec.contactName = ContactNames.nameFor(appContext, sipUri)
         rec.company = com.solutions5060.aria.directory.CompanyDirectory.match(appContext, sipUri)
@@ -926,6 +948,7 @@ object CallManager {
         val callId = rec.callId ?: return
         // Hold the call already up while this one rings, as a phone does; the
         // core would only hold it once this call is answered.
+        val requestVideo = rec.videoRequested && liveRecords().size == 1 && VideoOptions.enabled(appContext)
         val toHold = liveRecords()
             .filter { it !== rec && it.connectedAtElapsed != null && !it.onHold }
             .mapNotNull { it.callId }
@@ -945,6 +968,8 @@ object CallManager {
                 val pullId = rec.pullId
                 if (pullId != null) {
                     engine.pullCall(callId, pullId, credentials, emptyList())
+                } else if (requestVideo && VideoCodecs.supported.isNotEmpty()) {
+                    engine.makeVideoCallWithId(callId, uri, credentials, emptyList(), VideoCodecs.supported)
                 } else {
                     engine.makeCallWithId(callId, uri, credentials, emptyList())
                 }
@@ -1239,8 +1264,8 @@ object CallManager {
     }
 
     /** Answer the ringing call with record [key] (the one the screen showed). */
-    fun answerByKey(key: String) {
-        records[key]?.let { answer(it) }
+    fun answerByKey(key: String, video: Boolean = false) {
+        records[key]?.let { answer(it, video) }
     }
 
     /** Telecom (a headset, a watch, the car) answered [connection]. */
@@ -1255,9 +1280,14 @@ object CallManager {
         answer(rec)
     }
 
-    private fun answer(rec: CallRecord) {
+    private fun answer(rec: CallRecord, video: Boolean = false) {
         if (rec.phase != CallPhase.INCOMING || rec.finished) return
         val token = rec.callToken ?: return
+        val codecs = if (video && liveRecords().size == 1 && VideoOptions.enabled(appContext)) {
+            rec.offeredVideo()
+        } else emptyList()
+        rec.videoRequested = codecs.isNotEmpty()
+        videoOffers.forget(token)
         cancelRingTimeout(rec)
         rec.phase = CallPhase.CONNECTING
         syncIncomingNotifier()
@@ -1289,7 +1319,10 @@ object CallManager {
                     return@execute
                 }
                 // An empty codec list defers to the engine's preferences.
-                val info = EngineManager.withAuthRetry(appContext) { engine.acceptIncomingCall(token, emptyList()) }
+                val info = EngineManager.withAuthRetry(appContext) {
+                    if (codecs.isEmpty()) engine.acceptIncomingCall(token, emptyList())
+                    else engine.acceptVideoCall(token, emptyList(), codecs)
+                }
                 mainHandler.post {
                     rec.answerInFlight = false
                     rec.accepted = true
@@ -1897,6 +1930,7 @@ object CallManager {
     private fun finish(rec: CallRecord, reason: EndReason, quiet: Boolean = false) {
         if (rec.finished) return
         rec.finished = true
+        videoOffers.forget(rec.callToken)
         rec.reconnecting = false
         if (reason == EndReason.MOVED) rec.moved = true
         if (reason == EndReason.NO_MEDIA) rec.stayedElsewhere = true
@@ -2109,6 +2143,8 @@ object CallManager {
         joinedAtMillis = joinedAtMillis,
         callerVerification = callerVerification,
         originateTo = originateTo,
+        videoOffered = offeredVideo().isNotEmpty() && VideoOptions.enabled(appContext),
+        videoRequested = videoRequested,
     )
 
     /**

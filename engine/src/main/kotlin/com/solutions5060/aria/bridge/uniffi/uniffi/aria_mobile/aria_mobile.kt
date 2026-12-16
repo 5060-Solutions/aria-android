@@ -825,6 +825,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aria_mobile_core_checksum_func_new_outgoing_call_id(
     ): Int
+    external fun uniffi_aria_mobile_core_checksum_func_offered_video_codecs(
+    ): Int
     external fun uniffi_aria_mobile_core_checksum_func_provision_preview(
     ): Int
     external fun uniffi_aria_mobile_core_checksum_func_provision_redeem(
@@ -832,6 +834,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aria_mobile_core_checksum_func_shutdown_runtime(
     ): Int
     external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_accept_incoming_call(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_accept_video_call(
     ): Int
     external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_available(
     ): Int
@@ -897,6 +901,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call_with_id(
     ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_video_call_with_id(
+    ): Int
     external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_notify_network_change(
     ): Int
     external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_pull_call(
@@ -938,6 +944,20 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_alert_token(
     ): Int
     external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_push_token(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_ariamobileengine_video_session(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_videosession_info(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_videosession_receive_frame(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_videosession_request_keyframe(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_videosession_send_frame(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_videosession_set_sending(
+    ): Int
+    external fun uniffi_aria_mobile_core_checksum_method_videosession_take_keyframe_request(
     ): Int
     external fun uniffi_aria_mobile_core_checksum_constructor_ariamobileengine_new(
     ): Int
@@ -989,6 +1009,8 @@ internal object UniffiLib {
     external fun uniffi_aria_mobile_core_fn_constructor_ariamobileengine_new(`gatewayConfig`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_incoming_call(`ptr`: Long,`callToken`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_video_call(`ptr`: Long,`callToken`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,`videoCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer,
     ): RustBuffer.ByValue
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_available(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
@@ -1054,6 +1076,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call_with_id(`ptr`: Long,`callId`: RustBuffer.ByValue,`uri`: RustBuffer.ByValue,`credentials`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_make_video_call_with_id(`ptr`: Long,`callId`: RustBuffer.ByValue,`uri`: RustBuffer.ByValue,`credentials`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,`videoCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer,
+    ): RustBuffer.ByValue
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_notify_network_change(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_pull_call(`ptr`: Long,`callId`: RustBuffer.ByValue,`pullCallId`: RustBuffer.ByValue,`credentials`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1096,6 +1120,24 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_update_push_token(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`newToken`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_video_session(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer,
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_clone_videosession(`handle`: Long,uniffi_out_err: Pointer,
+    ): Long
+    external fun uniffi_aria_mobile_core_fn_free_videosession(`handle`: Long,uniffi_out_err: Pointer,
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_videosession_info(`ptr`: Long,uniffi_out_err: Pointer,
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_videosession_receive_frame(`ptr`: Long,uniffi_out_err: Pointer,
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_method_videosession_request_keyframe(`ptr`: Long,uniffi_out_err: Pointer,
+    ): Unit
+    external fun uniffi_aria_mobile_core_fn_method_videosession_send_frame(`ptr`: Long,`data`: RustBuffer.ByValue,`captureTimeUs`: Long,uniffi_out_err: Pointer,
+    ): Byte
+    external fun uniffi_aria_mobile_core_fn_method_videosession_set_sending(`ptr`: Long,`enabled`: Byte,uniffi_out_err: Pointer,
+    ): Byte
+    external fun uniffi_aria_mobile_core_fn_method_videosession_take_keyframe_request(`ptr`: Long,uniffi_out_err: Pointer,
+    ): Byte
     external fun uniffi_aria_mobile_core_fn_init_callback_vtable_mobileeventhandler(`vtable`: UniffiVTableCallbackInterfaceMobileEventHandler,
     ): Unit
     external fun uniffi_aria_mobile_core_fn_init_callback_vtable_platformaudiobridge(`vtable`: UniffiVTableCallbackInterfacePlatformAudioBridge,
@@ -1105,6 +1147,8 @@ internal object UniffiLib {
     external fun uniffi_aria_mobile_core_fn_func_is_emergency_number(`dial`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_aria_mobile_core_fn_func_new_outgoing_call_id(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aria_mobile_core_fn_func_offered_video_codecs(`sdp`: RustBuffer.ByValue,uniffi_out_err: Pointer,
     ): RustBuffer.ByValue
     external fun uniffi_aria_mobile_core_fn_func_provision_preview(`link`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1240,6 +1284,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aria_mobile_core_checksum_func_new_outgoing_call_id() and 0xFFFF) != 37587) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aria_mobile_core_checksum_func_offered_video_codecs() and 0xFFFF) != 30551) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aria_mobile_core_checksum_func_provision_preview() and 0xFFFF) != 37414) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1250,6 +1297,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_accept_incoming_call() and 0xFFFF) != 47765) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_accept_video_call() and 0xFFFF) != 56460) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_ai_available() and 0xFFFF) != 24487) {
@@ -1348,6 +1398,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_call_with_id() and 0xFFFF) != 34753) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_make_video_call_with_id() and 0xFFFF) != 61218) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_notify_network_change() and 0xFFFF) != 35585) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1409,6 +1462,27 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_update_push_token() and 0xFFFF) != 64747) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aria_mobile_core_checksum_method_ariamobileengine_video_session() and 0xFFFF) != 18408) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aria_mobile_core_checksum_method_videosession_info() and 0xFFFF) != 63729) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aria_mobile_core_checksum_method_videosession_receive_frame() and 0xFFFF) != 36715) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aria_mobile_core_checksum_method_videosession_request_keyframe() and 0xFFFF) != 25038) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aria_mobile_core_checksum_method_videosession_send_frame() and 0xFFFF) != 59321) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aria_mobile_core_checksum_method_videosession_set_sending() and 0xFFFF) != 2941) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aria_mobile_core_checksum_method_videosession_take_keyframe_request() and 0xFFFF) != 38160) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aria_mobile_core_checksum_constructor_ariamobileengine_new() and 0xFFFF) != 48090) {
@@ -1874,6 +1948,25 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     }
 }
 
+/**
+ * @suppress
+ */
+public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
+    override fun read(buf: ByteBuffer): ByteArray {
+        val len = buf.getInt()
+        val byteArr = ByteArray(len)
+        buf.get(byteArr)
+        return byteArr
+    }
+    override fun allocationSize(value: ByteArray): ULong {
+        return 4UL + value.size.toULong()
+    }
+    override fun write(value: ByteArray, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        buf.put(value)
+    }
+}
+
 
 // This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
@@ -1995,6 +2088,12 @@ public interface AriaMobileEngineInterface {
      * are already live (see `get_calls`); the call stays offered.
      */
     fun `acceptIncomingCall`(`callToken`: kotlin.String, `preferredCodecs`: List<AudioCodec>): CallInfo
+
+    /**
+     * Answer a video offer after explicit user approval. Unsupported video
+     * is rejected independently and audio can still connect.
+     */
+    fun `acceptVideoCall`(`callToken`: kotlin.String, `preferredCodecs`: List<AudioCodec>, `videoCodecs`: List<VideoCodec>): CallInfo
     
     fun `aiAvailable`(): kotlin.Boolean
     
@@ -2233,6 +2332,12 @@ public interface AriaMobileEngineInterface {
     fun `makeCallWithId`(`callId`: kotlin.String, `uri`: kotlin.String, `credentials`: SipCredentials, `preferredCodecs`: List<AudioCodec>): CallInfo
     
     /**
+     * Offer video for this call only. Pass platform-supported encoders
+     * and decoders in preference order. The existing methods are audio-only.
+     */
+    fun `makeVideoCallWithId`(`callId`: kotlin.String, `uri`: kotlin.String, `credentials`: SipCredentials, `preferredCodecs`: List<AudioCodec>, `videoCodecs`: List<VideoCodec>): CallInfo
+
+    /**
      * Notify the core of a network path change: Wi-Fi/cellular switch, a
      * new IP, back online, and on returning to the foreground. Returns at
      * once; recovery runs in the background (README "Network changes"):
@@ -2450,6 +2555,11 @@ public interface AriaMobileEngineInterface {
      */
     fun `updatePushToken`(`deviceId`: kotlin.String, `newToken`: kotlin.String)
     
+    /**
+     * Present only on a connected call that negotiated a video track.
+     */
+    fun `videoSession`(`callId`: kotlin.String): VideoSession?
+
     companion object
 }
 
@@ -2608,6 +2718,27 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
         
         FfiConverterString.lower(`callToken`),
         FfiConverterSequenceTypeAudioCodec.lower(`preferredCodecs`),_status)
+}
+    }
+    )
+    }
+
+
+
+    /**
+     * Answer a video offer after explicit user approval. Unsupported video
+     * is rejected independently and audio can still connect.
+     */
+    @Throws(MobileException::class)override fun `acceptVideoCall`(`callToken`: kotlin.String, `preferredCodecs`: List<AudioCodec>, `videoCodecs`: List<VideoCodec>): CallInfo {
+            return FfiConverterTypeCallInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_video_call(
+        it,
+
+        FfiConverterString.lower(`callToken`),
+        FfiConverterSequenceTypeAudioCodec.lower(`preferredCodecs`),
+        FfiConverterSequenceTypeVideoCodec.lower(`videoCodecs`),_status)
 }
     }
     )
@@ -3238,6 +3369,29 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
 
     
     /**
+     * Offer video for this call only. Pass platform-supported encoders
+     * and decoders in preference order. The existing methods are audio-only.
+     */
+    @Throws(MobileException::class)override fun `makeVideoCallWithId`(`callId`: kotlin.String, `uri`: kotlin.String, `credentials`: SipCredentials, `preferredCodecs`: List<AudioCodec>, `videoCodecs`: List<VideoCodec>): CallInfo {
+            return FfiConverterTypeCallInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_make_video_call_with_id(
+        it,
+
+        FfiConverterString.lower(`callId`),
+        FfiConverterString.lower(`uri`),
+        FfiConverterTypeSipCredentials.lower(`credentials`),
+        FfiConverterSequenceTypeAudioCodec.lower(`preferredCodecs`),
+        FfiConverterSequenceTypeVideoCodec.lower(`videoCodecs`),_status)
+}
+    }
+    )
+    }
+
+
+
+    /**
      * Notify the core of a network path change: Wi-Fi/cellular switch, a
      * new IP, back online, and on returning to the foreground. Returns at
      * once; recovery runs in the background (README "Network changes"):
@@ -3654,80 +3808,97 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     uniffiRustCallWithError(MobileException) { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_call(
         it,
-        
+
         FfiConverterString.lower(`callId`),
         FfiConverterString.lower(`target`),_status)
 }
     }
-    
-    
 
-    
+
+
+
     /**
      * Unregister this device from the push gateway.
      */
     @Throws(MobileException::class)override fun `unregisterDevice`(`deviceId`: kotlin.String)
-        = 
+        =
     callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_unregister_device(
         it,
-        
+
         FfiConverterString.lower(`deviceId`),_status)
 }
     }
-    
-    
 
-    
+
+
+
     /**
      * Re-register with a new (or no) APNs alert token, e.g. after iOS hands
      * out a different one.
      */
     @Throws(MobileException::class)override fun `updateAlertToken`(`deviceId`: kotlin.String, `alertToken`: kotlin.String?)
-        = 
+        =
     callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_update_alert_token(
         it,
-        
+
         FfiConverterString.lower(`deviceId`),
         FfiConverterOptionalString.lower(`alertToken`),_status)
 }
     }
-    
-    
 
-    
+
+
+
     /**
      * Update the push token (e.g., after token refresh).
      */
     @Throws(MobileException::class)override fun `updatePushToken`(`deviceId`: kotlin.String, `newToken`: kotlin.String)
-        = 
+        =
     callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_update_push_token(
         it,
-        
+
         FfiConverterString.lower(`deviceId`),
         FfiConverterString.lower(`newToken`),_status)
 }
     }
-    
-    
-
-    
-
-    
 
 
-    
-    
+
+
+    /**
+     * Present only on a connected call that negotiated a video track.
+     */override fun `videoSession`(`callId`: kotlin.String): VideoSession? {
+            return FfiConverterOptionalTypeVideoSession.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_video_session(
+        it,
+
+        FfiConverterString.lower(`callId`),_status)
+}
+    }
+    )
+    }
+
+
+
+
+
+
+
+
+
     /**
      * @suppress
      */
     companion object
-    
+
 }
 
 
@@ -3750,6 +3921,386 @@ public object FfiConverterTypeAriaMobileEngine: FfiConverter<AriaMobileEngine, L
     override fun allocationSize(value: AriaMobileEngine) = 8UL
 
     override fun write(value: AriaMobileEngine, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * Bound to one negotiated call. Hangup invalidates retained handles.
+ * Only compressed frames cross the language boundary. All methods return
+ * immediately. Poll on a media worker rather than the UI thread.
+ */
+public interface VideoSessionInterface {
+
+    fun `info`(): VideoInfo
+
+    fun `receiveFrame`(): VideoFrame?
+
+    /**
+     * Request a new keyframe from the remote encoder after decoder loss.
+     */
+    fun `requestKeyframe`()
+
+    /**
+     * Capture time is monotonic microseconds, not wall-clock time.
+     * False means the frame was dropped or sending is disabled.
+     */
+    fun `sendFrame`(`data`: kotlin.ByteArray, `captureTimeUs`: kotlin.ULong): kotlin.Boolean
+
+    /**
+     * False after hangup or if the peer cannot receive. A hold disables
+     * sending. The host must stop the camera and explicitly resume.
+     */
+    fun `setSending`(`enabled`: kotlin.Boolean): kotlin.Boolean
+
+    /**
+     * True when the local platform encoder should produce a sync frame.
+     */
+    fun `takeKeyframeRequest`(): kotlin.Boolean
+
+    companion object
+}
+
+/**
+ * Bound to one negotiated call. Hangup invalidates retained handles.
+ * Only compressed frames cross the language boundary. All methods return
+ * immediately. Poll on a media worker rather than the UI thread.
+ */
+open class VideoSession: Disposable, AutoCloseable, VideoSessionInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aria_mobile_core_fn_free_videosession(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aria_mobile_core_fn_clone_videosession(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things.
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
+        }
+    }
+
+    override fun `info`(): VideoInfo {
+            return FfiConverterTypeVideoInfo.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aria_mobile_core_fn_method_videosession_info(
+        it,
+        _status)
+}
+    }
+    )
+    }
+
+
+    override fun `receiveFrame`(): VideoFrame? {
+            return FfiConverterOptionalTypeVideoFrame.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aria_mobile_core_fn_method_videosession_receive_frame(
+        it,
+        _status)
+}
+    }
+    )
+    }
+
+
+
+    /**
+     * Request a new keyframe from the remote encoder after decoder loss.
+     */override fun `requestKeyframe`()
+        =
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aria_mobile_core_fn_method_videosession_request_keyframe(
+        it,
+        _status)
+}
+    }
+
+
+
+
+    /**
+     * Capture time is monotonic microseconds, not wall-clock time.
+     * False means the frame was dropped or sending is disabled.
+     */override fun `sendFrame`(`data`: kotlin.ByteArray, `captureTimeUs`: kotlin.ULong): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aria_mobile_core_fn_method_videosession_send_frame(
+        it,
+
+        FfiConverterByteArray.lower(`data`),
+        FfiConverterULong.lower(`captureTimeUs`),_status)
+}
+    }
+    )
+    }
+
+
+
+    /**
+     * False after hangup or if the peer cannot receive. A hold disables
+     * sending. The host must stop the camera and explicitly resume.
+     */override fun `setSending`(`enabled`: kotlin.Boolean): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aria_mobile_core_fn_method_videosession_set_sending(
+        it,
+
+        FfiConverterBoolean.lower(`enabled`),_status)
+}
+    }
+    )
+    }
+
+
+
+    /**
+     * True when the local platform encoder should produce a sync frame.
+     */override fun `takeKeyframeRequest`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aria_mobile_core_fn_method_videosession_take_keyframe_request(
+        it,
+        _status)
+}
+    }
+    )
+    }
+
+
+
+
+
+
+
+
+
+    /**
+     * @suppress
+     */
+    companion object
+
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVideoSession: FfiConverter<VideoSession, Long> {
+    override fun lower(value: VideoSession): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): VideoSession {
+        return VideoSession(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): VideoSession {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: VideoSession) = 8UL
+
+    override fun write(value: VideoSession, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -5152,6 +5703,135 @@ public object FfiConverterTypeSipCredentials: FfiConverterRustBuffer<SipCredenti
 
 
 /**
+ * One complete Annex B access unit or raw VP8 picture. The timestamp
+ * wraps at 2^32 ticks of the remote 90 kHz clock.
+ */
+data class VideoFrame (
+    var `data`: kotlin.ByteArray
+    ,
+    var `timestamp`: kotlin.UInt
+    ,
+    var `keyframe`: kotlin.Boolean
+
+){
+
+
+
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVideoFrame: FfiConverterRustBuffer<VideoFrame> {
+    override fun read(buf: ByteBuffer): VideoFrame {
+        return VideoFrame(
+            FfiConverterByteArray.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: VideoFrame) = (
+            FfiConverterByteArray.allocationSize(value.`data`) +
+            FfiConverterUInt.allocationSize(value.`timestamp`) +
+            FfiConverterBoolean.allocationSize(value.`keyframe`)
+    )
+
+    override fun write(value: VideoFrame, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`data`, buf)
+            FfiConverterUInt.write(value.`timestamp`, buf)
+            FfiConverterBoolean.write(value.`keyframe`, buf)
+    }
+}
+
+
+
+/**
+ * Transport state. Host applications still need local user consent and
+ * camera permission before enabling transmission.
+ */
+data class VideoInfo (
+    var `codec`: VideoCodec
+    ,
+    var `encrypted`: kotlin.Boolean
+    ,
+    var `canSend`: kotlin.Boolean
+    ,
+    var `canReceive`: kotlin.Boolean
+    ,
+    var `sending`: kotlin.Boolean
+    ,
+    var `paused`: kotlin.Boolean
+    ,
+    var `ended`: kotlin.Boolean
+    ,
+    var `sentPackets`: kotlin.ULong
+    ,
+    var `receivedPackets`: kotlin.ULong
+    ,
+    var `droppedFrames`: kotlin.ULong
+
+){
+
+
+
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVideoInfo: FfiConverterRustBuffer<VideoInfo> {
+    override fun read(buf: ByteBuffer): VideoInfo {
+        return VideoInfo(
+            FfiConverterTypeVideoCodec.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: VideoInfo) = (
+            FfiConverterTypeVideoCodec.allocationSize(value.`codec`) +
+            FfiConverterBoolean.allocationSize(value.`encrypted`) +
+            FfiConverterBoolean.allocationSize(value.`canSend`) +
+            FfiConverterBoolean.allocationSize(value.`canReceive`) +
+            FfiConverterBoolean.allocationSize(value.`sending`) +
+            FfiConverterBoolean.allocationSize(value.`paused`) +
+            FfiConverterBoolean.allocationSize(value.`ended`) +
+            FfiConverterULong.allocationSize(value.`sentPackets`) +
+            FfiConverterULong.allocationSize(value.`receivedPackets`) +
+            FfiConverterULong.allocationSize(value.`droppedFrames`)
+    )
+
+    override fun write(value: VideoInfo, buf: ByteBuffer) {
+            FfiConverterTypeVideoCodec.write(value.`codec`, buf)
+            FfiConverterBoolean.write(value.`encrypted`, buf)
+            FfiConverterBoolean.write(value.`canSend`, buf)
+            FfiConverterBoolean.write(value.`canReceive`, buf)
+            FfiConverterBoolean.write(value.`sending`, buf)
+            FfiConverterBoolean.write(value.`paused`, buf)
+            FfiConverterBoolean.write(value.`ended`, buf)
+            FfiConverterULong.write(value.`sentPackets`, buf)
+            FfiConverterULong.write(value.`receivedPackets`, buf)
+            FfiConverterULong.write(value.`droppedFrames`, buf)
+    }
+}
+
+
+
+/**
  * Audio codec selection.
  */
 
@@ -5763,6 +6443,43 @@ public object FfiConverterTypeProvisionError : FfiConverterRustBuffer<ProvisionE
 
 
 
+/**
+ * Encoded access units passed between the camera pipeline and RTP.
+ */
+
+enum class VideoCodec {
+
+    H264,
+    VP8;
+
+
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVideoCodec: FfiConverterRustBuffer<VideoCodec> {
+    override fun read(buf: ByteBuffer) = try {
+        VideoCodec.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: VideoCodec) = 4UL
+
+    override fun write(value: VideoCodec, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 
 /**
@@ -6167,6 +6884,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeVideoSession: FfiConverterRustBuffer<VideoSession?> {
+    override fun read(buf: ByteBuffer): VideoSession? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeVideoSession.read(buf)
+    }
+
+    override fun allocationSize(value: VideoSession?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeVideoSession.allocationSize(value)
+        }
+    }
+
+    override fun write(value: VideoSession?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeVideoSession.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeAiCallInsight: FfiConverterRustBuffer<AiCallInsight?> {
     override fun read(buf: ByteBuffer): AiCallInsight? {
         if (buf.get().toInt() == 0) {
@@ -6381,6 +7130,38 @@ public object FfiConverterOptionalTypeOriginateRefer: FfiConverterRustBuffer<Ori
         } else {
             buf.put(1)
             FfiConverterTypeOriginateRefer.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeVideoFrame: FfiConverterRustBuffer<VideoFrame?> {
+    override fun read(buf: ByteBuffer): VideoFrame? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeVideoFrame.read(buf)
+    }
+
+    override fun allocationSize(value: VideoFrame?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeVideoFrame.allocationSize(value)
+        }
+    }
+
+    override fun write(value: VideoFrame?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeVideoFrame.write(value, buf)
         }
     }
 }
@@ -6736,6 +7517,34 @@ public object FfiConverterSequenceTypeAudioCodec: FfiConverterRustBuffer<List<Au
         }
     }
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeVideoCodec: FfiConverterRustBuffer<List<VideoCodec>> {
+    override fun read(buf: ByteBuffer): List<VideoCodec> {
+        val len = buf.getInt()
+        return List<VideoCodec>(len) {
+            FfiConverterTypeVideoCodec.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<VideoCodec>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeVideoCodec.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<VideoCodec>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeVideoCodec.write(it, buf)
+        }
+    }
+}
         /**
          * Initialize the Rust runtime. Must be called once at app startup.
          */ fun `initRuntime`()
@@ -6774,6 +7583,20 @@ public object FfiConverterSequenceTypeAudioCodec: FfiConverterRustBuffer<List<Au
     UniffiLib.uniffi_aria_mobile_core_fn_func_new_outgoing_call_id(
     
         _status)
+}
+    )
+    }
+
+
+        /**
+         * Compatible video codecs in an incoming offer. No devices or sockets open.
+         */ fun `offeredVideoCodecs`(`sdp`: kotlin.String): List<VideoCodec> {
+            return FfiConverterSequenceTypeVideoCodec.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aria_mobile_core_fn_func_offered_video_codecs(
+
+
+        FfiConverterString.lower(`sdp`),_status)
 }
     )
     }

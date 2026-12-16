@@ -63,6 +63,7 @@ enum class SettingsRow {
     LANGUAGE,
     WALLPAPER_COLORS,
     CODECS,
+    VIDEO_CALLS,
     TRANSPORT,
     DIAGNOSTICS,
     DEVICE_ID,
@@ -125,6 +126,7 @@ object SettingsLayout {
             }
             SettingsGroup.ADVANCED -> {
                 add(SettingsRow.CODECS)
+                if (inputs.signedIn) add(SettingsRow.VIDEO_CALLS)
                 if (inputs.signedIn) add(SettingsRow.TRANSPORT)
                 add(SettingsRow.DIAGNOSTICS)
                 if (inputs.hasDeviceId) add(SettingsRow.DEVICE_ID)

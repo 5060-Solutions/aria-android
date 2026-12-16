@@ -76,6 +76,7 @@ import org.junit.runner.RunWith
 import com.solutions5060.aria.fixtures.FakeHoldApi
 import com.solutions5060.aria.hold.HoldGreeting
 import com.solutions5060.aria.ui.call.HoldTags
+import com.solutions5060.aria.video.VideoOptions
 import java.util.regex.Pattern
 
 /**
@@ -195,6 +196,41 @@ class AriaUiTest {
         compose.onNode(hasContentDescription("${str(R.string.ui_dialer_number)}, 5 5 1")).assertExists()
         compose.onNodeWithContentDescription(str(R.string.ui_dialer_delete)).performClick()
         compose.onNode(hasContentDescription("${str(R.string.ui_dialer_number)}, 5 5")).assertExists()
+    }
+
+    @Test
+    fun videoIsOptInAndEmergencyNumbersNeverShowIt() {
+        val saved = VideoOptions.enabled(context)
+        try {
+            VideoOptions.setEnabled(context, false)
+            launch("main", tab = "dialer")
+            key("1").performClick()
+            compose.onNodeWithContentDescription(str(R.string.video_call)).assertDoesNotExist()
+            VideoOptions.setEnabled(context, true)
+            key("2").performClick()
+            compose.onNodeWithContentDescription(str(R.string.video_call)).assertIsDisplayed()
+            compose.onNodeWithContentDescription(str(R.string.ui_dialer_call)).assertIsDisplayed()
+            repeat(2) { compose.onNodeWithContentDescription(str(R.string.ui_dialer_delete)).performClick() }
+            key("9").performClick()
+            repeat(2) { key("1").performClick() }
+            compose.onNodeWithContentDescription(str(R.string.video_call)).assertDoesNotExist()
+            assertNoPermissionDialog()
+        } finally {
+            VideoOptions.setEnabled(context, saved)
+        }
+    }
+
+    @Test
+    fun compatibleIncomingCallKeepsItsAudioActionAndNeverStartsTheCamera() {
+        launch("incoming")
+        compose.onNodeWithText(str(R.string.video_answer)).assertDoesNotExist()
+        val ringing = CallManager.calls.value.single()
+        compose.runOnIdle { CallManager.showFixtureCalls(listOf(ringing.copy(videoOffered = true))) }
+        compose.onNodeWithContentDescription(str(R.string.video_audio)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.video_answer)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.video_preview)).assertDoesNotExist()
+        compose.onNodeWithText(str(R.string.video_share)).assertDoesNotExist()
+        assertNoPermissionDialog()
     }
 
     @Test

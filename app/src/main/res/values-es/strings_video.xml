@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_calls">Videollamadas</string>
+    <string name="video_explain">Muestra opciones de video en llamadas individuales. Solo tú ves la vista previa hasta que pulses Compartir video.</string>
+    <string name="video_call">Videollamada</string>
+    <string name="video_answer">Contestar con video</string>
+    <string name="video_audio">Contestar con audio</string>
+    <string name="video_audio_only">Solo audio</string>
+    <string name="video_open">Abrir video</string>
+    <string name="video_camera_off">Cámara apagada</string>
+    <string name="video_unavailable">Video no disponible. El audio sigue conectado.</string>
+    <string name="video_permission">Permite el acceso a la cámara en Ajustes para ver la vista previa.</string>
+    <string name="video_secure">Video cifrado</string>
+    <string name="video_insecure">Video sin cifrar</string>
+    <string name="video_done">Listo</string>
+    <string name="video_sharing">Compartiendo</string>
+    <string name="video_preview_only">Solo tú</string>
+    <string name="video_preview">Vista previa de la cámara</string>
+    <string name="video_switch">Cambiar cámara</string>
+    <string name="video_share">Compartir video</string>
+    <string name="video_stop">Detener video</string>
+</resources>

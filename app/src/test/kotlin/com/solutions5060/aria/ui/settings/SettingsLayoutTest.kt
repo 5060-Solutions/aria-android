@@ -95,6 +95,7 @@ class SettingsLayoutTest {
         assertEquals(
             listOf(
                 SettingsRow.CODECS,
+                SettingsRow.VIDEO_CALLS,
                 SettingsRow.TRANSPORT,
                 SettingsRow.DIAGNOSTICS,
                 SettingsRow.DEVICE_ID,
