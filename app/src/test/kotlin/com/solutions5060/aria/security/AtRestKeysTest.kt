@@ -10,8 +10,12 @@ class AtRestKeysTest {
 
     private class FakeStorage(var key: String? = null, var marker: Boolean = false, var failing: Boolean = false) : AtRestKeyStorage {
         var writes = 0
+        var dropWrites = false
         override fun readKey(): String? = if (failing) throw IllegalStateException("keystore down") else key
-        override fun writeKey(value: String) { writes++; key = value }
+        override fun writeKey(value: String) {
+            writes++
+            if (!dropWrites) key = value
+        }
         override fun markerExists() = marker
         override fun writeMarker() { marker = true }
     }
@@ -24,6 +28,19 @@ class AtRestKeysTest {
         assertEquals("hello", keys.cipherOrNull()!!.openString(sealed, "store:x"))
         assertEquals(1, storage.writes)
         assertTrue(storage.marker)
+    }
+
+    @Test
+    fun anUnstoredKeyNeverSealsHistoryOrMarksItselfAsCreated() {
+        val storage = FakeStorage().also { it.dropWrites = true }
+        assertEquals(AtRestKeyState.UNAVAILABLE, AtRestKeys(storage).state())
+        assertEquals(false, storage.marker)
+        assertNull(storage.key)
+        storage.dropWrites = false
+        val ciphertext = AtRestKeys(storage).cipherOrNull()!!.sealString("entry", "history")
+        assertEquals("entry", AtRestKeys(storage).cipherOrNull()!!.openString(ciphertext, "history"))
+        assertTrue(storage.marker)
+        assertEquals(2, storage.writes)
     }
 
     @Test

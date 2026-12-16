@@ -1,7 +1,6 @@
 package com.solutions5060.aria.security
 
 import android.content.Context
-import androidx.core.content.edit
 import java.security.SecureRandom
 import java.util.Base64
 
@@ -57,7 +56,11 @@ class AtRestKeys(private val storage: AtRestKeyStorage, private val random: Secu
             }
             if (storage.markerExists()) return Result.Lost
             val fresh = ByteArray(AtRestCipher.KEY_SIZE).also(random::nextBytes)
-            storage.writeKey(Base64.getEncoder().encodeToString(fresh))
+            val encoded = Base64.getEncoder().encodeToString(fresh)
+            storage.writeKey(encoded)
+            // A dropped write must not mark a key as created or seal history
+            // under a key the store cannot return on the next read.
+            check(storage.readKey() == encoded) { "At-rest key write did not persist" }
             // After the key, so a crash in between just reuses the key next time.
             storage.writeMarker()
             Result.Ready(AtRestCipher(fresh))
@@ -92,12 +95,20 @@ class AtRestKeys(private val storage: AtRestKeyStorage, private val random: Secu
     private class AndroidStorage(private val context: Context) : AtRestKeyStorage {
         private val prefs get() = context.getSharedPreferences(MARKER_PREFS, Context.MODE_PRIVATE)
         override fun readKey(): String? = SecurePrefs.getString(context, KEY_NAME, null)
-        override fun writeKey(value: String) = SecurePrefs.putString(context, KEY_NAME, value)
+        // These are two different preference files. Asynchronous apply() can
+        // leave the marker on disk while the key is only in process memory.
+        override fun writeKey(value: String) {
+            check(SecurePrefs.get(context).edit().putString(KEY_NAME, value).commit()) {
+                "Unable to persist the at-rest key"
+            }
+        }
         override fun markerExists(): Boolean = prefs.getBoolean(MARKER_KEY, false)
 
         // commit(): the marker must be on disk before the key can be relied on.
         override fun writeMarker() {
-            prefs.edit(commit = true) { putBoolean(MARKER_KEY, true) }
+            check(prefs.edit().putBoolean(MARKER_KEY, true).commit()) {
+                "Unable to persist the at-rest key marker"
+            }
         }
     }
 }

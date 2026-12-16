@@ -122,7 +122,7 @@ fun HistoryScreen(onCall: (String) -> Unit) {
                 deleted = deleted - entry.id
             } else if (fixtureHistory == null) {
                 withContext(Dispatchers.IO) {
-                    CallHistoryStore.save(context, CallHistoryStore.load(context).filterNot { it.id == entry.id })
+                    CallHistoryStore.remove(context, entry.id)
                 }
             }
         }

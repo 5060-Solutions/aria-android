@@ -9,6 +9,11 @@ interface StringStore {
     fun put(key: String, value: String)
     fun remove(key: String)
 
+    fun removeBoth(key: String, legacyKey: String) {
+        remove(key)
+        remove(legacyKey)
+    }
+
     /** Stores [value] under [putKey] and drops [removeKey] as one step where the store can. */
     fun replace(putKey: String, value: String, removeKey: String) {
         put(putKey, value)
@@ -21,6 +26,13 @@ class PrefsStringStore(private val prefs: SharedPreferences) : StringStore {
     override fun get(key: String): String? = prefs.getString(key, null)
     override fun put(key: String, value: String) = prefs.edit { putString(key, value) }
     override fun remove(key: String) = prefs.edit { remove(key) }
+
+    // A sign-out followed by immediate process death must not leave either
+    // history copy for a later launch. Use a single synchronous operation.
+    override fun removeBoth(key: String, legacyKey: String) = prefs.edit(commit = true) {
+        remove(key)
+        remove(legacyKey)
+    }
 
     // One synchronous commit: a crash leaves the old state or the new one, never both copies.
     override fun replace(putKey: String, value: String, removeKey: String) =
@@ -130,7 +142,6 @@ class SealedStringStore(
     @Synchronized
     fun clear() {
         pending = null
-        store.remove(key)
-        store.remove(legacyKey)
+        store.removeBoth(key, legacyKey)
     }
 }

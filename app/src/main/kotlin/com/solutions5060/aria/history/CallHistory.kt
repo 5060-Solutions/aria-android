@@ -202,6 +202,7 @@ object CallHistoryStore {
             SealedStringStore.Read.Locked -> emptyList()
         }
 
+    @Synchronized
     fun save(context: Context, history: List<CallHistoryEntry>) {
         sealedStore(context).write(CallHistoryRecorder.encode(history))
         _changes.update { it + 1 }
@@ -212,7 +213,15 @@ object CallHistoryStore {
         save(context, CallHistoryRecorder.prepend(load(context), entry))
     }
 
+    /** Delete against the current list so a concurrent save cannot resurrect a call. */
+    @Synchronized
+    fun remove(context: Context, id: String) {
+        val current = load(context)
+        if (current.any { it.id == id }) save(context, current.filterNot { it.id == id })
+    }
+
     /** Forgets every call (sign-out: the next account must not see this one's calls). */
+    @Synchronized
     fun clear(context: Context) {
         sealedStore(context).clear()
         _changes.update { it + 1 }
