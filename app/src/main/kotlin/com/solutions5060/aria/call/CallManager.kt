@@ -328,7 +328,6 @@ object CallManager {
         // Only when the tone really starts, so a call that fails at once
         // never touches the audio mode.
         ToneGeneratorRingback { SipEngineHolder.audioBridge?.enterCommunicationMode() },
-        MainLooperScheduler(),
     )
 
     /** Originate ids already dialed; kept on disk so a relaunch cannot dial one again. */
@@ -2155,19 +2154,16 @@ object CallManager {
 
     private fun publishAll() {
         syncRingback()
+        SipEngineHolder.audioBridge?.setCaptureEnabled(liveRecords().any {
+            !it.endedDuringDial && it.phase == CallPhase.ACTIVE && !it.onHold
+        })
         val states = uiStates()
         _calls.value = states
         _state.value = CallWaiting.foreground(states)
         refreshOngoingNotification(states)
     }
 
-    /**
-     * Plays ringback while an outgoing call rings, from
-     * [RingbackController.START_DELAY_MS] after it is dialed, and stops it (or
-     * the pending start) on any other state: answered, ended, failed or hung
-     * up here. Runs on every published change, so no single path has to
-     * remember to stop it.
-     */
+    /** Stop ringback on any other state, including remote early audio. */
     private fun syncRingback() {
         val play = RingbackPolicy.shouldPlay(liveRecords().filterNot { it.endedDuringDial }.map { it.toUiState() })
         ringback.update(play) { RingbackPolicy.patternFor(ToneGeneratorRingback.countryIso(appContext)) }

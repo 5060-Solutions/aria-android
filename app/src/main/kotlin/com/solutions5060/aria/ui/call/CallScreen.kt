@@ -901,7 +901,8 @@ private fun CallerAvatar(call: CallUiState, animate: Boolean) {
 private fun StateLine(call: CallUiState, elapsed: Long, incomingOverride: String? = null) {
     val text = when (call.phase) {
         CallPhase.INCOMING -> incomingOverride ?: stringResource(R.string.ui_call_incoming)
-        CallPhase.CONNECTING, CallPhase.RINGING -> when {
+        CallPhase.CONNECTING, CallPhase.RINGING, CallPhase.EARLY_MEDIA -> when {
+            call.phase == CallPhase.EARLY_MEDIA && !call.pulling -> stringResource(R.string.diag_status_connecting)
             CallStateMapping.showsMovingHere(call) -> stringResource(R.string.move_moving_here)
             call.phase == CallPhase.CONNECTING -> stringResource(R.string.ui_call_calling)
             else -> stringResource(R.string.ui_call_ringing)

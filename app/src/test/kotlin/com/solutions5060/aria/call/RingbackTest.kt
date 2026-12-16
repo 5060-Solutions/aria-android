@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.aria_mobile.CallDirection
+import uniffi.aria_mobile.CallState
 
 class RingbackTest {
 
@@ -36,34 +37,9 @@ class RingbackTest {
         }
     }
 
-    /** A clock the test moves by hand; runs what falls due. */
-    private class FakeScheduler : RingbackScheduler {
-        var now = 0L
-        private val tasks = mutableListOf<Pair<Long, () -> Unit>>()
-
-        override fun schedule(delayMs: Long, action: () -> Unit): () -> Unit {
-            val task = (now + delayMs) to action
-            tasks += task
-            return { tasks.remove(task) }
-        }
-
-        fun advance(ms: Long) {
-            now += ms
-            while (true) {
-                val due = tasks.filter { it.first <= now }.minByOrNull { it.first } ?: break
-                tasks.remove(due)
-                due.second()
-            }
-        }
-
-        val pending get() = tasks.size
-    }
-
     private val na = { RingbackPattern.NORTH_AMERICA }
     private val out = FakeOutput()
-    private val clock = FakeScheduler()
-    private val controller = RingbackController(out, clock)
-    private val delay = RingbackController.START_DELAY_MS
+    private val controller = RingbackController(out)
 
     /** Publishes one outgoing call phase (null or ENDED: no live call), as CallManager does. */
     private fun publish(phase: CallPhase?) {
@@ -71,11 +47,9 @@ class RingbackTest {
         controller.update(RingbackPolicy.shouldPlay(live), na)
     }
 
-    /** Publishes each phase, then lets the start delay pass. */
     private fun drive(vararg phases: CallPhase?) {
         for (phase in phases) {
             publish(phase)
-            clock.advance(delay)
         }
     }
 
@@ -124,36 +98,28 @@ class RingbackTest {
     // ── Controller ──────────────────────────────────────────────────────
 
     @Test
-    fun startsOnlyAfterTheDelayOnceRinging() {
-        publish(CallPhase.RINGING)
-        clock.advance(delay - 1)
+    fun ringsImmediatelyAndStopsBeforeRemoteAudio() {
+        publish(CallStateMapping.phaseFor(CallState.DIALING, CallDirection.OUTBOUND))
         assertFalse(out.playing)
-        assertTrue(out.events.isEmpty())
-        clock.advance(1)
+        publish(CallStateMapping.phaseFor(CallState.RINGING, CallDirection.OUTBOUND))
         assertTrue(out.playing)
-        assertTrue(controller.playing)
-        assertEquals(listOf("start:NORTH_AMERICA"), out.events)
+        publish(CallStateMapping.phaseFor(CallState.EARLY_MEDIA, CallDirection.OUTBOUND))
+        assertFalse(out.playing)
+        assertEquals(listOf("start:NORTH_AMERICA", "stop"), out.events)
     }
 
     @Test
-    fun aCallThatFailsAtOnceNeverRings() {
-        // The core reports Ringing at dial time; busy, 404 or unreachable
-        // come back well inside the delay.
-        publish(CallPhase.RINGING)
-        clock.advance(300)
-        publish(CallPhase.ENDED)
-        clock.advance(10 * delay)
+    fun remoteAudioWithoutRingingNeverGetsATone() {
+        drive(CallPhase.CONNECTING, CallPhase.EARLY_MEDIA, CallPhase.ACTIVE)
         assertTrue(out.events.isEmpty())
-        assertFalse(controller.playing)
-        assertEquals(0, clock.pending)
+        val ringing = call("ringing", CallPhase.RINGING)
+        assertFalse(RingbackPolicy.shouldPlay(listOf(ringing, call("early", CallPhase.EARLY_MEDIA))))
+        assertFalse(RingbackPolicy.shouldPlay(listOf(ringing, call("active", CallPhase.ACTIVE))))
     }
 
     @Test
-    fun aCallAnsweredInsideTheDelayNeverRings() {
-        publish(CallPhase.RINGING)
-        clock.advance(delay / 2)
-        publish(CallPhase.ACTIVE)
-        clock.advance(10 * delay)
+    fun answerWithoutProvisionalResponseStaysSilent() {
+        drive(CallPhase.CONNECTING, CallPhase.ACTIVE)
         assertTrue(out.events.isEmpty())
     }
 
@@ -177,12 +143,10 @@ class RingbackTest {
     }
 
     @Test
-    fun repeatedRingingUpdatesDoNotRestartTheToneOrTheDelay() {
+    fun repeatedRingingUpdatesDoNotRestartTheTone() {
         // Route changes and other updates republish the same ringing state.
         publish(CallPhase.RINGING)
-        clock.advance(delay - 100)
         publish(CallPhase.RINGING)
-        clock.advance(100)
         assertTrue(out.playing)
         drive(CallPhase.RINGING, CallPhase.RINGING)
         assertEquals(listOf("start:NORTH_AMERICA"), out.events)
@@ -213,15 +177,9 @@ class RingbackTest {
     }
 
     @Test
-    fun aRedialInsideTheDelayWaitsItsOwnDelay() {
-        publish(CallPhase.RINGING)
-        clock.advance(delay - 100)
-        publish(CallPhase.ENDED)
-        publish(CallPhase.RINGING)
-        clock.advance(100)
-        assertTrue("the first dial's start was canceled", out.events.isEmpty())
-        clock.advance(delay - 100)
-        assertEquals(listOf("start:NORTH_AMERICA"), out.events)
+    fun retryIsSilentUntilAnotherRingingResponse() {
+        drive(CallPhase.RINGING, CallPhase.CONNECTING, CallPhase.EARLY_MEDIA)
+        assertEquals(listOf("start:NORTH_AMERICA", "stop"), out.events)
     }
 
     @Test
@@ -233,8 +191,6 @@ class RingbackTest {
                 RingbackPattern.INTERNATIONAL
             }
         }
-        assertEquals(0, lookups)
-        clock.advance(delay)
         assertEquals(1, lookups)
         assertEquals(listOf("start:INTERNATIONAL"), out.events)
     }

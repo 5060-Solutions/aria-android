@@ -2204,7 +2204,7 @@ public interface AriaMobileEngineInterface {
     
     /**
      * `make_call_with_id` with an id the core picks. The app learns the id
-     * only from the `Ringing` event, which is delivered asynchronously, so
+     * only from the `Dialing` event, which is delivered asynchronously, so
      * it cannot reliably hang up before then. Prefer `make_call_with_id`.
      */
     fun `makeCall`(`uri`: kotlin.String, `credentials`: SipCredentials, `preferredCodecs`: List<AudioCodec>): CallInfo
@@ -2213,7 +2213,7 @@ public interface AriaMobileEngineInterface {
      * Make an outgoing call through the gateway under `call_id`, which the
      * app chose, normally with `new_outgoing_call_id()`: `outgoing-`
      * followed by 1-64 characters from `[A-Za-z0-9_-]`. Blocks until the far
-     * end answers or the call fails, after reporting `Ringing`.
+     * end answers or the call fails, after reporting `Dialing`.
      *
      * Throws `InvalidState` for a malformed id, or one that is in use or
      * was used recently, and, without using the id up or reporting
@@ -3178,7 +3178,7 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     
     /**
      * `make_call_with_id` with an id the core picks. The app learns the id
-     * only from the `Ringing` event, which is delivered asynchronously, so
+     * only from the `Dialing` event, which is delivered asynchronously, so
      * it cannot reliably hang up before then. Prefer `make_call_with_id`.
      */
     @Throws(MobileException::class)override fun `makeCall`(`uri`: kotlin.String, `credentials`: SipCredentials, `preferredCodecs`: List<AudioCodec>): CallInfo {
@@ -3202,7 +3202,7 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
      * Make an outgoing call through the gateway under `call_id`, which the
      * app chose, normally with `new_outgoing_call_id()`: `outgoing-`
      * followed by 1-64 characters from `[A-Za-z0-9_-]`. Blocks until the far
-     * end answers or the call fails, after reporting `Ringing`.
+     * end answers or the call fails, after reporting `Dialing`.
      *
      * Throws `InvalidState` for a malformed id, or one that is in use or
      * was used recently, and, without using the id up or reporting
@@ -5326,11 +5326,23 @@ enum class CallState {
     
     IDLE,
     INCOMING,
+    /**
+     * 180 or 183 without SDP. Play local ringback only in this state.
+     */
     RINGING,
     CONNECTING,
     CONNECTED,
     ON_HOLD,
-    ENDED;
+    ENDED,
+    /**
+     * Outgoing call setup, including 100 Trying. Play no local ringback.
+     */
+    DIALING,
+    /**
+     * Incoming audio on a provisional 180 or 183. Start playback alone.
+     * No capture, outgoing RTP or local ringback until the call is answered.
+     */
+    EARLY_MEDIA;
 
     
 

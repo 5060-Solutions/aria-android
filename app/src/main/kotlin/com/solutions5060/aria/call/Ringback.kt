@@ -3,8 +3,6 @@ package com.solutions5060.aria.call
 import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
-import android.os.Handler
-import android.os.Looper
 import android.telephony.TelephonyManager
 import android.util.Log
 import uniffi.aria_mobile.CallDirection
@@ -19,12 +17,7 @@ enum class RingbackPattern {
     INTERNATIONAL,
 }
 
-/**
- * Pure decisions for the local ringback tone. The core reports `Ringing` for
- * an outgoing call and starts media only once it is answered, so the PBX
- * sends no early media: without a local tone the caller hears nothing while
- * the far end rings.
- */
+/** The gateway reports bodyless 180/183 separately from provisional audio. */
 object RingbackPolicy {
 
     /** Countries on the North American Numbering Plan, by ISO 3166 code. */
@@ -40,7 +33,8 @@ object RingbackPolicy {
      * plays its own connecting tick and handoff chirp.
      */
     fun shouldPlay(liveCalls: List<CallUiState>): Boolean =
-        liveCalls.any { it.direction == CallDirection.OUTBOUND && it.phase == CallPhase.RINGING && !it.pulling }
+        liveCalls.none { it.phase == CallPhase.EARLY_MEDIA || (it.phase == CallPhase.ACTIVE && !it.onHold) } &&
+            liveCalls.any { it.direction == CallDirection.OUTBOUND && it.phase == CallPhase.RINGING && !it.pulling }
 
     /** The pattern for a country code (SIM, network or locale); North American when unknown. */
     fun patternFor(countryIso: String?): RingbackPattern {
@@ -59,72 +53,22 @@ interface RingbackOutput {
     fun stop()
 }
 
-/** Runs an action later on the caller's thread. */
-fun interface RingbackScheduler {
-    /** Runs [action] after [delayMs]; the returned function cancels it if it has not run. */
-    fun schedule(delayMs: Long, action: () -> Unit): () -> Unit
-}
-
-/** Schedules on the main looper, where CallManager publishes call state. */
-internal class MainLooperScheduler : RingbackScheduler {
-    private val handler = Handler(Looper.getMainLooper())
-
-    override fun schedule(delayMs: Long, action: () -> Unit): () -> Unit {
-        val runnable = Runnable(action)
-        handler.postDelayed(runnable, delayMs)
-        return { handler.removeCallbacks(runnable) }
-    }
-}
-
-/**
- * Starts the tone [startDelayMs] after ringback becomes wanted and stops it
- * (or cancels the pending start) as soon as it no longer is, whatever the
- * call state updates in between. One start attempt per ringing period: a
- * tone that fails to start is not retried on every update.
- *
- * The delay is there because the core reports `Ringing` for an outgoing call
- * as soon as it is dialed, before the far end sends 180 or 183. A call that
- * fails at once (busy, not found, unreachable) must not ring first; a call
- * that really rings loses only the first moment of the tone.
- */
-class RingbackController(
-    private val output: RingbackOutput,
-    private val scheduler: RingbackScheduler,
-    private val startDelayMs: Long = START_DELAY_MS,
-) {
-
-    /** Ringback is wanted (an outgoing call is ringing). */
+/** One immediate start per real ringing period, even when SIP retransmits. */
+class RingbackController(private val output: RingbackOutput) {
     var wanted = false
         private set
-
-    /** The tone is playing. */
     var playing = false
         private set
-
-    /** Cancels the delayed start, while one is pending. */
-    private var pendingStart: (() -> Unit)? = null
 
     fun update(shouldPlay: Boolean, pattern: () -> RingbackPattern) {
         if (shouldPlay == wanted) return
         wanted = shouldPlay
         if (shouldPlay) {
-            pendingStart = scheduler.schedule(startDelayMs) {
-                pendingStart = null
-                if (wanted) playing = output.start(pattern())
-            }
-        } else {
-            pendingStart?.invoke()
-            pendingStart = null
-            if (playing) {
-                playing = false
-                output.stop()
-            }
+            playing = output.start(pattern())
+        } else if (playing) {
+            playing = false
+            output.stop()
         }
-    }
-
-    companion object {
-        /** How long after dialing the tone starts: longer than an instant failure takes to come back. */
-        const val START_DELAY_MS = 1_500L
     }
 }
 
