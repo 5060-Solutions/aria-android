@@ -35,8 +35,9 @@ Aria puts your business extension on your Android phone. Calls ring like ordinar
 - **Visual voicemail**
 - **QR setup**: scan the code from your administrator, nothing to type
 - Material 3 design; English, Spanish, German and French; light and dark
-
-**In the next release** (1.1.0, in Google Play review): app lock with your fingerprint or screen lock, Require Encryption, encryption at rest for history and recordings, call from another device, caller verification, and opt-in Bluetooth proximity hand-off (off by default).
+- **One-to-one video** with a private preview and a separate Share video button
+- **Searchable settings** for calls, account details, security and codec preferences
+- **Privacy** with app lock, encrypted history and recordings, and an option to require encrypted calls
 
 <table>
   <tr>
@@ -95,7 +96,7 @@ stay in place after an upgrade. G.729 is also available on compatible routes.
 ## One-to-one video
 
 Video is off by default. Turn on **Video calls** in **Settings → Calls & video** and use the video
-button on the keypad or choose a video answer inside the app. Ordinary
+button beside Call on the keypad or choose a video answer inside the app. Ordinary
 answers keep the call audio-only. Both phones and any anchoring PBX relay
 must agree on video. An audio-only answer keeps the voice call connected.
 
@@ -105,9 +106,9 @@ and leaving the foreground stop sharing. Returning to the call needs a
 new Share action. Check the encryption label on the video panel.
 
 CameraX and MediaCodec handle H.264 constrained baseline at level 3.1 and VP8 when the device has compatible encoders and decoders. The camera targets 640 × 360 or 360 × 640 at up to 24 fps.
-Build with the matching `aria-mobile-core` video revision and regenerate
+Build with [Aria Mobile Core](https://github.com/5060-Solutions/aria-mobile-core) and regenerate
 bindings and native libraries together. For example, from this checkout
-run `RUST_DIR=../aria-mobile-core-video AI=0 ./build-rust.sh debug`.
+run `RUST_DIR=../aria-mobile-core AI=0 ./build-rust.sh debug`.
 
 `CodecPictureTest` exercises both codecs in portrait and landscape. `PreviewConsentTest` uses the emulator camera to check local preview, sharing and stopping. Use a physical phone to measure heat and battery.
 
