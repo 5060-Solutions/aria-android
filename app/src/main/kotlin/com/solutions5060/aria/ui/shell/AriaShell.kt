@@ -63,6 +63,15 @@ enum class AriaTab(
                 ?: if (route != null && route.startsWith("messages/")) Messages
                 else if (route != null) Settings.takeIf { route !in topLevelRoutes } else null
 
+        /** Both phone and tablet use the same set of destinations. */
+        internal fun visible(showVoicemail: Boolean, showMessages: Boolean) = entries.filter {
+            when (it) {
+                Voicemail -> showVoicemail
+                Messages -> showMessages
+                else -> true
+            }
+        }
+
         private val topLevelRoutes = entries.map { it.route }.toSet()
     }
 }
@@ -81,11 +90,14 @@ fun AriaShell(
     modifier: Modifier = Modifier,
     voicemailUnread: Int = 0,
     messagesUnread: Int = 0,
+    showVoicemail: Boolean = true,
+    showMessages: Boolean = true,
     /** False on a full-screen route (a conversation), which brings its own composer above the keyboard. */
     showNavigation: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val selected = AriaTab.forRoute(currentRoute)
+    val tabs = AriaTab.visible(showVoicemail, showMessages)
     val snackbar = LocalSnackbarHostState.current
     Box(modifier.fillMaxSize()) {
         val wide = isWideWindow()
@@ -96,7 +108,7 @@ fun AriaShell(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ),
                 ) {
-                    AriaTab.entries.forEach { tab ->
+                    tabs.forEach { tab ->
                         WideNavigationRailItem(
                             selected = tab == selected,
                             onClick = { onSelectTab(tab) },
@@ -122,7 +134,7 @@ fun AriaShell(
                 snackbarHost = { AriaSnackbarHost(snackbar) },
                 bottomBar = {
                     if (showNavigation) ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                        AriaTab.entries.forEach { tab ->
+                        tabs.forEach { tab ->
                             ShortNavigationBarItem(
                                 selected = tab == selected,
                                 onClick = { onSelectTab(tab) },

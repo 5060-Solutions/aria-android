@@ -78,6 +78,7 @@ import com.solutions5060.aria.ui.theme.Spacing
 import com.solutions5060.aria.voicemail.VoicemailJson
 import com.solutions5060.aria.voicemail.VoicemailMessage
 import com.solutions5060.aria.voicemail.VoicemailRepository
+import com.solutions5060.aria.voicemail.VisualVoicemailUnavailable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -112,6 +113,7 @@ fun VoicemailScreen(onCall: (String) -> Unit) {
     val accessNumber = remember { repository.accessNumber() }
     val fixture = Fixtures.current
     val loadFailedText = stringResource(R.string.ui_voicemail_load_failed)
+    var visualUnavailable by remember { mutableStateOf(false) }
     val playFailedText = stringResource(R.string.ui_voicemail_play_failed)
     val deleteFailedText = stringResource(R.string.ui_voicemail_delete_failed)
 
@@ -168,9 +170,13 @@ fun VoicemailScreen(onCall: (String) -> Unit) {
             loadError = null
             try {
                 messages = withContext(Dispatchers.IO) { repository.messages() }
+                visualUnavailable = false
+            } catch (_: VisualVoicemailUnavailable) {
+                messages = emptyList()
+                visualUnavailable = true
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to load voicemail: ${e.javaClass.simpleName}")
-                loadError = e.message ?: loadFailedText
+                loadError = loadFailedText
             }
             loading = false
         }
@@ -232,7 +238,7 @@ fun VoicemailScreen(onCall: (String) -> Unit) {
     AriaScreen(
         title = stringResource(R.string.ui_tab_voicemail),
         actions = {
-            if (accessNumber != null) {
+            if (accessNumber != null && !visualUnavailable) {
                 IconButton(onClick = { onCall(accessNumber) }) {
                     AriaIcon(AriaIcons.Call, stringResource(R.string.ui_voicemail_call_box))
                 }
@@ -246,11 +252,19 @@ fun VoicemailScreen(onCall: (String) -> Unit) {
             when {
                 loading && messages.isEmpty() -> LoadingIndicatorCentered()
                 messages.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (loadError != null) {
+                    if (visualUnavailable && accessNumber != null) {
+                        EmptyState(
+                            icon = AriaIcons.Voicemail,
+                            title = stringResource(R.string.ui_voicemail_call_box),
+                            body = stringResource(R.string.ui_voicemail_dial_in),
+                            actionLabel = stringResource(R.string.ui_voicemail_call_box),
+                            onAction = { onCall(accessNumber) },
+                        )
+                    } else if (visualUnavailable || loadError != null) {
                         EmptyState(
                             icon = AriaIcons.Offline,
                             title = stringResource(R.string.ui_voicemail_unavailable),
-                            body = loadError ?: "",
+                            body = loadError ?: stringResource(R.string.ui_voicemail_not_enabled),
                             actionLabel = stringResource(R.string.action_retry),
                             onAction = { refresh() },
                             actionStyle = AriaButtonStyle.Standard,

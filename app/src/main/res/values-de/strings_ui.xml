@@ -146,6 +146,8 @@
     <string name="ui_voicemail_empty">Keine Sprachnachrichten</string>
     <string name="ui_voicemail_empty_body">Nachrichten, die Anrufer hinterlassen, erscheinen hier.</string>
     <string name="ui_voicemail_unavailable">Mailbox nicht verfügbar</string>
+    <string name="ui_voicemail_dial_in">Auf dieser Leitung kannst du die Mailbox telefonisch abhören.</string>
+    <string name="ui_voicemail_not_enabled">Visuelle Voicemail ist für diese Nebenstelle nicht verfügbar.</string>
     <string name="ui_voicemail_load_failed">Mailbox konnte nicht geladen werden.</string>
     <string name="ui_voicemail_play_failed">Diese Nachricht konnte nicht abgespielt werden.</string>
     <string name="ui_voicemail_delete_failed">Die Nachricht konnte nicht gelöscht werden.</string>

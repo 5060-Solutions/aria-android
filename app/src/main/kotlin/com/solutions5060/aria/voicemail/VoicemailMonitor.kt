@@ -72,6 +72,11 @@ object VoicemailMonitor {
     /** Extra on the notification's intent: open this tab. */
     const val EXTRA_OPEN_TAB = "com.solutions5060.aria.OPEN_TAB"
 
+    // Unknown until the mailbox itself answers. A timeout or an expired
+    // sign-in must not make the tab disappear.
+    private val _visual = MutableStateFlow<Boolean?>(null)
+    val visual: StateFlow<Boolean?> = _visual.asStateFlow()
+    private val generation = java.util.concurrent.atomic.AtomicLong()
     private val _unread = MutableStateFlow(0)
     val unread: StateFlow<Int> = _unread.asStateFlow()
 
@@ -117,6 +122,8 @@ object VoicemailMonitor {
 
     fun clear(context: Context) {
         stopPolling()
+        generation.incrementAndGet()
+        _visual.value = null
         _unread.value = 0
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             remove(KEY_SEEN)
@@ -128,13 +135,23 @@ object VoicemailMonitor {
     private suspend fun check(context: Context) = lock.withLock {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if ((prefs.getString("api_url", "") ?: "").isEmpty()) return@withLock
+        val current = generation.get()
         val messages = try {
             fetch(context)
+        } catch (_: VisualVoicemailUnavailable) {
+            if (generation.get() == current) {
+                _visual.value = false
+                _unread.value = 0
+                context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+            }
+            return@withLock
         } catch (e: Exception) {
-            // Offline, no box, or a PBX without voicemail: keep the last count.
+            // Offline or waiting for a new session. Keep the last known state.
             Log.d(TAG, "Voicemail check failed: ${e.javaClass.simpleName}")
             return@withLock
         }
+        if (generation.get() != current) return@withLock
+        _visual.value = true
         val result = Mwi.check(
             messages,
             prefs.getStringSet(KEY_SEEN, emptySet()).orEmpty(),

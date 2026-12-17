@@ -259,6 +259,22 @@ private fun MainApp(
     val selfServiceViewModel = viewModel<SelfServiceViewModel>()
     val selfService by selfServiceViewModel.state.collectAsState()
     val voicemailUnread by com.solutions5060.aria.voicemail.VoicemailMonitor.unread.collectAsState()
+    val visual by com.solutions5060.aria.voicemail.VoicemailMonitor.visual.collectAsState()
+    val hasInbox by com.solutions5060.aria.messaging.MessagesMonitor.hasInbox.collectAsState()
+    val account = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val managed = !account.getString("api_url", null).isNullOrBlank()
+    val dialIn = !account.getString("voicemail_access", null).isNullOrBlank()
+    val showVoicemail = fixture != null || dialIn || (managed && visual != false)
+    val showMessages = fixture != null || (managed && hasInbox != false)
+    LaunchedEffect(currentRoute, showVoicemail, showMessages) {
+        val texting = currentRoute == "messages" || currentRoute?.startsWith("messages/") == true
+        if ((!showVoicemail && currentRoute == "voicemail") || (!showMessages && texting)) {
+            navController.navigate("dialer") {
+                popUpTo(navController.graph.startDestinationId)
+                launchSingleTop = true
+            }
+        }
+    }
     // "Call dropped — connection lost" after the core ends a call it could not keep.
     val callNotice by CallManager.notice.collectAsState()
     val snackbar = com.solutions5060.aria.ui.components.LocalSnackbarHostState.current
@@ -289,7 +305,9 @@ private fun MainApp(
     val tabLink by DeepLinks.pending.collectAsState()
     (tabLink as? DeepLink.OpenTab)?.let { link ->
         LaunchedEffect(link) {
-            navController.navigate(link.route) { launchSingleTop = true }
+            if (link.route != "voicemail" || showVoicemail) {
+                navController.navigate(link.route) { launchSingleTop = true }
+            }
             DeepLinks.consume(link)
         }
     }
@@ -314,7 +332,9 @@ private fun MainApp(
     // A conversation named by a text-message notification.
     (tabLink as? DeepLink.OpenThread)?.let { link ->
         LaunchedEffect(link) {
-            navController.navigate("messages/thread/${link.didId}/${android.net.Uri.encode(link.number)}") { launchSingleTop = true }
+            if (showMessages) {
+                navController.navigate("messages/thread/${link.didId}/${android.net.Uri.encode(link.number)}") { launchSingleTop = true }
+            }
             DeepLinks.consume(link)
         }
     }
@@ -525,6 +545,8 @@ private fun MainApp(
     } else {
         AriaShell(
             currentRoute = currentRoute,
+            showVoicemail = showVoicemail,
+            showMessages = showMessages,
             voicemailUnread = fixture?.voicemail?.count { !it.read } ?: voicemailUnread,
             messagesUnread = fixture?.messages?.unread?.size ?: messagesUnread,
             showNavigation = wide || currentRoute?.startsWith("messages/thread/") != true,
@@ -616,7 +638,7 @@ private fun MainApp(
                     ContactsScreen(
                         onCall = { number -> placeCall(number) },
                         // A colleague's company number: a text conversation from the seat's first texting number.
-                        onMessage = if (fixture == null) {
+                        onMessage = if (fixture == null && showMessages) {
                             { number ->
                                 scope.launch {
                                     val inbox = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

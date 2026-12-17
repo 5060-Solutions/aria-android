@@ -154,7 +154,7 @@ fun MessagesScreen(
                 loadError = null
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to load messages: ${e.javaClass.simpleName}")
-                loadError = e.message ?: loadFailedText
+                loadError = loadFailedText
             }
             loading = false
             MessagesMonitor.refresh(context)

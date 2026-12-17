@@ -2,7 +2,11 @@ package com.solutions5060.aria.messaging
 
 import android.content.Context
 import android.util.Log
+import com.solutions5060.aria.service.PbxApiClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -21,6 +25,10 @@ object MessagesMonitor {
 
     private const val TAG = "MessagesMonitor"
 
+    private val lock = Mutex()
+    private val generation = java.util.concurrent.atomic.AtomicLong()
+    private val _hasInbox = MutableStateFlow<Boolean?>(null)
+    val hasInbox: StateFlow<Boolean?> = _hasInbox.asStateFlow()
     private val _unread = MutableStateFlow(0)
     val unread: StateFlow<Int> = _unread.asStateFlow()
 
@@ -42,32 +50,54 @@ object MessagesMonitor {
 
     /** Recounts the unread conversations across the seat's inboxes; an inbox that fails keeps its last count. */
     suspend fun refresh(context: Context) {
-        val app = context.applicationContext
-        val total = withContext(Dispatchers.IO) {
+        val current = generation.get()
+        lock.withLock {
+            if (generation.get() != current) return
+            refreshCounts(context.applicationContext, current)
+        }
+    }
+
+    private suspend fun refreshCounts(app: Context, current: Long) {
+        val result = withContext(Dispatchers.IO) {
             try {
                 val repository = MessagingRepository.from(app)
                 val tracker = UnreadTracker(PrefsUnreadStore(app))
-                val enabled = repository.inboxes().filter { it.enabled }
+                val inboxes = repository.inboxes()
+                val enabled = inboxes.filter { it.enabled }
                 val fresh = mutableMapOf<String, Int>()
                 enabled.forEach { inbox ->
                     try {
                         fresh[inbox.didId] = tracker.observe(inbox.didId, repository.conversations(inbox.didId)).size
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         Log.d(TAG, "Unread check failed for one inbox: ${e.javaClass.simpleName}")
                     }
                 }
-                counts = UnreadCounts.merge(counts, enabled.map { it.didId }, fresh)
-                counts.values.sum()
+                // Read-only numbers still have conversation history.
+                inboxes.isNotEmpty() to UnreadCounts.merge(counts, enabled.map { it.didId }, fresh)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                // Offline, no inbox, or a PBX without messaging: keep the last count.
-                Log.d(TAG, "Unread check failed: ${e.javaClass.simpleName}")
-                null
+                // Top-level inbox availability only. A single failed number
+                // above never disables the others.
+                if (e is PbxApiClient.HttpException && (e.code == 403 || e.code == 404)) {
+                    false to emptyMap()
+                } else {
+                    Log.d(TAG, "Unread check failed: ${e.javaClass.simpleName}")
+                    null
+                }
             }
-        }
-        if (total != null) _unread.value = total
+        } ?: return
+        if (generation.get() != current) return
+        _hasInbox.value = result.first
+        counts = result.second
+        _unread.value = counts.values.sum()
     }
 
     fun clear(context: Context) {
+        generation.incrementAndGet()
+        _hasInbox.value = null
         _unread.value = 0
         counts = emptyMap()
         context.getSharedPreferences("aria_messages", Context.MODE_PRIVATE).edit().clear().apply()
