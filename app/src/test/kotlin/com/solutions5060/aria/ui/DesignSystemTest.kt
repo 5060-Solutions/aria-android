@@ -15,6 +15,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DesignSystemTest {
+    @Test
+    fun serviceTabsFollowTheAccountOnBothLayouts() {
+        val basic = listOf("dialer", "history", "contacts", "settings")
+        assertEquals(basic, AriaTab.visible(false, false).map { it.route })
+        assertEquals(AriaTab.entries, AriaTab.visible(true, true))
+        assertEquals(AriaTab.entries - AriaTab.Messages, AriaTab.visible(true, false))
+        assertEquals(AriaTab.entries - AriaTab.Voicemail, AriaTab.visible(false, true))
+    }
+
 
     @Test
     fun initialsUseFirstAndLastWord() {

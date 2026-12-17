@@ -8,6 +8,13 @@ import org.junit.Test
 import java.time.ZoneOffset
 
 class VoicemailJsonTest {
+    @Test
+    fun visualVoicemailRequiresAnEnabledBoxWhenAdvertised() {
+        assertEquals("legacy", VoicemailJson.enabledBoxId("""{"id":"legacy"}"""))
+        assertEquals("box", VoicemailJson.enabledBoxId("""{"id":"box","enabled":true}"""))
+        assertNull(VoicemailJson.enabledBoxId("""{"id":"box","enabled":false}"""))
+    }
+
 
     // The shape aria-api serialises (aria-db VoicemailMessage: box_id and read renamed).
     private val listBody = """

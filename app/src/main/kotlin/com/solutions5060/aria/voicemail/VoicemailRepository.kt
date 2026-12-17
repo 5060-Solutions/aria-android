@@ -6,6 +6,9 @@ import com.solutions5060.aria.security.SecurePrefs
 import com.solutions5060.aria.service.EngineManager
 import com.solutions5060.aria.service.PbxApiClient
 
+/** A definitive answer from the visual mailbox endpoint, never a network or login failure. */
+internal class VisualVoicemailUnavailable : Exception()
+
 /**
  * The user's own voicemail through the Aria PBX REST API, authenticated with
  * the extension JWT the app already holds from login.
@@ -23,7 +26,7 @@ class VoicemailRepository(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(EngineManager.PREFS_NAME, Context.MODE_PRIVATE)
 
-    /** Cached for the life of the screen; a box id does not change. */
+    /** Re-resolved once if the server has replaced a mailbox. */
     private var boxId: String? = null
 
     private fun client(): PbxApiClient {
@@ -36,7 +39,21 @@ class VoicemailRepository(context: Context) {
     fun accessNumber(): String? = prefs.getString("voicemail_access", null)?.takeIf { it.isNotBlank() }
 
     fun messages(): List<VoicemailMessage> = withAuth { client, jwt ->
-        VoicemailJson.parseMessages(client.voicemailMessages(jwt, box(client, jwt)))
+        fun list(id: String): List<VoicemailMessage> = try {
+            VoicemailJson.parseMessages(client.voicemailMessages(jwt, id))
+        } catch (e: PbxApiClient.HttpException) {
+            if (e.code == 403) throw VisualVoicemailUnavailable()
+            throw e
+        }
+
+        val id = box(client, jwt)
+        try {
+            list(id)
+        } catch (e: PbxApiClient.HttpException) {
+            if (e.code != 404) throw e
+            boxId = null
+            list(box(client, jwt))
+        }
     }
 
     fun markRead(messageId: String) {
@@ -61,9 +78,10 @@ class VoicemailRepository(context: Context) {
             ?: VoicemailJson.parseActingExtension(client.me(jwt))
             ?: throw IllegalStateException("This account has no extension to read voicemail for.")
         val id = try {
-            VoicemailJson.parseBoxId(client.voicemailBox(jwt, extensionId))
+            VoicemailJson.enabledBoxId(client.voicemailBox(jwt, extensionId))
+                ?: throw VisualVoicemailUnavailable()
         } catch (e: PbxApiClient.HttpException) {
-            if (e.code == 404) throw IllegalStateException("No voicemail box is set up for this extension.")
+            if (e.code == 403 || e.code == 404) throw VisualVoicemailUnavailable()
             throw e
         }
         boxId = id

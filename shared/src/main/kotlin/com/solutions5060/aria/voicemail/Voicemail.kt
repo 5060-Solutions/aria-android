@@ -43,6 +43,12 @@ object VoicemailJson {
     /** `GET /api/v1/extensions/{ext_id}/voicemail` → the box id. */
     fun parseBoxId(body: String): String = JSONObject(body).getString("id")
 
+    /** Only an explicit disabled flag rules out a box on older PBXs. */
+    fun enabledBoxId(body: String): String? {
+        val box = JSONObject(body)
+        return if (box.opt("enabled") == false) null else box.getString("id")
+    }
+
     /** `GET /api/v1/me` → the extension this credential acts as, if any. */
     fun parseActingExtension(body: String): String? =
         JSONObject(body).optString("acting_extension").takeIf { it.isNotEmpty() }

@@ -146,6 +146,8 @@
     <string name="ui_voicemail_empty">No hay mensajes de voz</string>
     <string name="ui_voicemail_empty_body">Aquí aparecerán los mensajes que te dejen.</string>
     <string name="ui_voicemail_unavailable">Buzón de voz no disponible</string>
+    <string name="ui_voicemail_dial_in">Escucha el buzón de voz por teléfono en esta línea.</string>
+    <string name="ui_voicemail_not_enabled">El buzón de voz visual no está disponible para esta extensión.</string>
     <string name="ui_voicemail_load_failed">No se pudo cargar el buzón de voz.</string>
     <string name="ui_voicemail_play_failed">No se pudo reproducir este mensaje.</string>
     <string name="ui_voicemail_delete_failed">No se pudo eliminar el mensaje.</string>

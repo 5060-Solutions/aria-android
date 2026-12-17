@@ -146,6 +146,8 @@
     <string name="ui_voicemail_empty">Aucun message vocal</string>
     <string name="ui_voicemail_empty_body">Les messages laissés par vos correspondants apparaîtront ici.</string>
     <string name="ui_voicemail_unavailable">Messagerie indisponible</string>
+    <string name="ui_voicemail_dial_in">Sur cette ligne, écoutez vos messages vocaux par téléphone.</string>
+    <string name="ui_voicemail_not_enabled">La messagerie vocale visuelle est indisponible pour ce poste.</string>
     <string name="ui_voicemail_load_failed">Impossible de charger la messagerie.</string>
     <string name="ui_voicemail_play_failed">Impossible de lire ce message.</string>
     <string name="ui_voicemail_delete_failed">Impossible de supprimer le message.</string>
