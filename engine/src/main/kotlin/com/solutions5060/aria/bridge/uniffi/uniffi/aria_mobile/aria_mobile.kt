@@ -1010,7 +1010,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_incoming_call(`ptr`: Long,`callToken`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_video_call(`ptr`: Long,`callToken`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,`videoCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer,
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_video_call(`ptr`: Long,`callToken`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,`videoCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_ai_available(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
@@ -1076,7 +1076,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_make_call_with_id(`ptr`: Long,`callId`: RustBuffer.ByValue,`uri`: RustBuffer.ByValue,`credentials`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_make_video_call_with_id(`ptr`: Long,`callId`: RustBuffer.ByValue,`uri`: RustBuffer.ByValue,`credentials`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,`videoCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer,
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_make_video_call_with_id(`ptr`: Long,`callId`: RustBuffer.ByValue,`uri`: RustBuffer.ByValue,`credentials`: RustBuffer.ByValue,`preferredCodecs`: RustBuffer.ByValue,`videoCodecs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_notify_network_change(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
@@ -1120,23 +1120,23 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_update_push_token(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`newToken`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_video_session(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer,
+    external fun uniffi_aria_mobile_core_fn_method_ariamobileengine_video_session(`ptr`: Long,`callId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aria_mobile_core_fn_clone_videosession(`handle`: Long,uniffi_out_err: Pointer,
+    external fun uniffi_aria_mobile_core_fn_clone_videosession(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_aria_mobile_core_fn_free_videosession(`handle`: Long,uniffi_out_err: Pointer,
+    external fun uniffi_aria_mobile_core_fn_free_videosession(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_aria_mobile_core_fn_method_videosession_info(`ptr`: Long,uniffi_out_err: Pointer,
+    external fun uniffi_aria_mobile_core_fn_method_videosession_info(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aria_mobile_core_fn_method_videosession_receive_frame(`ptr`: Long,uniffi_out_err: Pointer,
+    external fun uniffi_aria_mobile_core_fn_method_videosession_receive_frame(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aria_mobile_core_fn_method_videosession_request_keyframe(`ptr`: Long,uniffi_out_err: Pointer,
+    external fun uniffi_aria_mobile_core_fn_method_videosession_request_keyframe(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_aria_mobile_core_fn_method_videosession_send_frame(`ptr`: Long,`data`: RustBuffer.ByValue,`captureTimeUs`: Long,uniffi_out_err: Pointer,
+    external fun uniffi_aria_mobile_core_fn_method_videosession_send_frame(`ptr`: Long,`data`: RustBuffer.ByValue,`captureTimeUs`: Long,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_aria_mobile_core_fn_method_videosession_set_sending(`ptr`: Long,`enabled`: Byte,uniffi_out_err: Pointer,
+    external fun uniffi_aria_mobile_core_fn_method_videosession_set_sending(`ptr`: Long,`enabled`: Byte,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_aria_mobile_core_fn_method_videosession_take_keyframe_request(`ptr`: Long,uniffi_out_err: Pointer,
+    external fun uniffi_aria_mobile_core_fn_method_videosession_take_keyframe_request(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_aria_mobile_core_fn_init_callback_vtable_mobileeventhandler(`vtable`: UniffiVTableCallbackInterfaceMobileEventHandler,
     ): Unit
@@ -1148,7 +1148,7 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_aria_mobile_core_fn_func_new_outgoing_call_id(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aria_mobile_core_fn_func_offered_video_codecs(`sdp`: RustBuffer.ByValue,uniffi_out_err: Pointer,
+    external fun uniffi_aria_mobile_core_fn_func_offered_video_codecs(`sdp`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aria_mobile_core_fn_func_provision_preview(`link`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -2088,7 +2088,7 @@ public interface AriaMobileEngineInterface {
      * are already live (see `get_calls`); the call stays offered.
      */
     fun `acceptIncomingCall`(`callToken`: kotlin.String, `preferredCodecs`: List<AudioCodec>): CallInfo
-
+    
     /**
      * Answer a video offer after explicit user approval. Unsupported video
      * is rejected independently and audio can still connect.
@@ -2336,7 +2336,7 @@ public interface AriaMobileEngineInterface {
      * and decoders in preference order. The existing methods are audio-only.
      */
     fun `makeVideoCallWithId`(`callId`: kotlin.String, `uri`: kotlin.String, `credentials`: SipCredentials, `preferredCodecs`: List<AudioCodec>, `videoCodecs`: List<VideoCodec>): CallInfo
-
+    
     /**
      * Notify the core of a network path change: Wi-Fi/cellular switch, a
      * new IP, back online, and on returning to the foreground. Returns at
@@ -2559,7 +2559,7 @@ public interface AriaMobileEngineInterface {
      * Present only on a connected call that negotiated a video track.
      */
     fun `videoSession`(`callId`: kotlin.String): VideoSession?
-
+    
     companion object
 }
 
@@ -2722,9 +2722,9 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     }
     )
     }
+    
 
-
-
+    
     /**
      * Answer a video offer after explicit user approval. Unsupported video
      * is rejected independently and audio can still connect.
@@ -2735,7 +2735,7 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     uniffiRustCallWithError(MobileException) { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_accept_video_call(
         it,
-
+        
         FfiConverterString.lower(`callToken`),
         FfiConverterSequenceTypeAudioCodec.lower(`preferredCodecs`),
         FfiConverterSequenceTypeVideoCodec.lower(`videoCodecs`),_status)
@@ -3378,7 +3378,7 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     uniffiRustCallWithError(MobileException) { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_make_video_call_with_id(
         it,
-
+        
         FfiConverterString.lower(`callId`),
         FfiConverterString.lower(`uri`),
         FfiConverterTypeSipCredentials.lower(`credentials`),
@@ -3388,9 +3388,9 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     }
     )
     }
+    
 
-
-
+    
     /**
      * Notify the core of a network path change: Wi-Fi/cellular switch, a
      * new IP, back online, and on returning to the foreground. Returns at
@@ -3808,69 +3808,69 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     uniffiRustCallWithError(MobileException) { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_transfer_call(
         it,
-
+        
         FfiConverterString.lower(`callId`),
         FfiConverterString.lower(`target`),_status)
 }
     }
+    
+    
 
-
-
-
+    
     /**
      * Unregister this device from the push gateway.
      */
     @Throws(MobileException::class)override fun `unregisterDevice`(`deviceId`: kotlin.String)
-        =
+        = 
     callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_unregister_device(
         it,
-
+        
         FfiConverterString.lower(`deviceId`),_status)
 }
     }
+    
+    
 
-
-
-
+    
     /**
      * Re-register with a new (or no) APNs alert token, e.g. after iOS hands
      * out a different one.
      */
     @Throws(MobileException::class)override fun `updateAlertToken`(`deviceId`: kotlin.String, `alertToken`: kotlin.String?)
-        =
+        = 
     callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_update_alert_token(
         it,
-
+        
         FfiConverterString.lower(`deviceId`),
         FfiConverterOptionalString.lower(`alertToken`),_status)
 }
     }
+    
+    
 
-
-
-
+    
     /**
      * Update the push token (e.g., after token refresh).
      */
     @Throws(MobileException::class)override fun `updatePushToken`(`deviceId`: kotlin.String, `newToken`: kotlin.String)
-        =
+        = 
     callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_update_push_token(
         it,
-
+        
         FfiConverterString.lower(`deviceId`),
         FfiConverterString.lower(`newToken`),_status)
 }
     }
+    
+    
 
-
-
-
+    
     /**
      * Present only on a connected call that negotiated a video track.
      */override fun `videoSession`(`callId`: kotlin.String): VideoSession? {
@@ -3879,26 +3879,26 @@ open class AriaMobileEngine: Disposable, AutoCloseable, AriaMobileEngineInterfac
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_ariamobileengine_video_session(
         it,
-
+        
         FfiConverterString.lower(`callId`),_status)
 }
     }
     )
     }
+    
+
+    
+
+    
 
 
-
-
-
-
-
-
-
+    
+    
     /**
      * @suppress
      */
     companion object
-
+    
 }
 
 
@@ -4027,33 +4027,33 @@ public object FfiConverterTypeAriaMobileEngine: FfiConverter<AriaMobileEngine, L
  * immediately. Poll on a media worker rather than the UI thread.
  */
 public interface VideoSessionInterface {
-
+    
     fun `info`(): VideoInfo
-
+    
     fun `receiveFrame`(): VideoFrame?
-
+    
     /**
      * Request a new keyframe from the remote encoder after decoder loss.
      */
     fun `requestKeyframe`()
-
+    
     /**
      * Capture time is monotonic microseconds, not wall-clock time.
      * False means the frame was dropped or sending is disabled.
      */
     fun `sendFrame`(`data`: kotlin.ByteArray, `captureTimeUs`: kotlin.ULong): kotlin.Boolean
-
+    
     /**
      * False after hangup or if the peer cannot receive. A hold disables
      * sending. The host must stop the camera and explicitly resume.
      */
     fun `setSending`(`enabled`: kotlin.Boolean): kotlin.Boolean
-
+    
     /**
      * True when the local platform encoder should produce a sync frame.
      */
     fun `takeKeyframeRequest`(): kotlin.Boolean
-
+    
     companion object
 }
 
@@ -4165,7 +4165,7 @@ open class VideoSession: Disposable, AutoCloseable, VideoSessionInterface
         }
         return uniffiRustCall() { status ->
             UniffiLib.uniffi_aria_mobile_core_fn_clone_videosession(handle, status).also {
-                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things.
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
                 // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
                 // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
                 reachabilityFenceWorkaround = !reachabilityFenceWorkaround
@@ -4184,7 +4184,7 @@ open class VideoSession: Disposable, AutoCloseable, VideoSessionInterface
     }
     )
     }
-
+    
 
     override fun `receiveFrame`(): VideoFrame? {
             return FfiConverterOptionalTypeVideoFrame.lift(
@@ -4197,13 +4197,13 @@ open class VideoSession: Disposable, AutoCloseable, VideoSessionInterface
     }
     )
     }
+    
 
-
-
+    
     /**
      * Request a new keyframe from the remote encoder after decoder loss.
      */override fun `requestKeyframe`()
-        =
+        = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_videosession_request_keyframe(
@@ -4211,10 +4211,10 @@ open class VideoSession: Disposable, AutoCloseable, VideoSessionInterface
         _status)
 }
     }
+    
+    
 
-
-
-
+    
     /**
      * Capture time is monotonic microseconds, not wall-clock time.
      * False means the frame was dropped or sending is disabled.
@@ -4224,16 +4224,16 @@ open class VideoSession: Disposable, AutoCloseable, VideoSessionInterface
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_videosession_send_frame(
         it,
-
+        
         FfiConverterByteArray.lower(`data`),
         FfiConverterULong.lower(`captureTimeUs`),_status)
 }
     }
     )
     }
+    
 
-
-
+    
     /**
      * False after hangup or if the peer cannot receive. A hold disables
      * sending. The host must stop the camera and explicitly resume.
@@ -4243,15 +4243,15 @@ open class VideoSession: Disposable, AutoCloseable, VideoSessionInterface
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_method_videosession_set_sending(
         it,
-
+        
         FfiConverterBoolean.lower(`enabled`),_status)
 }
     }
     )
     }
+    
 
-
-
+    
     /**
      * True when the local platform encoder should produce a sync frame.
      */override fun `takeKeyframeRequest`(): kotlin.Boolean {
@@ -4265,20 +4265,20 @@ open class VideoSession: Disposable, AutoCloseable, VideoSessionInterface
     }
     )
     }
+    
+
+    
+
+    
 
 
-
-
-
-
-
-
-
+    
+    
     /**
      * @suppress
      */
     companion object
-
+    
 }
 
 
@@ -5111,6 +5111,18 @@ data class DeviceRegistration (
      */
     var `originate`: kotlin.Boolean = false 
     , 
+    /**
+     * Hardware model for the gateway's device list, e.g. "Pixel 8 Pro". The
+     * core sanitizes it (printable ASCII, no ( ) ; , and at most 64
+     * characters) and sends nothing when it is empty or blank.
+     */
+    var `deviceModel`: kotlin.String? = null 
+    , 
+    /**
+     * App version, e.g. "1.4.2". Sanitized and omitted like `device_model`.
+     */
+    var `appVersion`: kotlin.String? = null 
+    , 
     var `sip`: SipCredentials
     
 ){
@@ -5133,6 +5145,8 @@ public object FfiConverterTypeDeviceRegistration: FfiConverterRustBuffer<DeviceR
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterTypeSipCredentials.read(buf),
         )
     }
@@ -5143,6 +5157,8 @@ public object FfiConverterTypeDeviceRegistration: FfiConverterRustBuffer<DeviceR
             FfiConverterOptionalString.allocationSize(value.`bundleId`) +
             FfiConverterOptionalString.allocationSize(value.`alertToken`) +
             FfiConverterBoolean.allocationSize(value.`originate`) +
+            FfiConverterOptionalString.allocationSize(value.`deviceModel`) +
+            FfiConverterOptionalString.allocationSize(value.`appVersion`) +
             FfiConverterTypeSipCredentials.allocationSize(value.`sip`)
     )
 
@@ -5152,6 +5168,8 @@ public object FfiConverterTypeDeviceRegistration: FfiConverterRustBuffer<DeviceR
             FfiConverterOptionalString.write(value.`bundleId`, buf)
             FfiConverterOptionalString.write(value.`alertToken`, buf)
             FfiConverterBoolean.write(value.`originate`, buf)
+            FfiConverterOptionalString.write(value.`deviceModel`, buf)
+            FfiConverterOptionalString.write(value.`appVersion`, buf)
             FfiConverterTypeSipCredentials.write(value.`sip`, buf)
     }
 }
@@ -5708,17 +5726,17 @@ public object FfiConverterTypeSipCredentials: FfiConverterRustBuffer<SipCredenti
  */
 data class VideoFrame (
     var `data`: kotlin.ByteArray
-    ,
+    , 
     var `timestamp`: kotlin.UInt
-    ,
+    , 
     var `keyframe`: kotlin.Boolean
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -5755,31 +5773,31 @@ public object FfiConverterTypeVideoFrame: FfiConverterRustBuffer<VideoFrame> {
  */
 data class VideoInfo (
     var `codec`: VideoCodec
-    ,
+    , 
     var `encrypted`: kotlin.Boolean
-    ,
+    , 
     var `canSend`: kotlin.Boolean
-    ,
+    , 
     var `canReceive`: kotlin.Boolean
-    ,
+    , 
     var `sending`: kotlin.Boolean
-    ,
+    , 
     var `paused`: kotlin.Boolean
-    ,
+    , 
     var `ended`: kotlin.Boolean
-    ,
+    , 
     var `sentPackets`: kotlin.ULong
-    ,
+    , 
     var `receivedPackets`: kotlin.ULong
-    ,
+    , 
     var `droppedFrames`: kotlin.ULong
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -6449,11 +6467,11 @@ public object FfiConverterTypeProvisionError : FfiConverterRustBuffer<ProvisionE
  */
 
 enum class VideoCodec {
-
+    
     H264,
     VP8;
 
-
+    
 
 
     companion object
@@ -7587,7 +7605,7 @@ public object FfiConverterSequenceTypeVideoCodec: FfiConverterRustBuffer<List<Vi
 }
     )
     }
-
+    
 
         /**
          * Compatible video codecs in an incoming offer. No devices or sockets open.
@@ -7595,8 +7613,8 @@ public object FfiConverterSequenceTypeVideoCodec: FfiConverterRustBuffer<List<Vi
             return FfiConverterSequenceTypeVideoCodec.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aria_mobile_core_fn_func_offered_video_codecs(
-
-
+    
+        
         FfiConverterString.lower(`sdp`),_status)
 }
     )

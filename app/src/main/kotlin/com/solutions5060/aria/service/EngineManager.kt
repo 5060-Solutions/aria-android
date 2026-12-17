@@ -173,7 +173,7 @@ object EngineManager {
             // completed one, register from the saved account instead.
             Log.w(TAG, "updatePushToken failed (${e.javaClass.simpleName}); re-registering")
             val credentials = savedCredentials(appContext) ?: return
-            val response = withAuthRetry(appContext) { running.registerDevice(registration(credentials, token)) }
+            val response = withAuthRetry(appContext) { running.registerDevice(registration(credentials, token, DeviceIdentity.current(appContext))) }
             ids.onRegistered(response.deviceId)
         }
     }
@@ -411,14 +411,15 @@ object EngineManager {
         )
         val renewal = tokenRenewal(context)
         val seen = renewal.generation
+        val identity = DeviceIdentity.current(context)
         val response = try {
-            engine.registerDevice(registration(credentials, pushToken))
+            engine.registerDevice(registration(credentials, pushToken, identity))
         } catch (e: MobileException.AuthenticationException) {
             // The saved token has expired. This engine is not installed yet,
             // so give it the new token directly.
             val fresh = renewal.renewBlocking(seen) ?: throw e
             engine.setGatewayToken(fresh)
-            engine.registerDevice(registration(credentials, pushToken))
+            engine.registerDevice(registration(credentials, pushToken, identity))
         }
         GatewayDeviceIds.of(context).onRegistered(response.deviceId)
 
@@ -439,7 +440,11 @@ object EngineManager {
         return engine
     }
 
-    internal fun registration(credentials: SipCredentials, pushToken: String) =
+    internal fun registration(
+        credentials: SipCredentials,
+        pushToken: String,
+        identity: DeviceIdentity,
+    ) =
         DeviceRegistration(
             platform = PLATFORM,
             pushToken = pushToken,
@@ -448,5 +453,8 @@ object EngineManager {
             // Ask the gateway to ring this phone when the user places a call from another device.
             // The core sends it on every registration, token refreshes included.
             originate = true,
+            // What the administrator's device list shows; the core sanitizes both again.
+            deviceModel = identity.model,
+            appVersion = identity.appVersion,
         )
 }

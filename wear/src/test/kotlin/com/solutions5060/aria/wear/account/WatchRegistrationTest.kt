@@ -82,11 +82,13 @@ class WatchRegistrationTest {
     @Test
     fun gatewayRegisteredWithOriginate() {
         val credentials = SipCredentials("101", "pw", "pbx.example.com", null, "tls", 5061u, null, "Alex")
-        val reg = WatchEngine.registration(credentials, "tok")
+        val reg = WatchEngine.registration(credentials, "tok", identity)
         assertTrue(reg.originate)
         assertEquals("wearos", reg.platform)
         assertEquals("com.solutions5060.aria", reg.bundleId)
         assertEquals("tok", reg.pushToken)
+        assertEquals("Google Pixel Watch 3", reg.deviceModel)
+        assertEquals("1.4.2", reg.appVersion)
     }
 
     @Test
