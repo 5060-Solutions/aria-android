@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -445,14 +446,30 @@ fun CallScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        // Short screens and accessibility font sizes: one scrolling column, so
-        // hang-up stays below the controls instead of being pushed over them.
-        val compact = maxHeight < CompactCallHeight || isAccessibilityFontScale()
-        val landscape = maxWidth > maxHeight && maxWidth >= LandscapeCallWidth
-        // The keypad in one column needs the avatar's height: without it the
-        // caller block would be squeezed and the timer cut.
+        // Hang up, Answer and Decline live outside the scrollable area. Reduce
+        // decoration first so the controls still fit on a short phone.
+        val landscape = maxWidth > maxHeight && maxWidth >= LandscapeCallWidth && active
+        val short = active && maxHeight < 600.dp
+        val multiple = context.otherCalls.isNotEmpty()
+        val largeText = isAccessibilityFontScale()
+        val compact = maxHeight < CompactCallHeight || largeText || (multiple && maxHeight < 810.dp)
         val keypadOpen = showKeypad && active
-        val showAvatar = !(keypadOpen && !landscape && keypadHidesAvatar(maxHeight))
+        val showVideo = !keypadOpen && context.movingTo == null &&
+            VideoOptions.eligible(call, context.otherCalls.isEmpty())
+        val roomForAvatar = maxHeight >= 480.dp && !short && !largeText &&
+            (!multiple || maxHeight >= 960.dp)
+        val showAvatar = showVideo || (roomForAvatar && !(keypadOpen && keypadHidesAvatar(maxHeight)))
+        val callGap = when {
+            short -> Spacing.xxs
+            compact -> Spacing.xs
+            else -> Spacing.xl
+        }
+        val identityGap = if (keypadOpen) Spacing.xxs else callGap
+        val dialSize = when {
+            compact -> Sizes.iconButton
+            maxHeight < 920.dp -> CompactKeySize
+            else -> Sizes.dialKey
+        }
         AmbientBlobs(ringing = incoming || phase == CallPhase.RINGING || phase == CallPhase.CONNECTING)
         val topRow: @Composable () -> Unit = {
             // Top: SRTP lock, overflow.
@@ -494,7 +511,6 @@ fun CallScreen(
                     },
                 )
             }
-
         }
         val otherCalls: @Composable () -> Unit = {
             // Other call / conference
@@ -511,7 +527,6 @@ fun CallScreen(
                     )
                 }
             }
-
         }
         val identity: @Composable (Modifier) -> Unit = { identityModifier ->
             // Middle: who and how long
@@ -522,17 +537,15 @@ fun CallScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Spacer(Modifier.height(Spacing.xl))
+                Spacer(Modifier.height(identityGap))
                 AnimatedVisibility(showAvatar, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (showAvatar && !showKeypad && context.movingTo == null &&
-                            VideoOptions.eligible(call, context.otherCalls.isEmpty())
-                        ) {
+                        if (showVideo) {
                             CallVideoTile(requireNotNull(call.callId), actions.onHangup)
                         } else {
-                            CallerAvatar(call, animate = incoming)
+                            CallerAvatar(call, animate = incoming, compact = compact && active)
                         }
-                        Spacer(Modifier.height(Spacing.lg))
+                        Spacer(Modifier.height(if (compact) Spacing.xs else Spacing.lg))
                     }
                 }
                 // The PBX is ringing this phone to place the user's own call: say whose call it is.
@@ -544,15 +557,32 @@ fun CallScreen(
                     } else {
                         holdLabel ?: originateTitle ?: call.displayName.ifEmpty { stringResource(R.string.ui_call_unknown) }
                     },
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = if (compact && active) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { heading(); traversalIndex = -1f },
                 )
-                val number = remoteNumber(call)
-                if (number != null && number != call.displayName) {
+                val number = remoteNumber(call)?.takeIf { it != call.displayName }
+                // Keep the elapsed time alongside the number on short screens
+                // with two parties, leaving room for the transfer action.
+                val inlineTime = short && multiple && !largeText && phase == CallPhase.ACTIVE && number != null
+                if (inlineTime) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
+                        Text(
+                            number,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Box(Modifier.size(Spacing.xxs).background(MaterialTheme.colorScheme.outline, CircleShape))
+                        StateLine(call, elapsed, compact = true)
+                    }
+                } else if (number != null) {
                     Text(
                         number,
                         style = MaterialTheme.typography.bodyMedium,
@@ -574,11 +604,14 @@ fun CallScreen(
                         modifier = Modifier.padding(top = Spacing.xxs).testTag(CallScreenTags.CALLER_VERIFICATION),
                     )
                 }
-                Spacer(Modifier.height(Spacing.sm))
-                StateLine(
-                    call, elapsed,
-                    holdStatus ?: if (call.returning) stringResource(R.string.call_coming_back) else null,
-                )
+                if (!inlineTime) {
+                    Spacer(Modifier.height(if (compact) Spacing.xxs else Spacing.sm))
+                    StateLine(
+                        call, elapsed,
+                        holdStatus ?: if (call.returning) stringResource(R.string.call_coming_back) else null,
+                        compact = keypadOpen || compact && (multiple || largeText),
+                    )
+                }
                 HoldReturnTranscript(
                     context.holdTranscript,
                     Modifier.padding(top = Spacing.md),
@@ -610,9 +643,8 @@ fun CallScreen(
                 AnimatedVisibility(call.recording) {
                     RecordingBadge(Modifier.padding(top = Spacing.sm))
                 }
-                Spacer(Modifier.height(Spacing.xl))
+                Spacer(Modifier.height(identityGap))
             }
-
         }
         val announce: @Composable () -> Unit = {
             // Spoken announcements only (invisible).
@@ -646,12 +678,13 @@ fun CallScreen(
                                 actions.onDtmf(it)
                             },
                             playTone = call.audio.current?.type != AudioRouteType.SPEAKER,
-                            keySize = if (compact) CompactKeySize else Sizes.dialKey,
+                            keySize = dialSize,
                             modifier = Modifier.testTag(KeypadTags.PANEL),
                         )
                     } else {
                         ControlGrid(
                             call = call,
+                            compact = compact,
                             canAddCall = context.canAddCall,
                             moving = context.movingTo != null,
                             onMute = actions.onToggleMute,
@@ -671,13 +704,11 @@ fun CallScreen(
                             onMove = { showMove = true },
                         )
                     }
-                    context.transferPair?.let { pair ->
-                        CompleteTransfer(pair, onComplete = actions.onCompleteTransfer)
+                    if (!keypadOpen) context.transferPair?.let { pair ->
+                        CompleteTransfer(pair, compact = compact, onComplete = actions.onCompleteTransfer)
                     }
-                    Spacer(Modifier.height(Spacing.xl))
                 }
             }
-
         }
         val bottom: @Composable () -> Unit = {
             // Bottom actions
@@ -726,25 +757,34 @@ fun CallScreen(
                 BottomActions(mode, actions, offerVideo)
             }
         }
-        if (landscape) {
-            // Wide and short (a phone on its side, a tablet): who is calling on the left, the controls on
-            // the right, under a top bar that spans both (the capsule centred, the menu at the far edge).
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = Spacing.screen),
-            ) {
-                topRow()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = Spacing.screen),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (!incoming) topRow()
+            if (landscape) {
+                // Put the fixed actions below the caller. The dial pad can
+                // then use the full height on the right, even with Hide open.
                 Row(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xl),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
                 ) {
                     Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        otherCalls()
-                        identity(Modifier.weight(1f).verticalScroll(rememberScrollState()))
-                        announce()
+                        Column(
+                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            if (!keypadOpen) otherCalls()
+                            identity(Modifier)
+                            announce()
+                        }
+                        bottom()
+                        Spacer(Modifier.height(callGap))
                     }
                     Column(
                         Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
@@ -752,29 +792,39 @@ fun CallScreen(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         controls()
-                        bottom()
-                        Spacer(Modifier.height(Spacing.lg))
                     }
                 }
+            } else {
+                if (keypadOpen) {
+                    // Each key must stay tappable. Give the caller the remaining
+                    // space and restore the other call and transfer with Hide.
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        identity(Modifier)
+                        announce()
+                    }
+                    controls()
+                } else {
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth()
+                            .padding(bottom = if (active && !multiple && compact) Spacing.lg else callGap)
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        otherCalls()
+                        Column {
+                            identity(Modifier)
+                            announce()
+                        }
+                        Box { controls() }
+                    }
+                }
+                bottom()
+                Spacer(Modifier.height(callGap))
             }
-        } else {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = Spacing.screen),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            topRow()
-            otherCalls()
-            identity(if (compact) Modifier else Modifier.weight(1f).verticalScroll(rememberScrollState()))
-            announce()
-            controls()
-            bottom()
-            Spacer(Modifier.height(Spacing.xl))
-        }
         }
         AriaSnackbarHost(
             snackbar,
@@ -786,10 +836,10 @@ fun CallScreen(
     }
 }
 
-/** Below this height the call screen scrolls as one column (DESIGN.md §7: never clip primary actions). */
-private val CompactCallHeight = 720.dp
+/** Use the compact avatar, spacing and controls on short screens. */
+private val CompactCallHeight = 760.dp
 
-/** The dial keys on a short screen, where the keypad and End must both fit. */
+/** Intermediate key size between a short phone and a tall one. */
 private val CompactKeySize = 64.dp
 
 /**
@@ -885,7 +935,8 @@ private fun AmbientBlobs(ringing: Boolean) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CallerAvatar(call: CallUiState, animate: Boolean) {
+private fun CallerAvatar(call: CallUiState, animate: Boolean, compact: Boolean) {
+    val size = if (compact) Sizes.listRowWithAvatar else Sizes.avatarLarge
     val reduced = LocalReducedMotion.current
     val rotation = if (animate && !reduced) {
         val transition = rememberInfiniteTransition(label = "avatarSpin")
@@ -898,14 +949,14 @@ private fun CallerAvatar(call: CallUiState, animate: Boolean) {
         // An Expressive cookie behind the avatar; it turns slowly while ringing.
         Box(
             Modifier
-                .size(Sizes.avatarLarge + Spacing.xl)
+                .size(size + if (compact) Spacing.md else Spacing.xl)
                 .rotate(rotation)
                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f), MaterialShapes.Cookie12Sided.toShape()),
         )
         Avatar(
             name = if (call.inConference) null else call.displayName,
             key = call.remoteUri,
-            size = Sizes.avatarLarge,
+            size = size,
             // A colleague's directory photo, unless a personal contact named the caller.
             photo = com.solutions5060.aria.ui.components.rememberDirectoryPhoto(
                 call.company?.takeIf { !call.inConference && call.contactName.isNullOrBlank() },
@@ -916,7 +967,7 @@ private fun CallerAvatar(call: CallUiState, animate: Boolean) {
 }
 
 @Composable
-private fun StateLine(call: CallUiState, elapsed: Long, incomingOverride: String? = null) {
+private fun StateLine(call: CallUiState, elapsed: Long, incomingOverride: String? = null, compact: Boolean = false) {
     val text = when (call.phase) {
         CallPhase.INCOMING -> incomingOverride ?: stringResource(R.string.ui_call_incoming)
         CallPhase.CONNECTING, CallPhase.RINGING, CallPhase.EARLY_MEDIA -> when {
@@ -938,7 +989,11 @@ private fun StateLine(call: CallUiState, elapsed: Long, incomingOverride: String
     val timer = call.phase == CallPhase.ACTIVE
     Text(
         text,
-        style = if (timer) AriaType.display.copy(fontFeatureSettings = "tnum") else MaterialTheme.typography.titleMedium,
+        style = when {
+            !timer -> MaterialTheme.typography.titleMedium
+            compact -> MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum")
+            else -> AriaType.display.copy(fontFeatureSettings = "tnum")
+        },
         color = when (call.phase) {
             CallPhase.HELD -> MaterialTheme.colorScheme.tertiary
             CallPhase.ENDED -> when {
@@ -1289,6 +1344,7 @@ private fun MoreMenuItems(
 @Composable
 private fun ControlGrid(
     call: CallUiState,
+    compact: Boolean,
     canAddCall: Boolean,
     moving: Boolean,
     onMute: () -> Unit,
@@ -1312,6 +1368,7 @@ private fun ControlGrid(
     val cells: List<@Composable () -> Unit> = listOf(
         {
             CallControlButton(
+                compact = compact,
                 icon = AriaIcons.Mic,
                 checkedIcon = AriaIcons.MicOff,
                 label = stringResource(R.string.ui_call_mute),
@@ -1319,9 +1376,10 @@ private fun ControlGrid(
                 onClick = onMute,
             )
         },
-        { CallControlButton(icon = AriaIcons.Keypad, label = stringResource(R.string.ui_call_keypad), onClick = onKeypad) },
+        { CallControlButton(compact = compact, icon = AriaIcons.Keypad, label = stringResource(R.string.ui_call_keypad), onClick = onKeypad) },
         {
             CallControlButton(
+                compact = compact,
                 icon = speakerIcon,
                 label = speakerLabel,
                 checked = route?.type == AudioRouteType.SPEAKER,
@@ -1330,6 +1388,7 @@ private fun ControlGrid(
         },
         {
             CallControlButton(
+                compact = compact,
                 icon = AriaIcons.Hold,
                 checkedIcon = AriaIcons.Play,
                 label = stringResource(R.string.ui_call_hold),
@@ -1339,6 +1398,7 @@ private fun ControlGrid(
         },
         {
             CallControlButton(
+                compact = compact,
                 icon = AriaIcons.AddCall,
                 label = stringResource(R.string.ui_call_add_call),
                 enabled = canAddCall,
@@ -1347,6 +1407,7 @@ private fun ControlGrid(
         },
         {
             CallControlButton(
+                compact = compact,
                 icon = AriaIcons.Swap,
                 label = stringResource(R.string.move_button),
                 enabled = connected && !moving,
@@ -1356,10 +1417,15 @@ private fun ControlGrid(
     )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(if (compact) Spacing.xs else Spacing.md),
     ) {
         cells.chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) { row.forEach { it() } }
+            Row(
+                Modifier.widthIn(max = Sizes.callControlCell * columns + Spacing.xs * (columns - 1)).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                row.forEach { cell -> Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) { cell() } }
+            }
         }
     }
 }
@@ -1506,7 +1572,9 @@ private fun OtherCallCard(
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
     ) {
         val who: @Composable RowScope.() -> Unit = {
-            Avatar(name = call.displayName, key = call.remoteUri)
+            // Three 48dp actions otherwise leave only a few letters on
+            // narrow phones. The held caller's name has priority.
+            if (stacked || !canResume || !canMerge) Avatar(name = call.displayName, key = call.remoteUri)
             Column(
                 Modifier
                     .weight(1f)
@@ -1552,9 +1620,9 @@ private fun OtherCallCard(
             }
         } else {
             Row(
-                Modifier.padding(start = Spacing.md, end = Spacing.xs, top = Spacing.sm, bottom = Spacing.sm),
+                Modifier.padding(start = Spacing.sm, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 who()
                 actions()
@@ -1572,14 +1640,14 @@ private fun SmallAction(icon: Int, label: String, onClick: () -> Unit) {
 
 /** Attended transfer: joins the transferred call and the consultation call. */
 @Composable
-private fun CompleteTransfer(pair: CallWaiting.TransferPair, onComplete: () -> Unit) {
+private fun CompleteTransfer(pair: CallWaiting.TransferPair, compact: Boolean, onComplete: () -> Unit) {
     val busy = pair.transferred.transferring || pair.consult.transferring
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(top = Spacing.lg),
+            .padding(top = if (compact) Spacing.xxs else Spacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalArrangement = Arrangement.spacedBy(if (compact) Spacing.xxs else Spacing.xs),
     ) {
         AriaButton(
             text = stringResource(R.string.ui_call_complete_transfer),
@@ -1589,7 +1657,7 @@ private fun CompleteTransfer(pair: CallWaiting.TransferPair, onComplete: () -> U
         )
         Text(
             stringResource(R.string.ui_call_complete_transfer_detail, pair.transferred.displayName, pair.consult.displayName),
-            style = MaterialTheme.typography.bodyMedium,
+            style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )

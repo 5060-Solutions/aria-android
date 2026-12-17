@@ -74,21 +74,27 @@ Native Android softphone built with Jetpack Compose, Android Telecom ConnectionS
 - **Voicemail** -- list, play, mark read and delete messages through the Aria PBX API
 - **Messages** -- business SMS/MMS on the numbers assigned to the seat: conversations with unread state, threads with delivery status and the server's error, photos, a segment counter, tap-to-call numbers, live refresh over the PBX event socket, and an SMS push that opens the thread
 - **Hold for me** -- on an outgoing call, the call screen's overflow menu offers to wait on hold and ring you when a person answers: choose what they hear (silence, a short message, or an AI assistant that shows you what they say), follow the wait from an ongoing notification and an in-app card, and rejoin or hang up. The default greeting is in Settings, and a missed pickup's notification opens a banner with Call again. Everything is hidden unless `GET /api/v1/me` lists `hold_for_me` in `features`
-- **Bluetooth proximity** -- opt-in (Settings > Call handoff, off by default, Android 12+): while the app is open or a call is up, the phone advertises the PBX-issued rotating token and scans for the user's other devices, per the PBX's `docs/ble-proximity.md`, so a call can be offered on a nearby device. No service of its own; the permissions are asked for only when it is turned on
+- **Bluetooth proximity** -- opt-in (Settings → Calls & video → Call handoff, off by default, Android 12+): while the app is open or a call is up, the phone advertises the PBX-issued rotating token and scans for the user's other devices, per the PBX's `docs/ble-proximity.md`, so a call can be offered on a nearby device. No service of its own; the permissions are asked for only when it is turned on
 - **Provisioning** -- scan an `aria://provision` QR code; the endpoints are shown for confirmation before sign-in, and signaling defaults to TLS
 - **On-device transcription** -- opt-in, with transcripts encrypted at rest (arm64 builds with `AI=1`)
 - **Splash and icon** -- AndroidX Splash Screen API; adaptive icon with monochrome (themed) layer
 
+## Finding a setting
+
+Open **Settings** from the bottom bar or the navigation rail. Search for **Opus** to open codec preferences, **DND** for Do Not Disturb or **camera** for video calls. Back returns to your results.
+
+Open **Account** for connection details and sign-out. If your company directory supports photos, **Your photo** lets you change your picture or confirm its removal.
+
 ## Audio codecs
 
 Opus, G.711 µ-law and G.711 A-law are enabled by default. To add G.722
-wideband audio, enable it in the codec settings and move it below Opus.
+wideband audio, enable it in **Settings → Advanced → Codecs** and move it below Opus.
 G.722 uses 16 kHz audio with an 8 kHz RTP clock. Existing codec choices
 stay in place after an upgrade. G.729 is also available on compatible routes.
 
 ## One-to-one video
 
-Video is off by default. Turn on **Video calls** in Settings → Advanced and use the video
+Video is off by default. Turn on **Video calls** in **Settings → Calls & video** and use the video
 button on the keypad or choose a video answer inside the app. Ordinary
 answers keep the call audio-only. Both phones and any anchoring PBX relay
 must agree on video. An audio-only answer keeps the voice call connected.

@@ -92,8 +92,9 @@ fun DialKey(
     )
     val showLetters = !isAccessibilityFontScale()
     // The text grows with the key (in sp, so the font scale still applies on top).
+    val compact = size <= Sizes.iconButton
     val textScale = (size.value / Sizes.dialKey.value).coerceIn(0.9f, 1.6f)
-    val digitStyle = AriaType.dialDigit.scaled(textScale)
+    val digitStyle = AriaType.dialDigit.scaled(if (compact) 0.72f else textScale)
     val lettersStyle = AriaType.dialLetters.scaled(textScale)
     val description = dialKeyDescription(
         digit,
@@ -125,7 +126,7 @@ fun DialKey(
             },
         contentAlignment = Alignment.Center,
     ) {
-        CappedFontScale(max = 1.3f) {
+        CappedFontScale(max = if (compact && showLetters) 1.15f else 1.3f) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(digit, style = digitStyle, color = colors.onSurface)
                 if (showLetters && letters.isNotEmpty()) {

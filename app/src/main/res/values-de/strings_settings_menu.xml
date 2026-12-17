@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search">Einstellungen suchen</string>
+    <string name="settings_no_match">Keine Treffer</string>
+    <string name="settings_try_search">Suche nach einer Funktion wie Video oder einem Codec wie Opus.</string>
+    <string name="settings_calls_video">Anrufe und Video</string>
+    <string name="settings_appearance_language">Darstellung und Sprache</string>
+    <string name="settings_remove_photo_title">Eigenes Foto entfernen?</string>
+</resources>

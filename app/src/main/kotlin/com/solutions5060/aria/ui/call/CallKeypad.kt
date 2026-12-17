@@ -33,6 +33,7 @@ import com.solutions5060.aria.ui.components.DialKey
 import com.solutions5060.aria.ui.dialer.DtmfTones
 import com.solutions5060.aria.ui.theme.AriaType
 import com.solutions5060.aria.ui.theme.Sizes
+import com.solutions5060.aria.ui.theme.Spacing
 
 /** Test tags of the in-call keypad. */
 object KeypadTags {
@@ -71,6 +72,7 @@ internal fun InCallKeypad(
         }
     }
     DisposableEffect(tone) { onDispose { tone?.release() } }
+    val compact = keySize <= Sizes.iconButton
     val sentDescription = stringResource(R.string.ui_call_keypad_sent)
     // The system "dial pad tones" setting, and no tone on speaker, where the mic would hear it.
     val context = LocalContext.current
@@ -81,7 +83,7 @@ internal fun InCallKeypad(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Sizes.dialKeyGapV),
+        verticalArrangement = Arrangement.spacedBy(if (compact) Spacing.xxs else Sizes.dialKeyGapV),
     ) {
         // One node for TalkBack ("Digits sent 55", read politely as it grows): the
         // text inside has no semantics of its own, so tests find it by [KeypadTags.SENT].
@@ -89,7 +91,7 @@ internal fun InCallKeypad(
             Modifier
                 .testTag(KeypadTags.SENT)
                 .fillMaxWidth()
-                .heightIn(min = Sizes.primaryButton)
+                .heightIn(min = if (compact) Spacing.xxl else Sizes.primaryButton)
                 .clearAndSetSemantics {
                     contentDescription = "$sentDescription $sent"
                     liveRegion = LiveRegionMode.Polite
@@ -98,7 +100,7 @@ internal fun InCallKeypad(
         ) {
             Text(
                 sent,
-                style = AriaType.display.copy(textAlign = TextAlign.Center),
+                style = (if (compact) MaterialTheme.typography.titleLarge else AriaType.display).copy(textAlign = TextAlign.Center),
                 maxLines = 1,
                 overflow = TextOverflow.StartEllipsis,
                 color = MaterialTheme.colorScheme.onSurface,

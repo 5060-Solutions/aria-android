@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search">Search settings</string>
+    <string name="settings_no_match">No matching settings</string>
+    <string name="settings_try_search">Try a feature like video or a codec like Opus.</string>
+    <string name="settings_calls_video">Calls &amp; video</string>
+    <string name="settings_appearance_language">Appearance &amp; language</string>
+    <string name="settings_remove_photo_title">Remove your photo?</string>
+</resources>

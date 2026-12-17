@@ -23,18 +23,17 @@ class SettingsLayoutTest {
     private fun order(inputs: SettingsInputs) = SettingsLayout.groups(inputs).map { it.first }
 
     @Test
-    fun groupsRunFromMostChangedToSignOut() {
+    fun menuStartsWithAccountAndCallingAndEndsWithAbout() {
         assertEquals(
             listOf(
                 SettingsGroup.ACCOUNT,
                 SettingsGroup.CALLING,
+                SettingsGroup.RECORDING_TRANSCRIPTION,
                 SettingsGroup.WATCH,
                 SettingsGroup.SECURITY,
-                SettingsGroup.RECORDING_TRANSCRIPTION,
                 SettingsGroup.APPEARANCE,
                 SettingsGroup.ADVANCED,
                 SettingsGroup.ABOUT,
-                SettingsGroup.SIGN_OUT,
             ),
             order(signedIn),
         )
@@ -43,9 +42,9 @@ class SettingsLayoutTest {
     @Test
     fun noGroupIsEverShownWithoutRows() {
         // Every combination of the inputs.
-        for (bits in 0 until (1 shl 7)) {
+        for (bits in 0 until (1 shl 8)) {
             fun b(i: Int) = bits and (1 shl i) != 0
-            val inputs = SettingsInputs(b(0), b(1), b(2), b(3), b(4), b(5), b(6))
+            val inputs = SettingsInputs(b(0), b(1), b(2), b(3), b(4), b(5), b(6), b(7))
             val groups = SettingsLayout.groups(inputs)
             groups.forEach { (group, rows) -> assertTrue("$group empty for $inputs", rows.isNotEmpty()) }
             // A group left out is one with nothing to show.
@@ -67,7 +66,8 @@ class SettingsLayoutTest {
     @Test
     fun signedOutShowsNoSignOutAndNoServerRows() {
         val groups = order(signedOut)
-        assertFalse(SettingsGroup.SIGN_OUT in groups)
+        assertFalse(SettingsRow.SIGN_OUT in SettingsLayout.rows(SettingsGroup.ACCOUNT, signedOut))
+        assertFalse(SettingsRow.VIDEO_CALLS in SettingsLayout.rows(SettingsGroup.CALLING, signedOut))
         assertEquals(SettingsGroup.ABOUT, groups.last())
         assertEquals(
             listOf(SettingsRow.PROFILE, SettingsRow.CONNECT_OR_SCAN),
@@ -80,6 +80,7 @@ class SettingsLayoutTest {
     fun rowsSitInTheirGroupsInOrder() {
         assertEquals(
             listOf(
+                SettingsRow.VIDEO_CALLS,
                 SettingsRow.DO_NOT_DISTURB,
                 SettingsRow.FORWARDING,
                 SettingsRow.CALL_HANDOFF,
@@ -95,7 +96,6 @@ class SettingsLayoutTest {
         assertEquals(
             listOf(
                 SettingsRow.CODECS,
-                SettingsRow.VIDEO_CALLS,
                 SettingsRow.TRANSPORT,
                 SettingsRow.DIAGNOSTICS,
                 SettingsRow.DEVICE_ID,
@@ -114,7 +114,10 @@ class SettingsLayoutTest {
     }
 
     @Test
-    fun onlySignOutHasNoHeader() {
-        assertEquals(listOf(SettingsGroup.SIGN_OUT), SettingsGroup.entries.filter { it.title == null })
+    fun signOutEndsAccountAndPhotoNeedsADirectory() {
+        val rows = SettingsLayout.rows(SettingsGroup.ACCOUNT, signedIn)
+        assertEquals(SettingsRow.SIGN_OUT, rows.last())
+        assertTrue(SettingsRow.YOUR_PHOTO in rows)
+        assertFalse(SettingsRow.YOUR_PHOTO in SettingsLayout.rows(SettingsGroup.ACCOUNT, signedIn.copy(directoryAvailable = false)))
     }
 }

@@ -6,17 +6,11 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,48 +30,46 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import com.google.firebase.messaging.FirebaseMessaging
-import com.solutions5060.aria.BuildConfig
 import androidx.core.content.edit
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.firebase.messaging.FirebaseMessaging
 import com.solutions5060.aria.AppLanguage
 import com.solutions5060.aria.AriaApplication
+import com.solutions5060.aria.BuildConfig
 import com.solutions5060.aria.R
+import com.solutions5060.aria.directory.CompanyDirectory
+import com.solutions5060.aria.directory.DirectoryRepository
 import com.solutions5060.aria.hold.HoldForMeCoordinator
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.solutions5060.aria.ui.connection.DiagnosticsRow
-import com.solutions5060.aria.ui.forwarding.SelfServiceViewModel
-import com.solutions5060.aria.ui.recordings.RecordingsRow
-import com.solutions5060.aria.ui.security.AppLockRow
-import com.solutions5060.aria.ui.security.RequireEncryptionRow
 import com.solutions5060.aria.provisioning.DEFAULT_SIP_TRANSPORT
 import com.solutions5060.aria.provisioning.defaultSipPort
 import com.solutions5060.aria.security.SecurePrefs
 import com.solutions5060.aria.security.SensitiveClipboard
 import com.solutions5060.aria.service.EngineManager
 import com.solutions5060.aria.service.PbxApiClient
-import com.solutions5060.aria.service.SipEngineHolder
 import com.solutions5060.aria.ui.SecureWindow
 import com.solutions5060.aria.ui.components.AriaButton
 import com.solutions5060.aria.ui.components.AriaButtonStyle
 import com.solutions5060.aria.ui.components.AriaIcon
 import com.solutions5060.aria.ui.components.AriaListItem
-import com.solutions5060.aria.ui.components.AriaScreen
 import com.solutions5060.aria.ui.components.AriaSwitchRow
 import com.solutions5060.aria.ui.components.Avatar
 import com.solutions5060.aria.ui.components.ConnectedToggleGroup
 import com.solutions5060.aria.ui.components.LocalSnackbarHostState
 import com.solutions5060.aria.ui.components.RegistrationStatus
-import com.solutions5060.aria.ui.components.RowGroup
 import com.solutions5060.aria.ui.components.RowIcon
 import com.solutions5060.aria.ui.components.RowShape
 import com.solutions5060.aria.ui.components.SectionCard
 import com.solutions5060.aria.ui.components.StatusDot
 import com.solutions5060.aria.ui.components.ToggleOption
+import com.solutions5060.aria.ui.components.rememberDirectoryPhoto
+import com.solutions5060.aria.ui.connection.DiagnosticsRow
 import com.solutions5060.aria.ui.connection.toRegistrationStatus
+import com.solutions5060.aria.ui.forwarding.SelfServiceViewModel
+import com.solutions5060.aria.ui.recordings.RecordingsRow
+import com.solutions5060.aria.ui.security.AppLockRow
+import com.solutions5060.aria.ui.security.RequireEncryptionRow
 import com.solutions5060.aria.ui.theme.AriaIcons
 import com.solutions5060.aria.ui.theme.AriaShapes
 import com.solutions5060.aria.ui.theme.Sizes
@@ -116,9 +107,6 @@ fun SettingsScreen(
 
     // Core SIP fields (read-only after QR scan)
     var sipUsername by rememberSaveable { mutableStateOf(fixture?.extension ?: prefs.getString("sip_username", "") ?: "") }
-    // Password is sensitive: read from encrypted storage and keep it out of the
-    // saveable instance-state bundle (use remember, not rememberSaveable).
-    var sipPassword by remember { mutableStateOf(SecurePrefs.getString(context, "sip_password", "") ?: "") }
     var sipDomain by rememberSaveable { mutableStateOf(fixture?.domain ?: prefs.getString("sip_domain", "") ?: "") }
     var sipRegistrar by rememberSaveable { mutableStateOf(fixture?.server ?: prefs.getString("sip_registrar", "") ?: "") }
     var sipDisplayName by rememberSaveable {
@@ -161,7 +149,10 @@ fun SettingsScreen(
 
     fun performLogin() {
         if (fixture != null) return
-        if (apiUrl.isEmpty() || sipUsername.isEmpty() || sipPassword.isEmpty() || sipDomain.isEmpty()) {
+        // The menu and its search index do not need the SIP password.
+        if (apiUrl.isEmpty() || sipUsername.isEmpty() || sipDomain.isEmpty() ||
+            SecurePrefs.getString(context, "sip_password", "").isNullOrEmpty()
+        ) {
             errorMessage = missingFieldsText
             return
         }
@@ -194,7 +185,6 @@ fun SettingsScreen(
                 sipRegistrar = creds.server
                 sipPort = creds.port.toString()
                 sipUsername = creds.username
-                sipPassword = creds.password
                 sipDisplayName = creds.displayName
                 sipTransport = creds.transport.lowercase()
                 apiUrl = creds.apiUrl
@@ -275,7 +265,14 @@ fun SettingsScreen(
     // Fixture mode shows no watch: it never touches the Data Layer.
     val watch = if (fixture == null) rememberWatchSettingsState(signedIn = sipUsername.isNotEmpty()) else null
     val holdForMeAvailable by HoldForMeCoordinator.available.collectAsState()
-    val directory by com.solutions5060.aria.directory.CompanyDirectory.state.collectAsState()
+    val directory by CompanyDirectory.state.collectAsState()
+    val own = extensionId?.let { id -> directory.people.firstOrNull { it.extensionId == id } }
+    val photo = rememberDirectoryPhoto(own, DirectoryRepository.MEDIUM)
+    val photoModel = if (fixture == null && sipUsername.isNotEmpty() && directory.available) {
+        val app = context.applicationContext
+        viewModel { MyPhotoViewModel(RepositoryPhotoActions { CompanyDirectory.repository(app) }) }
+    } else null
+    val photoSupported = photoModel?.state?.collectAsState()?.value?.unsupported == false
     val groups = SettingsLayout.groups(
         SettingsInputs(
             signedIn = sipUsername.isNotEmpty(),
@@ -285,7 +282,7 @@ fun SettingsScreen(
             wallpaperColorsSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
             hasDeviceId = deviceId != null,
             hasExtensionId = extensionId != null,
-            directoryAvailable = fixture == null && directory.available,
+            directoryAvailable = photoSupported,
         ),
     )
 
@@ -301,15 +298,12 @@ fun SettingsScreen(
                     Avatar(
                         sipDisplayName.ifBlank { null },
                         key = sipUsername,
-                        size = 56.dp,
-                        photo = com.solutions5060.aria.ui.components.rememberDirectoryPhoto(
-                            extensionId?.let { id -> directory.people.firstOrNull { it.extensionId == id } },
-                            com.solutions5060.aria.directory.DirectoryRepository.MEDIUM,
-                        ),
+                        size = Sizes.avatar,
+                        photo = photo,
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
                         Text(
-                            sipDisplayName.ifBlank { stringResource(R.string.ui_settings_no_account) },
+                            sipDisplayName.ifBlank { sipUsername.ifBlank { stringResource(R.string.ui_settings_no_account) } },
                             style = MaterialTheme.typography.titleMedium,
                         )
                         if (sipUsername.isNotEmpty()) {
@@ -334,7 +328,7 @@ fun SettingsScreen(
                     }
                 }
             }
-            SettingsRow.YOUR_PHOTO -> YourPhotoRow(name = sipDisplayName, extensionId = extensionId)
+            SettingsRow.YOUR_PHOTO -> photoModel?.let { YourPhotoRow(it, hasPhoto = own?.photo != null) }
             SettingsRow.LAST_ERROR -> AriaListItem(
                 headline = stringResource(R.string.ui_connection_last_error),
                 supporting = errorMessage.orEmpty(),
@@ -480,34 +474,32 @@ fun SettingsScreen(
         }
     }
 
-    AriaScreen(title = stringResource(R.string.ui_tab_settings)) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            Column(
-                // widthIn before fillMaxWidth: the other way round the fixed incoming
-                // width wins and the column stretches across a tablet.
-                modifier = Modifier
-                    .widthIn(max = SettingsMaxWidth)
-                    .fillMaxWidth()
-                    .fillMaxHeight()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.screen)
-                    .padding(bottom = Spacing.xxl),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sectionGap),
-            ) {
-                for ((group, rows) in groups) {
-                    key(group) {
-                        // Sign out has no title, so no header: just the button.
-                        RowGroup(
-                            title = group.title?.let { stringResource(it) },
-                            modifier = Modifier.testTag(SettingsTags.group(group)),
-                        ) {
-                            rows.forEach { row -> SettingsRowContent(row) }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    SettingsMenu(
+        groups = groups,
+        accountSummary = when {
+            sipUsername.isBlank() -> stringResource(R.string.ui_settings_no_account)
+            else -> "${sipDisplayName.ifBlank { sipUsername }} · ${stringResource(status.label)}"
+        },
+        avatar = {
+            Avatar(
+                sipDisplayName.ifBlank { null },
+                key = sipUsername,
+                size = Sizes.avatar,
+                photo = photo,
+            )
+        },
+        // Only navigation is allowed here. A search must never change a
+        // setting, start the camera, or sign someone out.
+        destinations = mapOf(
+            SettingsRow.CODECS to onOpenCodecs,
+            SettingsRow.DIAGNOSTICS to onOpenDiagnostics,
+            SettingsRow.RECORDINGS to onOpenRecordings,
+            SettingsRow.ON_DEVICE_TRANSCRIPTION to onOpenTranscription,
+            SettingsRow.TRANSCRIPTS to onOpenTranscripts,
+            SettingsRow.CALL_HANDOFF to onOpenCallHandoff,
+            SettingsRow.FORWARDING to onOpenForwarding,
+        ),
+    ) { row -> SettingsRowContent(row) }
 }
 
 /** The widest the settings column gets; on a tablet it is centered rather than stretched. */

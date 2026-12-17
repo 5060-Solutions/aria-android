@@ -234,7 +234,7 @@
     <string name="transcription_download">Download</string>
     <string name="transcripts_title">Call transcripts</string>
     <string name="transcripts_clear_all">Clear all</string>
-    <string name="transcripts_empty">No transcripts yet. Turn on \"Transcribe my calls\" in Settings › Transcription, and calls from then on will appear here.</string>
+    <string name="transcripts_empty">No transcripts yet. In Settings, search for \"On-device transcription\" and turn on \"Transcribe my calls\".</string>
     <string name="transcripts_delete_all_title">Delete all transcripts?</string>
     <string name="transcripts_delete_all_body">This cannot be undone.</string>
     <string name="transcripts_delete">Delete</string>

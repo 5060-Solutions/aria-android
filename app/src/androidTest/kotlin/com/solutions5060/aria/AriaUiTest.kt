@@ -29,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -61,6 +62,7 @@ import com.solutions5060.aria.ui.call.StatsRow
 import com.solutions5060.aria.ui.call.KeypadTags
 import com.solutions5060.aria.ui.forwarding.ForwardingTags
 import com.solutions5060.aria.ui.settings.CallingSectionTags
+import com.solutions5060.aria.ui.settings.CodecsTags
 import com.solutions5060.aria.ui.settings.SettingsGroup
 import com.solutions5060.aria.ui.settings.SettingsTags
 import com.solutions5060.aria.ui.setup.ManualSetupTags
@@ -78,6 +80,7 @@ import com.solutions5060.aria.hold.HoldGreeting
 import com.solutions5060.aria.ui.call.HoldTags
 import com.solutions5060.aria.video.VideoOptions
 import java.util.regex.Pattern
+import uniffi.aria_mobile.AudioCodec
 
 /**
  * End-to-end UI checks on the real activity in debug fixture mode (sample
@@ -174,7 +177,9 @@ class AriaUiTest {
             assertNoPermissionDialog()
         }
         tab(R.string.ui_tab_settings).performClick()
-        compose.onNodeWithTag(CallingSectionTags.DND).assertExists()
+        compose.onNodeWithTag(SettingsTags.SEARCH).assertIsDisplayed()
+        compose.onNodeWithTag(SettingsTags.group(SettingsGroup.CALLING)).assertIsDisplayed()
+        compose.onNodeWithTag(CallingSectionTags.DND).assertDoesNotExist()
     }
 
     // ── Dialer and emergency hand-off ────────────────────────────────
@@ -257,6 +262,43 @@ class AriaUiTest {
 
     // ── Settings order ────────────────────────────────────────────────
 
+    private fun openSettingsPage(group: SettingsGroup) {
+        compose.onNodeWithTag(SettingsTags.group(group)).performScrollTo().performClick()
+        compose.onNodeWithTag(SettingsTags.page(group)).assertExists()
+    }
+
+    @Test
+    fun settingsSearchOpensCodecsAndBackKeepsTheQuery() {
+        launch("main", tab = "settings")
+        val search = compose.onNodeWithTag(SettingsTags.SEARCH)
+        search.performTextInput("Opus")
+        compose.onNodeWithTag(SettingsTags.group(SettingsGroup.ACCOUNT)).assertDoesNotExist()
+        compose.onNodeWithTag(SettingsTags.group(SettingsGroup.ADVANCED)).assertIsDisplayed()
+        search.performImeAction()
+        compose.onNodeWithTag(CodecsTags.row(AudioCodec.OPUS)).assertIsDisplayed()
+        device.pressBack()
+        search.assert(hasText("Opus"))
+        compose.onNodeWithTag(SettingsTags.group(SettingsGroup.ACCOUNT)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(str(R.string.ui_contacts_clear_search)).performClick()
+        compose.onNodeWithTag(SettingsTags.group(SettingsGroup.ACCOUNT)).assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsSearchDoesNotExposeAnUnavailableWatchOrChangeDnd() {
+        launch("main", tab = "settings")
+        val search = compose.onNodeWithTag(SettingsTags.SEARCH)
+        search.performTextInput("Wear OS")
+        compose.onNodeWithText(str(R.string.settings_no_match)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(str(R.string.ui_contacts_clear_search)).performClick()
+        search.performTextInput("DND")
+        search.performImeAction()
+        compose.onNodeWithTag(CallingSectionTags.DND).assertIsDisplayed()
+        compose.waitUntil(5_000) { SelfServiceState.state.value.doNotDisturb != null }
+        assertEquals(false, SelfServiceState.state.value.doNotDisturb)
+        device.pressBack()
+        search.assert(hasText("DND"))
+    }
+
     @Test
     fun settingsGroupsRunTopToBottomInOrder() {
         launch("main", tab = "settings")
@@ -269,11 +311,15 @@ class AriaUiTest {
             compose.onNodeWithTag(SettingsTags.group(group)).fetchSemanticsNode().positionInRoot.y
         }
         assertEquals(tops.sorted(), tops)
-        // Codecs moved from Calling to Advanced; Sign out is last.
+        // Only the selected page is mounted. Sign out stays inside Account.
+        compose.onNodeWithText(str(R.string.ui_settings_sign_out)).assertDoesNotExist()
+        openSettingsPage(SettingsGroup.ADVANCED)
         compose.onNode(
             hasTestTag(CallingSectionTags.CODECS) and
-                hasAnyAncestor(hasTestTag(SettingsTags.group(SettingsGroup.ADVANCED))),
+                hasAnyAncestor(hasTestTag(SettingsTags.page(SettingsGroup.ADVANCED))),
         ).assertExists()
+        device.pressBack()
+        openSettingsPage(SettingsGroup.ACCOUNT)
         compose.onNodeWithText(str(R.string.ui_settings_sign_out)).performScrollTo().assertIsDisplayed()
     }
 
@@ -282,6 +328,7 @@ class AriaUiTest {
     @Test
     fun dndToggleAndForwardingSave() {
         launch("main", tab = "settings")
+        openSettingsPage(SettingsGroup.CALLING)
         compose.onNodeWithTag(CallingSectionTags.DND).performScrollTo()
         compose.waitUntil(5_000) { SelfServiceState.state.value.doNotDisturb != null }
         // The whole row is the switch (one toggleable node inside the tagged row).
@@ -339,6 +386,41 @@ class AriaUiTest {
         compose.onAllNodesWithContentDescription(str(R.string.ui_call_transfer)).assertCountEquals(0)
         compose.onNodeWithContentDescription(str(R.string.ui_call_more)).performClick()
         compose.onNode(hasText(str(R.string.ui_call_transfer)) and hasClickAction()).assertExists()
+    }
+
+    @Test
+    fun endCallIsFullyVisibleBeforeAndAfterOpeningTheKeypad() {
+        launch("in-call")
+        fun endBounds(): androidx.compose.ui.geometry.Rect {
+            val end = compose.onNodeWithContentDescription(str(R.string.ui_call_hang_up))
+                .assertIsDisplayed().fetchSemanticsNode()
+            val visible = end.boundsInRoot
+            // A sliver of a clipped action also passes assertIsDisplayed().
+            assertEquals(end.size.height.toFloat(), visible.height, 1f)
+            assertEquals(end.size.width.toFloat(), visible.width, 1f)
+            assertTrue(visible.height >= with(compose.density) { 72.dp.toPx() } - 1)
+            return visible
+        }
+        val initial = endBounds()
+        compose.onNodeWithContentDescription(str(R.string.ui_call_keypad)).performClick()
+        compose.onNodeWithTag(KeypadTags.HIDE).assertIsDisplayed()
+        val withKeys = endBounds()
+        val pound = compose.onNodeWithContentDescription(str(R.string.ui_dial_pound)).assertIsDisplayed().fetchSemanticsNode()
+        assertEquals(pound.size.height.toFloat(), pound.boundsInRoot.height, 1f)
+        assertEquals(initial.bottom, withKeys.bottom, 1f)
+        assertEquals(initial.center.x, withKeys.center.x, 1f)
+    }
+
+    @Test
+    fun twoCallLayoutKeepsEndCallAndTransferReachable() {
+        launch("two-calls")
+        val end = compose.onNodeWithContentDescription(str(R.string.ui_call_hang_up))
+            .assertIsDisplayed().fetchSemanticsNode()
+        assertEquals(end.size.height.toFloat(), end.boundsInRoot.height, 1f)
+        val transfer = compose.onNode(hasText(str(R.string.ui_call_complete_transfer)) and hasClickAction())
+            .performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        assertEquals(transfer.size.height.toFloat(), transfer.boundsInRoot.height, 1f)
+        assertTrue(!end.boundsInRoot.overlaps(transfer.boundsInRoot))
     }
 
     @Test
@@ -539,6 +621,7 @@ class AriaUiTest {
     @Test
     fun settingsShowsTheGreetingOnlyWithTheFlag() {
         launch("hold-waiting", tab = "settings")
+        openSettingsPage(SettingsGroup.CALLING)
         compose.onNodeWithTag(com.solutions5060.aria.ui.settings.HoldSettingsTags.ROW).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(str(R.string.ui_hold_settings_greeting)).assertIsDisplayed()
         compose.onNodeWithTag(com.solutions5060.aria.ui.settings.HoldSettingsTags.ROW).performClick()
@@ -547,6 +630,7 @@ class AriaUiTest {
         Fixtures.clear()
 
         launch("hold-waiting", tab = "settings", noHoldForMe = true)
+        openSettingsPage(SettingsGroup.CALLING)
         compose.onNodeWithTag(CallingSectionTags.DND).assertExists()
         compose.onNodeWithTag(com.solutions5060.aria.ui.settings.HoldSettingsTags.ROW).assertDoesNotExist()
     }

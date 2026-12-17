@@ -31,6 +31,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
@@ -187,9 +188,12 @@ private fun TabLabel(tab: AriaTab) {
     com.solutions5060.aria.ui.components.CappedFontScale(max = 1.3f) {
         Text(
             stringResource(tab.label),
+            // Leave a gutter even when adjacent labels both fill their cells.
+            modifier = Modifier.padding(horizontal = 3.dp),
             style = style,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize),
         )
     }

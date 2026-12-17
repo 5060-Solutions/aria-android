@@ -196,7 +196,7 @@
     <string name="transcription_download">Télécharger</string>
     <string name="transcripts_title">Transcriptions d\'appels</string>
     <string name="transcripts_clear_all">Tout effacer</string>
-    <string name="transcripts_empty">Aucune transcription pour l\'instant. Activez « Transcrire mes appels » dans Réglages › Transcription ; les appels suivants apparaîtront ici.</string>
+    <string name="transcripts_empty">Aucune transcription pour l\'instant. Dans Réglages, recherchez « Transcription sur l\'appareil » et activez « Transcrire mes appels ».</string>
     <string name="transcripts_delete_all_title">Supprimer toutes les transcriptions ?</string>
     <string name="transcripts_delete_all_body">Cette action est irréversible.</string>
     <string name="transcripts_delete">Supprimer</string>
