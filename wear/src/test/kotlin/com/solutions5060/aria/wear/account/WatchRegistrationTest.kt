@@ -1,5 +1,6 @@
 package com.solutions5060.aria.wear.account
 
+import com.solutions5060.aria.service.DeviceIdentity
 import com.solutions5060.aria.service.PbxApiClient
 import com.solutions5060.aria.watch.WatchPairError
 import com.solutions5060.aria.wear.service.WatchEngine
@@ -38,6 +39,7 @@ class WatchRegistrationTest {
     private val gateway = FakeGateway()
     private val store = testStore()
     private var pushToken = "push-1"
+    private val identity = DeviceIdentity("Google Pixel Watch 3", "1.4.2")
 
     @Before
     fun setUp() = pbx.start()
@@ -49,7 +51,7 @@ class WatchRegistrationTest {
 
     private fun registration(gw: WatchGateway = gateway): WatchRegistration {
         val auth = WatchPbxAuth(store, ::client) {}
-        return WatchRegistration(::client, auth, store, gw, pushToken = { pushToken })
+        return WatchRegistration(::client, auth, store, gw, pushToken = { pushToken }, identity = { identity })
     }
 
     private val loginOk = MockResponse().setBody("""{"token":"jwt","extension_id":"e1","tenant_id":"t1"}""")
@@ -60,7 +62,7 @@ class WatchRegistrationTest {
     )
 
     @Test
-    fun registersAsWearOsWithDeviceName() {
+    fun registersAsWearOsWithModelAndVersion() {
         pbx.enqueue(loginOk)
         pbx.enqueue(registerOk())
         val result = registration().register()
@@ -68,7 +70,8 @@ class WatchRegistrationTest {
         pbx.takeRequest()
         val body = JSONObject(pbx.takeRequest().body.readUtf8())
         assertEquals(WearPlatform.PLATFORM, body.getString("platform"))
-        assertEquals("Wear OS watch", body.getString("device_name"))
+        assertEquals("Google Pixel Watch 3", body.getString("device_name"))
+        assertEquals("1.4.2", body.getString("app_version"))
         assertEquals("push-1", body.getString("push_token"))
         assertEquals("d1", store.pbxDeviceId)
         assertEquals("gt", store.gatewayToken)

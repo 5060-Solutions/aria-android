@@ -354,7 +354,14 @@ object EngineManager {
         var gatewayUrl = prefs.getString("gateway_url", null)?.ifEmpty { null } ?: DEFAULT_GATEWAY_URL
         var gatewayToken: String? = null
         val deviceId = try {
-            val device = client.registerDevice(jwt = jwt, pushToken = pushToken, platform = PLATFORM)
+            val identity = DeviceIdentity.current(context)
+            val device = client.registerDevice(
+                jwt = jwt,
+                pushToken = pushToken,
+                platform = PLATFORM,
+                deviceName = identity.model,
+                appVersion = identity.appVersion,
+            )
             gatewayUrl = device.gatewayUrl.ifEmpty { DEFAULT_GATEWAY_URL }
             gatewayToken = device.gatewayToken.ifEmpty { null }
             device.sipTransport?.let { transport ->

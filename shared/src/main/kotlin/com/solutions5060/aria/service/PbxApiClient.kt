@@ -119,13 +119,16 @@ class PbxApiClient(private val baseUrl: String) {
         jwt: String,
         pushToken: String,
         platform: String,
-        /** A name for the device list; omitted from the request when null. */
+        /** A name for the device list (at most 100 characters); omitted from the request when null. */
         deviceName: String? = null,
+        /** The app's version (at most 20 characters); omitted from the request when null. */
+        appVersion: String? = null,
     ): DeviceRegisterResult {
         val body = JSONObject().apply {
             put("push_token", pushToken)
             put("platform", platform)
             if (deviceName != null) put("device_name", deviceName)
+            if (appVersion != null) put("app_version", appVersion)
         }
 
         val request = Request.Builder()
