@@ -72,14 +72,16 @@ fun CallControlButton(
     checked: Boolean? = null,
     @DrawableRes checkedIcon: Int = icon,
     enabled: Boolean = true,
+    compact: Boolean = false,
 ) {
+    val size = if (compact) Sizes.iconButton + Spacing.xs else Sizes.callControl
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val on = checked == true
     val motion = MaterialTheme.motionScheme
     val corner by animateDpAsState(
         // A circle whether on or off (on is filled); only a press squeezes it, as in the Phone app.
-        morphCorner(Sizes.callControl, false, pressed),
+        morphCorner(size, false, pressed),
         motion.fastSpatialSpec(),
         label = "controlCorner",
     )
@@ -123,11 +125,11 @@ fun CallControlButton(
                 if (checked != null) stateDescription = if (on) onLabel else offLabel
             },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalArrangement = Arrangement.spacedBy(if (compact) Spacing.xxs else Spacing.xs),
     ) {
         Box(
             modifier = Modifier
-                .size(Sizes.callControl)
+                .size(size)
                 .clip(RoundedCornerShape(corner))
                 .background(if (enabled) container else container.copy(alpha = 0.38f))
                 .indication(interaction, ripple(color = content)),
@@ -141,7 +143,7 @@ fun CallControlButton(
                 AriaIcon(
                     res,
                     contentDescription = null,
-                    size = Sizes.callControlIcon,
+                    size = if (compact) Sizes.icon else Sizes.callControlIcon,
                     tint = if (enabled) content else content.copy(alpha = 0.38f),
                 )
             }

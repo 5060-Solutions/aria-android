@@ -72,7 +72,7 @@ object CallWaiting {
     fun foreground(calls: List<CallUiState>): CallUiState? {
         val newestFirst = calls.asReversed()
         return newestFirst.firstOrNull { it.phase == CallPhase.INCOMING }
-            ?: newestFirst.firstOrNull { it.phase == CallPhase.CONNECTING || it.phase == CallPhase.RINGING }
+            ?: newestFirst.firstOrNull { it.phase == CallPhase.CONNECTING || it.phase == CallPhase.RINGING || it.phase == CallPhase.EARLY_MEDIA }
             ?: newestFirst.firstOrNull { it.phase == CallPhase.ACTIVE }
             ?: newestFirst.firstOrNull { it.phase == CallPhase.HELD }
             ?: newestFirst.firstOrNull()

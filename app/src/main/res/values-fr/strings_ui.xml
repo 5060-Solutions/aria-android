@@ -205,7 +205,7 @@
     <string name="ui_primer_notifications">Notifications</string>
     <string name="ui_primer_notifications_body">Pour sonner lors des appels entrants et afficher l\'appel en cours.</string>
     <string name="ui_primer_camera">Appareil photo</string>
-    <string name="ui_primer_camera_body">Pour scanner le code QR de configuration. Rien n\'est enregistré.</string>
+    <string name="ui_primer_camera_body">Scannez le code QR de configuration ou vérifiez votre caméra pour les appels vidéo facultatifs. Vous choisissez quand partager.</string>
     <string name="ui_primer_contacts">Contacts (plus tard)</string>
     <string name="ui_primer_contacts_body">Demandé à la première ouverture de Contacts, pour afficher des noms.</string>
     <string name="ui_qr_instruction">Pointez l\'appareil photo vers le code QR de configuration Aria</string>
@@ -213,7 +213,7 @@
     <string name="ui_qr_close">Fermer le scanner</string>
     <string name="ui_qr_flashlight">Lampe torche</string>
     <string name="ui_qr_camera_title">Accès à l\'appareil photo requis</string>
-    <string name="ui_qr_camera_body">Aria utilise l\'appareil photo uniquement pour lire le code QR. Autorisez-le dans les Réglages, ou configurez avec un lien ou à la main.</string>
+    <string name="ui_qr_camera_body">Autorisez la caméra dans les réglages pour scanner le code QR ou configurez Aria avec un lien ou manuellement.</string>
     <string name="ui_qr_open_settings">Ouvrir les réglages</string>
     <string name="ui_qr_confirm_title">Se connecter avec ce code ?</string>
     <string name="ui_qr_confirm_body">Ne continuez que si vous faites confiance à la provenance de ce code QR.</string>

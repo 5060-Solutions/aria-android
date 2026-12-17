@@ -19,6 +19,9 @@ enum class CallPhase {
 
     /** Outgoing, the far end is ringing. */
     RINGING,
+
+    /** Remote audio before answer, with no local tone or microphone. */
+    EARLY_MEDIA,
     ACTIVE,
     HELD,
     ENDED,
@@ -118,7 +121,8 @@ object CallStateMapping {
     /** The call-screen phase for an engine state, or null when the state changes nothing. */
     fun phaseFor(state: CallState, direction: CallDirection): CallPhase? = when (state) {
         CallState.INCOMING -> CallPhase.INCOMING
-        CallState.CONNECTING -> if (direction == CallDirection.INBOUND) null else CallPhase.CONNECTING
+        CallState.EARLY_MEDIA -> if (direction == CallDirection.INBOUND) null else CallPhase.EARLY_MEDIA
+        CallState.DIALING, CallState.CONNECTING -> if (direction == CallDirection.INBOUND) null else CallPhase.CONNECTING
         CallState.RINGING -> if (direction == CallDirection.INBOUND) CallPhase.INCOMING else CallPhase.RINGING
         CallState.CONNECTED -> CallPhase.ACTIVE
         CallState.ON_HOLD -> CallPhase.HELD
@@ -136,7 +140,7 @@ object CallStateMapping {
         direction: CallDirection,
         endReason: EndReason = EndReason.REMOTE_HANGUP,
     ): TelecomUpdate = when (state) {
-        CallState.CONNECTING, CallState.RINGING ->
+        CallState.DIALING, CallState.EARLY_MEDIA, CallState.CONNECTING, CallState.RINGING ->
             if (direction == CallDirection.OUTBOUND) TelecomUpdate.Dialing else TelecomUpdate.Ringing
         CallState.INCOMING -> TelecomUpdate.Ringing
         CallState.CONNECTED -> TelecomUpdate.Active
@@ -218,7 +222,7 @@ object CallStateMapping {
 
     /** "Moving call here…" in place of "Calling…" while a pull connects. */
     fun showsMovingHere(call: CallUiState): Boolean =
-        call.pulling && (call.phase == CallPhase.CONNECTING || call.phase == CallPhase.RINGING)
+        call.pulling && (call.phase == CallPhase.CONNECTING || call.phase == CallPhase.RINGING || call.phase == CallPhase.EARLY_MEDIA)
 
     /**
      * A connected call the core ended as `Failed` without this side hanging
@@ -281,6 +285,7 @@ object CallStateMapping {
     /** The status line under the caller's name. */
     fun statusText(phase: CallPhase, elapsedSeconds: Long): String = when (phase) {
         CallPhase.INCOMING -> Txt.get(R.string.call_phase_incoming, "Incoming Call")
+        CallPhase.EARLY_MEDIA -> Txt.get(R.string.diag_status_connecting, "Connecting")
         CallPhase.CONNECTING -> Txt.get(R.string.call_phase_calling, "Calling...")
         CallPhase.RINGING -> Txt.get(R.string.call_phase_ringing, "Ringing...")
         CallPhase.ACTIVE -> formatElapsed(elapsedSeconds)

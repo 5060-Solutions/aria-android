@@ -73,6 +73,7 @@
     <string name="codec_opus_desc">Breitband, beste Qualität, passt sich dem Netz an</string>
     <string name="codec_pcmu_desc">Standard-Telefonqualität (Nordamerika)</string>
     <string name="codec_pcma_desc">Standard-Telefonqualität (international)</string>
+    <string name="codec_g722_desc">Breitbandtelefonie mit 64 kbit/s</string>
     <string name="codec_g729_desc">Geringe Bandbreite, geringere Qualität</string>
     <string name="call_dropped_connection_lost">Anruf abgebrochen – Verbindung verloren</string>
     <string name="diag_title">Verbindungsdiagnose</string>
@@ -195,7 +196,7 @@
     <string name="transcription_download">Herunterladen</string>
     <string name="transcripts_title">Anruftranskripte</string>
     <string name="transcripts_clear_all">Alle löschen</string>
-    <string name="transcripts_empty">Noch keine Transkripte. Schalten Sie „Meine Anrufe transkribieren“ unter Einstellungen › Transkription ein; spätere Anrufe erscheinen dann hier.</string>
+    <string name="transcripts_empty">Noch keine Transkripte. Suchen Sie in den Einstellungen nach „Transkription auf dem Gerät“ und aktivieren Sie „Meine Anrufe transkribieren“.</string>
     <string name="transcripts_delete_all_title">Alle Transkripte löschen?</string>
     <string name="transcripts_delete_all_body">Dies kann nicht rückgängig gemacht werden.</string>
     <string name="transcripts_delete">Löschen</string>

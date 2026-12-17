@@ -98,7 +98,7 @@ fun AriaApp() {
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
 
     // Permissions are requested where they are needed (microphone before the
-    // first call, camera at QR scan, contacts on the Contacts tab,
+    // first call, camera at QR scan or preview, contacts on the Contacts tab,
     // notifications once signed in), never all at once on first launch.
     val fixture = Fixtures.current
     var phase by remember {
@@ -443,32 +443,32 @@ private fun MainApp(
 
     // Calls go through Telecom; CallManager reports any setup failure. The
     // microphone is requested before the first call, with the reason first.
-    var micRationaleFor by remember { mutableStateOf<String?>(null) }
-    var pendingCall by remember { mutableStateOf<String?>(null) }
+    var micRationaleFor by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var pendingCall by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val micDenied = stringResource(R.string.mic_denied)
     val micLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        val number = pendingCall
+        val request = pendingCall
         pendingCall = null
         callError = when {
             !granted -> micDenied
-            number != null -> CallManager.placeCall(context, number)
+            request != null -> CallManager.placeCall(context, request.first, request.second)
             else -> null
         }
     }
-    fun placeCall(number: String) {
+    fun placeCall(number: String, video: Boolean = false) {
         // Fixture mode never places a call; the emergency hand-off to the
         // native dialer is not a call and still runs, so it can be tested.
         if (fixture != null && !EmergencyRouting.isEmergency(number)) return
         // Emergency numbers go to the native dialer, so no microphone prompt.
         if (Permissions.hasMicrophone(context) || EmergencyRouting.isEmergency(number)) {
-            callError = CallManager.placeCall(context, number)
+            callError = CallManager.placeCall(context, number, video)
         } else {
-            micRationaleFor = number
+            micRationaleFor = number to video
         }
     }
-    micRationaleFor?.let { number ->
+    micRationaleFor?.let { request ->
         AlertDialog(
             onDismissRequest = { micRationaleFor = null },
             title = { Text(stringResource(R.string.mic_title)) },
@@ -476,7 +476,7 @@ private fun MainApp(
             confirmButton = {
                 TextButton(onClick = {
                     micRationaleFor = null
-                    pendingCall = number
+                    pendingCall = request
                     micLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }) { Text(stringResource(R.string.perm_continue)) }
             },
@@ -593,6 +593,7 @@ private fun MainApp(
                 composable("dialer") {
                     DialerScreen(
                         onCall = { number -> placeCall(number) },
+                        onVideoCall = { number -> placeCall(number, video = true) },
                         displayName = fixture?.account?.displayName ?: prefs.getString(KEY_SIP_DISPLAY_NAME, "") ?: "",
                         extensionNumber = fixture?.account?.extension ?: prefs.getString(KEY_SIP_USERNAME, "") ?: "",
                         domain = fixture?.account?.domain ?: prefs.getString(KEY_SIP_DOMAIN, "") ?: "",

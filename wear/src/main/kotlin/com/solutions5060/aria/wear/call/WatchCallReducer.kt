@@ -199,7 +199,10 @@ object WatchCallReducer {
                     ended
                 }
             }
-            CallState.IDLE, CallState.INCOMING, CallState.RINGING, CallState.CONNECTING -> null
+            // The watch stays on its outgoing screen until the far end answers.
+            // Provisional audio must not start the connected timer.
+            CallState.DIALING, CallState.RINGING, CallState.EARLY_MEDIA,
+            CallState.IDLE, CallState.INCOMING, CallState.CONNECTING -> null
         }
     }
 

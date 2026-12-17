@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_calls">Appels vidéo</string>
+    <string name="video_explain">Options vidéo pour les appels à deux. Vous seul voyez l’aperçu avant de toucher Partager la vidéo.</string>
+    <string name="video_call">Appel vidéo</string>
+    <string name="video_answer">Répondre en vidéo</string>
+    <string name="video_audio">Répondre en audio</string>
+    <string name="video_audio_only">Audio uniquement</string>
+    <string name="video_open">Ouvrir la vidéo</string>
+    <string name="video_camera_off">Caméra désactivée</string>
+    <string name="video_unavailable">Vidéo indisponible. Le son reste actif.</string>
+    <string name="video_permission">Autorisez la caméra dans les réglages pour voir l’aperçu.</string>
+    <string name="video_secure">Vidéo chiffrée</string>
+    <string name="video_insecure">Vidéo non chiffrée</string>
+    <string name="video_done">Terminé</string>
+    <string name="video_sharing">Partage en cours</string>
+    <string name="video_preview_only">Vous seul</string>
+    <string name="video_preview">Aperçu de la caméra</string>
+    <string name="video_switch">Changer de caméra</string>
+    <string name="video_share">Partager la vidéo</string>
+    <string name="video_stop">Arrêter la vidéo</string>
+</resources>

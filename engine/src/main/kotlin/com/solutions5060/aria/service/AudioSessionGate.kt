@@ -15,6 +15,9 @@ package com.solutions5060.aria.service
 class AudioSessionGate {
     private var open = false
     private var started = false
+    private var captureAllowed = false
+    private var inputRate = 0
+    private var outputRate = 0
 
     /** A call is beginning: audio may start on the next media callback. */
     @Synchronized
@@ -30,10 +33,36 @@ class AudioSessionGate {
         return true
     }
 
+    /** Independent devices. A provisional packet can open only the output. */
+    @Synchronized
+    fun tryPlayback(sampleRate: Int): Boolean {
+        if (!open || sampleRate <= 0 || outputRate == sampleRate) return false
+        outputRate = sampleRate
+        return true
+    }
+
+    @Synchronized
+    fun setCaptureEnabled(enabled: Boolean): Boolean {
+        captureAllowed = enabled && open
+        if (captureAllowed || inputRate == 0) return false
+        inputRate = 0
+        return true
+    }
+
+    @Synchronized
+    fun tryCapture(sampleRate: Int): Boolean {
+        if (!open || !captureAllowed || sampleRate <= 0 || inputRate == sampleRate) return false
+        inputRate = sampleRate
+        return true
+    }
+
     /** Ends the session. Returns whether audio had been started and needs stopping. */
     @Synchronized
     fun close(): Boolean {
         open = false
+        captureAllowed = false
+        inputRate = 0
+        outputRate = 0
         val wasStarted = started
         started = false
         return wasStarted

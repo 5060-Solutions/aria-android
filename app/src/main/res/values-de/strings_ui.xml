@@ -205,7 +205,7 @@
     <string name="ui_primer_notifications">Benachrichtigungen</string>
     <string name="ui_primer_notifications_body">Damit eingehende Anrufe klingeln und der laufende Anruf angezeigt wird.</string>
     <string name="ui_primer_camera">Kamera</string>
-    <string name="ui_primer_camera_body">Zum Scannen des Einrichtungs-QR-Codes. Es wird nichts aufgezeichnet.</string>
+    <string name="ui_primer_camera_body">Scanne den QR-Code zur Einrichtung oder sieh dir die Kamera vor einem Videoanruf an. Du entscheidest, wann du das Video teilst.</string>
     <string name="ui_primer_contacts">Kontakte (später)</string>
     <string name="ui_primer_contacts_body">Wird beim ersten Öffnen von Kontakte erfragt, um Namen statt Nummern zu zeigen.</string>
     <string name="ui_qr_instruction">Richte die Kamera auf den Aria-Einrichtungs-QR-Code</string>
@@ -213,7 +213,7 @@
     <string name="ui_qr_close">Scanner schließen</string>
     <string name="ui_qr_flashlight">Taschenlampe</string>
     <string name="ui_qr_camera_title">Kamerazugriff erforderlich</string>
-    <string name="ui_qr_camera_body">Aria nutzt die Kamera nur zum Lesen des Einrichtungs-QR-Codes. Erlaube sie in den Einstellungen oder richte per Link oder von Hand ein.</string>
+    <string name="ui_qr_camera_body">Erlaube den Kamerazugriff in den Einstellungen für den QR-Code oder richte die App per Link oder von Hand ein.</string>
     <string name="ui_qr_open_settings">Einstellungen öffnen</string>
     <string name="ui_qr_confirm_title">Mit diesem Code anmelden?</string>
     <string name="ui_qr_confirm_body">Fahre nur fort, wenn du der Herkunft dieses QR-Codes vertraust.</string>

@@ -28,8 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -61,6 +59,7 @@ import com.solutions5060.aria.ui.components.AriaListItem
 import com.solutions5060.aria.ui.components.AriaScreen
 import com.solutions5060.aria.ui.components.Avatar
 import com.solutions5060.aria.ui.components.EmptyState
+import com.solutions5060.aria.ui.components.SearchField
 import com.solutions5060.aria.ui.theme.AriaIcons
 import com.solutions5060.aria.ui.theme.AriaShapes
 import com.solutions5060.aria.ui.theme.Sizes
@@ -272,40 +271,6 @@ fun ContactsScreen(
             }
         }
     }
-}
-
-@Composable
-internal fun SearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    placeholder: String = stringResource(R.string.ui_contacts_search),
-) {
-    TextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = modifier.fillMaxWidth(),
-        placeholder = { Text(placeholder) },
-        leadingIcon = { AriaIcon(AriaIcons.Search, null) },
-        trailingIcon = if (query.isNotEmpty()) {
-            {
-                IconButton(onClick = { onQueryChange("") }) {
-                    AriaIcon(AriaIcons.Close, stringResource(R.string.ui_contacts_clear_search))
-                }
-            }
-        } else {
-            null
-        },
-        singleLine = true,
-        shape = AriaShapes.pill,
-        textStyle = MaterialTheme.typography.bodyLarge,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-        ),
-    )
 }
 
 /** Starred people as a horizontal carousel of large avatars. */

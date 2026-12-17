@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_calls">Video calls</string>
+    <string name="video_explain">Show video options for one-to-one calls. Only you see the preview until you tap Share video.</string>
+    <string name="video_call">Video call</string>
+    <string name="video_answer">Answer with video</string>
+    <string name="video_audio">Answer with audio</string>
+    <string name="video_audio_only">Audio only</string>
+    <string name="video_open">Open video</string>
+    <string name="video_camera_off">Camera off</string>
+    <string name="video_unavailable">Video unavailable. Audio stays connected.</string>
+    <string name="video_permission">Allow camera access in Settings to preview video.</string>
+    <string name="video_secure">Encrypted video</string>
+    <string name="video_insecure">Unencrypted video</string>
+    <string name="video_done">Done</string>
+    <string name="video_sharing">Sharing</string>
+    <string name="video_preview_only">Only you</string>
+    <string name="video_preview">Preview camera</string>
+    <string name="video_switch">Switch camera</string>
+    <string name="video_share">Share video</string>
+    <string name="video_stop">Stop video</string>
+</resources>

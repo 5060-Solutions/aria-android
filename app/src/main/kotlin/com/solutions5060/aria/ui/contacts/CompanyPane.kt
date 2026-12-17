@@ -35,6 +35,7 @@ import com.solutions5060.aria.ui.components.AriaListItem
 import com.solutions5060.aria.ui.components.Avatar
 import com.solutions5060.aria.ui.components.EmptyState
 import com.solutions5060.aria.ui.components.PhoneFormat
+import com.solutions5060.aria.ui.components.SearchField
 import com.solutions5060.aria.ui.components.rememberDirectoryPhoto
 import com.solutions5060.aria.ui.theme.AriaIcons
 import com.solutions5060.aria.ui.theme.Sizes

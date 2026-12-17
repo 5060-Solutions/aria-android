@@ -43,8 +43,8 @@ class AudioBridge(context: Context) : PlatformAudioBridge {
     private var previousMode: Int? = null
 
     /**
-     * A call is beginning: the next media callback may open the microphone and
-     * speaker. Until this is called again after [stop], media callbacks are
+     * A call is beginning. Playback may start immediately. Capture requires
+     * a connected call and an explicit request from the Rust sender. Until this is called again after [stop], media callbacks are
      * ignored, so a call that ended while it was being set up cannot reopen them.
      */
     fun beginCall() {
@@ -66,11 +66,10 @@ class AudioBridge(context: Context) : PlatformAudioBridge {
     }
 
     @Synchronized
-    private fun ensureStarted(sampleRate: Int) {
-        if (!session.tryStart()) return
-
-        enterCommunicationMode()
-
+    private fun playback(sampleRate: Int): AudioTrack? {
+        if (session.tryStart()) enterCommunicationMode()
+        if (!session.tryPlayback(sampleRate)) return audioTrack
+        stopOutput()
         try {
             // Speaker output
             val minPlayBuf = AudioTrack.getMinBufferSize(
@@ -100,13 +99,31 @@ class AudioBridge(context: Context) : PlatformAudioBridge {
             audioTrack?.play()
             Log.i(TAG, "AudioTrack started at ${sampleRate}Hz, buffer=$minPlayBuf")
 
+        } catch (e: Exception) {
+            stopOutput()
+            Log.e(TAG, "Failed to start playback", e)
+        }
+        return audioTrack
+    }
+
+    @Synchronized
+    fun setCaptureEnabled(enabled: Boolean) {
+        if (session.setCaptureEnabled(enabled)) stopInput()
+    }
+
+    @Synchronized
+    private fun capture(sampleRate: Int): AudioRecord? {
+        if (!session.tryCapture(sampleRate)) return audioRecord
+        if (session.tryStart()) enterCommunicationMode()
+        stopInput()
+        try {
             // Microphone input. RECORD_AUDIO can be revoked at any time; without
             // it the call still plays audio and simply sends silence.
             if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED
             ) {
                 Log.w(TAG, "RECORD_AUDIO not granted; call will send silence")
-                return
+                return null
             }
             val minRecBuf = AudioRecord.getMinBufferSize(
                 sampleRate,
@@ -130,22 +147,20 @@ class AudioBridge(context: Context) : PlatformAudioBridge {
             audioRecord?.startRecording()
             Log.i(TAG, "AudioRecord started at ${sampleRate}Hz, buffer=$minRecBuf")
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to start audio: ${e.message}", e)
+            stopInput()
+            Log.e(TAG, "Failed to start capture", e)
         }
+        return audioRecord
     }
 
     override fun onPlaybackAudio(samples: List<Short>, sampleRate: UInt) {
-        ensureStarted(sampleRate.toInt())
-
-        val track = audioTrack ?: return
+        val track = playback(sampleRate.toInt()) ?: return
         val shortArray = ShortArray(samples.size) { samples[it] }
         track.write(shortArray, 0, shortArray.size)
     }
 
     override fun onCaptureAudio(sampleRate: UInt, frameSize: UInt): List<Short> {
-        ensureStarted(sampleRate.toInt())
-
-        val record = audioRecord ?: return emptyList()
+        val record = capture(sampleRate.toInt()) ?: return emptyList()
         val buf = ShortArray(frameSize.toInt())
         val read = record.read(buf, 0, buf.size)
         return if (read > 0) {
@@ -178,10 +193,14 @@ class AudioBridge(context: Context) : PlatformAudioBridge {
         add("AutomaticGainControl", AutomaticGainControl.isAvailable()) { AutomaticGainControl.create(sessionId) }
     }
 
-    @Synchronized
-    fun stop() {
-        // Closed first, so a media callback racing this cannot start audio again.
-        session.close()
+    private fun stopOutput() {
+        val previous = audioTrack
+        audioTrack = null
+        runCatching { previous?.stop() }
+        runCatching { previous?.release() }
+    }
+
+    private fun stopInput() {
         effects.forEach {
             try {
                 it.release()
@@ -189,17 +208,18 @@ class AudioBridge(context: Context) : PlatformAudioBridge {
         }
         effects.clear()
 
-        try {
-            audioTrack?.stop()
-            audioTrack?.release()
-            audioTrack = null
-        } catch (_: Exception) {}
+        val previous = audioRecord
+        audioRecord = null
+        runCatching { previous?.stop() }
+        runCatching { previous?.release() }
+    }
 
-        try {
-            audioRecord?.stop()
-            audioRecord?.release()
-            audioRecord = null
-        } catch (_: Exception) {}
+    @Synchronized
+    fun stop() {
+        // Closed first, so a media callback racing this cannot start audio again.
+        session.close()
+        stopOutput()
+        stopInput()
 
         previousMode?.let {
             try {

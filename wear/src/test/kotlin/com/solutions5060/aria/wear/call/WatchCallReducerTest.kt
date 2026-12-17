@@ -39,6 +39,24 @@ class WatchCallReducerTest {
     }
 
     @Test
+    fun outgoingProgressKeepsTheWatchDialingUntilAnAnswer() {
+        val outgoing = dialing()
+        val id = outgoing.callId!!
+        val states = listOf(CallState.DIALING, CallState.RINGING, CallState.EARLY_MEDIA)
+        for (state in states) {
+            val update = reduce(outgoing, WatchCallEvent.Engine(id, state, null))
+            assertEquals(outgoing, update.call)
+            assertTrue(update.effects.isEmpty())
+            assertNull(update.call!!.connectedAtElapsed)
+        }
+        val answered = reduce(outgoing, WatchCallEvent.Engine(id, CallState.CONNECTED, null), now = 4_000L).call!!
+        assertEquals(WatchCallPhase.Active, answered.phase)
+        assertEquals(4_000L, answered.connectedAtElapsed)
+        // A late provisional event cannot turn a connected call back into a dialing call.
+        assertEquals(answered, reduce(answered, WatchCallEvent.Engine(id, CallState.EARLY_MEDIA, null)).call)
+    }
+
+    @Test
     fun aCallComingBackRingsAsTheFarPartyMarkedReturning() {
         val update = reduce(null, WatchCallEvent.Push(push().copy(returning = true)))
         val call = update.call!!

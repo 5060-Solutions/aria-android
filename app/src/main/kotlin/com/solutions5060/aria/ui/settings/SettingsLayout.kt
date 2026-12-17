@@ -3,41 +3,16 @@ package com.solutions5060.aria.ui.settings
 import androidx.annotation.StringRes
 import com.solutions5060.aria.R
 
-/**
- * What Settings shows, top to bottom: the things people change most first
- * (who they are, how calls reach them), then the watch, security, recordings
- * and looks, then the technical rows, About, and Sign out at the very bottom.
- *
- * Kept apart from the composables so the order, and the rule that a group
- * never shows a header with nothing under it, can be unit tested.
- */
-enum class SettingsGroup {
-    /** Who you are (and your directory photo), the server, Connect and the QR code. */
-    ACCOUNT,
-
-    /** Do Not Disturb, forwarding, moving calls, Hold for me, caller verification. */
-    CALLING,
-
-    /** Only while a watch with Aria is connected, paired, or being paired. */
-    WATCH,
-
-    /** App lock and Require encryption. */
-    SECURITY,
-
-    /** Recordings, on-device transcription and transcripts. */
-    RECORDING_TRANSCRIPTION,
-
-    /** Theme, language and wallpaper colors. */
-    APPEARANCE,
-
-    /** Codecs, transport, diagnostics and the device identifiers. */
-    ADVANCED,
-
-    /** Version and developer. */
-    ABOUT,
-
-    /** The Sign out button, with no header. */
-    SIGN_OUT,
+/** A destination is listed only when at least one of its rows is available. */
+enum class SettingsGroup(@StringRes val title: Int) {
+    ACCOUNT(R.string.ui_settings_account),
+    CALLING(R.string.settings_calls_video),
+    RECORDING_TRANSCRIPTION(R.string.settings_recording_transcription),
+    WATCH(R.string.ui_settings_watch),
+    SECURITY(R.string.settings_security),
+    APPEARANCE(R.string.settings_appearance_language),
+    ADVANCED(R.string.settings_advanced),
+    ABOUT(R.string.ui_settings_about),
 }
 
 /** One row (or one self-contained block of rows) in a [SettingsGroup]. */
@@ -63,6 +38,7 @@ enum class SettingsRow {
     LANGUAGE,
     WALLPAPER_COLORS,
     CODECS,
+    VIDEO_CALLS,
     TRANSPORT,
     DIAGNOSTICS,
     DEVICE_ID,
@@ -97,8 +73,10 @@ object SettingsLayout {
                 if (inputs.hasError) add(SettingsRow.LAST_ERROR)
                 if (inputs.signedIn) add(SettingsRow.SERVER)
                 add(SettingsRow.CONNECT_OR_SCAN)
+                if (inputs.signedIn) add(SettingsRow.SIGN_OUT)
             }
             SettingsGroup.CALLING -> {
+                if (inputs.signedIn) add(SettingsRow.VIDEO_CALLS)
                 add(SettingsRow.DO_NOT_DISTURB)
                 add(SettingsRow.FORWARDING)
                 add(SettingsRow.CALL_HANDOFF)
@@ -134,7 +112,6 @@ object SettingsLayout {
                 add(SettingsRow.VERSION)
                 add(SettingsRow.DEVELOPER)
             }
-            SettingsGroup.SIGN_OUT -> if (inputs.signedIn) add(SettingsRow.SIGN_OUT)
         }
     }
 
@@ -145,20 +122,8 @@ object SettingsLayout {
             .filter { (_, rows) -> rows.isNotEmpty() }
 }
 
-/** The header over each group; Sign out has none. */
-val SettingsGroup.title: Int?
-    @StringRes get() = when (this) {
-        SettingsGroup.ACCOUNT -> R.string.ui_settings_account
-        SettingsGroup.CALLING -> R.string.settings_calling
-        SettingsGroup.WATCH -> R.string.ui_settings_watch
-        SettingsGroup.SECURITY -> R.string.settings_security
-        SettingsGroup.RECORDING_TRANSCRIPTION -> R.string.settings_recording_transcription
-        SettingsGroup.APPEARANCE -> R.string.ui_settings_appearance
-        SettingsGroup.ADVANCED -> R.string.settings_advanced
-        SettingsGroup.ABOUT -> R.string.ui_settings_about
-        SettingsGroup.SIGN_OUT -> null
-    }
-
 object SettingsTags {
+    const val SEARCH = "settings_search"
     fun group(group: SettingsGroup) = "settings_group_${group.name.lowercase()}"
+    fun page(group: SettingsGroup) = "settings_page_${group.name.lowercase()}"
 }

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_calls">Videoanrufe</string>
+    <string name="video_explain">Zeigt Videooptionen für Einzelgespräche. Nur du siehst die Vorschau, bis du auf „Video teilen“ tippst.</string>
+    <string name="video_call">Videoanruf</string>
+    <string name="video_answer">Mit Video annehmen</string>
+    <string name="video_audio">Mit Audio annehmen</string>
+    <string name="video_audio_only">Nur Audio</string>
+    <string name="video_open">Video öffnen</string>
+    <string name="video_camera_off">Kamera aus</string>
+    <string name="video_unavailable">Video nicht verfügbar. Der Ton bleibt verbunden.</string>
+    <string name="video_permission">Erlaube in den Einstellungen den Kamerazugriff für die Vorschau.</string>
+    <string name="video_secure">Verschlüsseltes Video</string>
+    <string name="video_insecure">Unverschlüsseltes Video</string>
+    <string name="video_done">Fertig</string>
+    <string name="video_sharing">Wird geteilt</string>
+    <string name="video_preview_only">Nur du</string>
+    <string name="video_preview">Kameravorschau</string>
+    <string name="video_switch">Kamera wechseln</string>
+    <string name="video_share">Video teilen</string>
+    <string name="video_stop">Video stoppen</string>
+</resources>

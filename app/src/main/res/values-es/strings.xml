@@ -73,6 +73,7 @@
     <string name="codec_opus_desc">Banda ancha, la mejor calidad, se adapta a la red</string>
     <string name="codec_pcmu_desc">Calidad telefónica estándar (Norteamérica)</string>
     <string name="codec_pcma_desc">Calidad telefónica estándar (internacional)</string>
+    <string name="codec_g722_desc">Voz de banda ancha a 64 kbps</string>
     <string name="codec_g729_desc">Poco ancho de banda, menor calidad</string>
     <string name="call_dropped_connection_lost">Llamada cortada: se perdió la conexión</string>
     <string name="diag_title">Diagnóstico de conexión</string>
@@ -195,7 +196,7 @@
     <string name="transcription_download">Descargar</string>
     <string name="transcripts_title">Transcripciones de llamadas</string>
     <string name="transcripts_clear_all">Borrar todo</string>
-    <string name="transcripts_empty">Todavía no hay transcripciones. Activa «Transcribir mis llamadas» en Ajustes › Transcripción y las llamadas a partir de entonces aparecerán aquí.</string>
+    <string name="transcripts_empty">Todavía no hay transcripciones. En Ajustes, busca «Transcripción en el dispositivo» y activa «Transcribir mis llamadas».</string>
     <string name="transcripts_delete_all_title">¿Eliminar todas las transcripciones?</string>
     <string name="transcripts_delete_all_body">Esta acción no se puede deshacer.</string>
     <string name="transcripts_delete">Eliminar</string>

@@ -92,6 +92,7 @@ object AriaIcons {
     @DrawableRes val Speed = R.drawable.ic_speed
     @DrawableRes val ExpandMore = R.drawable.ic_expand_more
     @DrawableRes val ExpandLess = R.drawable.ic_expand_less
+    @DrawableRes val Video = R.drawable.ic_videocam
     @DrawableRes val Camera = R.drawable.ic_camera
     @DrawableRes val Transcribe = R.drawable.ic_transcribe
     @DrawableRes val Transcript = R.drawable.ic_description

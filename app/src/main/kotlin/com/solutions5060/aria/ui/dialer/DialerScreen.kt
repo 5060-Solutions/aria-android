@@ -92,6 +92,7 @@ import com.solutions5060.aria.ui.connection.ConnectionSheet
 import com.solutions5060.aria.ui.connection.toRegistrationStatus
 import com.solutions5060.aria.ui.contacts.ContactsSource
 import com.solutions5060.aria.ui.theme.AriaIcons
+import com.solutions5060.aria.video.VideoOptions
 import com.solutions5060.aria.ui.theme.AriaType
 import com.solutions5060.aria.ui.theme.Sizes
 import com.solutions5060.aria.ui.theme.Spacing
@@ -135,6 +136,7 @@ fun DialerScreen(
     onDismissError: () -> Unit = {},
     /** A number handed in from a tel:/sip: link; replaces what is typed. */
     prefill: String? = null,
+    onVideoCall: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -188,11 +190,11 @@ fun DialerScreen(
         haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
     }
 
-    fun call() {
+    fun call(dial: (String) -> Unit = onCall) {
         val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
         if (number.isNotEmpty()) {
             prefs.edit { putString(KEY_LAST_DIALED, number) }
-            onCall(PhoneFormat.dialNumber(number, DialCountry.userPick, DialCountry.pbxCountry ?: country))
+            dial(PhoneFormat.dialNumber(number, DialCountry.userPick, DialCountry.pbxCountry ?: country))
         } else {
             // Empty: fill in the last number, like a desk phone's redial.
             prefs.getString(KEY_LAST_DIALED, null)?.takeIf { it.isNotEmpty() }?.let {
@@ -416,17 +418,23 @@ fun DialerScreen(
             }
         }
 
-        // Call row: empty slot · Call · backspace (only with digits)
+        // Keep the audio button centered whether or not video is enabled.
         val callRow: @Composable () -> Unit = {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(metrics.gapH),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Spacer(Modifier.width(metrics.key))
+                Box(Modifier.width(metrics.key), contentAlignment = Alignment.Center) {
+                    if (onVideoCall != null && VideoOptions.enabled(context) && VideoOptions.dialable(number)) {
+                        androidx.compose.material3.IconButton(onClick = { call(onVideoCall) }) {
+                            AriaIcon(AriaIcons.Video, stringResource(R.string.video_call))
+                        }
+                    }
+                }
                 Box(Modifier.width(metrics.key), contentAlignment = Alignment.Center) {
                     CallActionButton(
                         kind = CallActionKind.Call,
-                        onClick = ::call,
+                        onClick = { call() },
                         contentDescription = stringResource(
                             if (number.isEmpty()) R.string.ui_dialer_redial else R.string.ui_dialer_call,
                         ),

@@ -205,7 +205,7 @@
     <string name="ui_primer_notifications">Notificaciones</string>
     <string name="ui_primer_notifications_body">Para sonar con las llamadas entrantes y mostrar la llamada en curso.</string>
     <string name="ui_primer_camera">Cámara</string>
-    <string name="ui_primer_camera_body">Para escanear el código QR de configuración. No se graba nada.</string>
+    <string name="ui_primer_camera_body">Escanea el código QR de configuración o previsualiza la cámara en videollamadas opcionales. Tú decides cuándo compartir.</string>
     <string name="ui_primer_contacts">Contactos (más tarde)</string>
     <string name="ui_primer_contacts_body">Se pide al abrir Contactos, para mostrar nombres en vez de números.</string>
     <string name="ui_qr_instruction">Apunta la cámara al código QR de configuración de Aria</string>
@@ -213,7 +213,7 @@
     <string name="ui_qr_close">Cerrar escáner</string>
     <string name="ui_qr_flashlight">Linterna</string>
     <string name="ui_qr_camera_title">Se necesita acceso a la cámara</string>
-    <string name="ui_qr_camera_body">Aria solo usa la cámara para leer el código QR de configuración. Permítelo en Ajustes o configura con un enlace o a mano.</string>
+    <string name="ui_qr_camera_body">Permite el acceso a la cámara en Ajustes para escanear el código QR o configura con un enlace o a mano.</string>
     <string name="ui_qr_open_settings">Abrir ajustes</string>
     <string name="ui_qr_confirm_title">¿Iniciar sesión con este código?</string>
     <string name="ui_qr_confirm_body">Continúa solo si confías en el origen de este código QR.</string>
