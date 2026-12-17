@@ -9,6 +9,7 @@ import android.util.Log
 import com.solutions5060.aria.service.DiagLog
 import android.content.Context
 import com.solutions5060.aria.security.SecurePrefs
+import com.solutions5060.aria.provisioning.SetupLinkFlow
 import com.solutions5060.aria.call.CallManager
 import com.solutions5060.aria.call.TelecomAccount
 import com.solutions5060.aria.service.GatewayConnection
@@ -42,6 +43,12 @@ class AriaApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        val account = getSharedPreferences("aria_prefs", Context.MODE_PRIVATE)
+        SetupLinkFlow.repairedApi(
+            account.getString("api_url", null),
+            account.getString("tenant_domain", null),
+            account.getString("sip_username", null),
+        )?.let { account.edit().putString("api_url", it).apply() }
         com.solutions5060.aria.pbx.DialCountry.init(this)
         Txt.install(this)
         // The directory's copy on the device, read off the main thread before a call needs a name from it.
@@ -49,10 +56,7 @@ class AriaApplication : Application() {
 
         // Migrate any legacy plaintext secrets into encrypted storage before
         // anything reads credentials.
-        SecurePrefs.migrateFrom(
-            this,
-            getSharedPreferences("aria_prefs", Context.MODE_PRIVATE),
-        )
+        SecurePrefs.migrateFrom(this, account)
 
         if (BuildConfig.DEBUG) {
             DiagLog.logcat = true

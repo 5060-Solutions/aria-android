@@ -3,6 +3,7 @@ package com.solutions5060.aria.provisioning
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -24,6 +25,38 @@ class SetupLinkFlowTest {
         transport = transport, port = port, outboundProxy = proxy, voicemail = "*97", srtp = "sdes",
         tenantName = "Acme", displayName = "Ada", serverHost = "api.ariaroute.com",
     )
+
+    @Test
+    fun hostedSetupKeepsIssuerAndUsesAccountApiForLogin() = runBlocking {
+        val host = "provision.ariaroute.com"
+        val link = v1.replace("api.ariaroute.com", host)
+        val flow = SetupLinkFlow(
+            preview = { assertEquals(link, it); preview.copy(serverHost = host) },
+            redeemLink = { assertEquals(link, it); account(proxy = "edge.ariaroute.com:5061").copy(serverHost = host) },
+        )
+        val prepared = flow.prepare(link)
+        assertEquals(host, prepared.summary.serverHost)
+        val credentials = flow.redeem(prepared)
+        assertEquals("https://api.ariaroute.com", credentials.apiUrl)
+        assertEquals("edge.ariaroute.com", credentials.server)
+        assertEquals("acme.sip.ariaroute.com", credentials.tenantDomain)
+        for (issuer in listOf("$host:8443", "$host.example.org", "api.example.org")) {
+            assertEquals("https://$issuer", SetupLinkFlow.credentialsFrom(account().copy(serverHost = issuer)).apiUrl)
+        }
+    }
+
+    @Test
+    fun repairOnlyUpdatesAnExistingHostedSetupAddress() {
+        val old = "https://provision.ariaroute.com"
+        val domain = "acme.ariaroute.com"
+        assertEquals("https://api.ariaroute.com", SetupLinkFlow.repairedApi(old, domain, "101"))
+        assertNull(SetupLinkFlow.repairedApi(old, "$domain.example.org", "101"))
+        assertNull(SetupLinkFlow.repairedApi(old, null, "101"))
+        assertNull(SetupLinkFlow.repairedApi(old, domain, null))
+        for (saved in listOf("$old:8443", "$old.example.org", "$old/custom", "https://api.ariaroute.com", null)) {
+            assertNull(SetupLinkFlow.repairedApi(saved, domain, "101"))
+        }
+    }
 
     @Test
     fun v1PreviewsThenRedeemsThroughTheCore() = runBlocking {

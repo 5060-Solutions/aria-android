@@ -97,6 +97,21 @@ class SetupLinkFlow(
     }
 
     companion object {
+        private const val HOSTED_SETUP_ORIGIN = "https://provision.ariaroute.com"
+
+        // Only the hosted setup origin is dedicated to provisioning. Preserve
+        // every other issuer, including custom PBXs on a nonstandard port.
+        private fun accountApi(serverHost: String): String {
+            val origin = "https://$serverHost"
+            return if (origin == HOSTED_SETUP_ORIGIN) DEFAULT_API_URL else origin
+        }
+
+        /** The exact value older clients wrote, for an existing Aria tenant only. */
+        internal fun repairedApi(saved: String?, domain: String?, username: String?): String? =
+            if (saved == HOSTED_SETUP_ORIGIN && !username.isNullOrBlank() &&
+                domain?.endsWith(".ariaroute.com", ignoreCase = true) == true
+            ) DEFAULT_API_URL else null
+
         fun errorFor(e: ProvisionException): SetupLinkError = when (e) {
             is ProvisionException.InvalidLink -> SetupLinkError.INVALID
             is ProvisionException.Expired -> SetupLinkError.EXPIRED
@@ -107,8 +122,7 @@ class SetupLinkFlow(
 
         /**
          * A redeemed account as the credentials a QR code gives, so sign-in
-         * follows the same path: extension login against the setup server's
-         * API (`https://<server_host>`), then device registration.
+         * follows the same path. Preview and redemption retain the issuer.
          */
         fun credentialsFrom(a: ProvisionedAccount): ProvisioningCredentials {
             val transport = a.transport.lowercase().takeIf { it in ALLOWED_SIP_TRANSPORTS } ?: DEFAULT_SIP_TRANSPORT
@@ -123,7 +137,7 @@ class SetupLinkFlow(
                 displayName = a.displayName,
                 transport = transport,
                 voicemail = a.voicemail.orEmpty(),
-                apiUrl = "https://${a.serverHost}",
+                apiUrl = accountApi(a.serverHost),
                 tenantDomain = a.domain,
             )
         }
