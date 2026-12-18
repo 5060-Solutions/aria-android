@@ -46,23 +46,32 @@ class LargestFontSizeTest {
     @get:Rule
     val rule = createEmptyComposeRule()
 
-    private var previousScale: String = "1.0"
+    private var previousScale: String? = null
 
     @Before
     fun largestFontSize() {
-        previousScale = shell("settings get system font_scale").trim().takeIf { it.toFloatOrNull() != null } ?: "1.0"
-        shell("settings put system font_scale $LARGEST")
-        // The new configuration reaches this process a moment later.
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
-        val until = System.currentTimeMillis() + 5_000L
-        while (app.resources.configuration.fontScale != LARGEST.toFloat() && System.currentTimeMillis() < until) {
-            Thread.sleep(100L)
-        }
+        val current = shell("settings get system font_scale").trim()
+        check(current == "null" || current.toFloatOrNull() != null) { "Unknown font scale: $current" }
+        previousScale = current
+        setFontScale(LARGEST)
     }
 
     @After
     fun restoreFontSize() {
-        shell("settings put system font_scale $previousScale")
+        previousScale?.let(::setFontScale)
+    }
+
+    private fun setFontScale(value: String) {
+        val target = if (value == "null") "1.0" else value
+        val expected = target.toFloat()
+        shell("settings put system font_scale $target")
+        // Wait in both directions. Otherwise the next test can still see 1.24
+        // when the previous test's reset is about to reach the activity.
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+        rule.waitUntil(timeoutMillis = 5_000) { app.resources.configuration.fontScale == expected }
+        // Wear writes 1.0 back if the setting is deleted while another scale
+        // is active. Remove the override only after the default takes effect.
+        if (value == "null") shell("settings delete system font_scale")
     }
 
     @Test
@@ -84,8 +93,7 @@ class LargestFontSizeTest {
         )
         val problems = mutableSetOf<String>()
         for ((screen, expected) in screens) {
-            openScreen(screen).use {
-                rule.waitForIdle()
+            withScreen(screen) {
                 val label = expected?.let { id -> context.getString(id) } ?: "Demo Line 1"
                 val titles = rule.onAllNodes(hasText(label), useUnmergedTree = true)
                 titles[0].assertIsDisplayed()
@@ -106,8 +114,7 @@ class LargestFontSizeTest {
             "setup_open_phone" to R.string.wear_setup_open_phone,
         )
         for ((screen, id) in steps) {
-            openScreen(screen).use {
-                rule.waitForIdle()
+            withScreen(screen) {
                 val step = rule.onNodeWithText(context.getString(id), useUnmergedTree = true)
                     .assertIsDisplayed().fetchSemanticsNode()
                 val bounds = step.boundsInRoot
@@ -129,17 +136,22 @@ class LargestFontSizeTest {
         val config = context.resources.configuration
         if (!config.isScreenRound || config.screenWidthDp !in 192..228) return
         val confirmation = context.getString(R.string.wear_sign_out_confirm)
-        openScreen("settings_offline").use {
+        withScreen("settings_offline") {
             // Inject real watch input at the bezel. A semantics click would skip hit testing.
+            rule.onNodeWithText(context.getString(R.string.wear_settings_language)).assertIsDisplayed()
             val size = rule.onRoot().fetchSemanticsNode().size
             val x = size.width / 2
             shell("input tap $x ${size.height * 94 / 100}")
             rule.waitForIdle()
             rule.onNodeWithText(confirmation).assertDoesNotExist()
 
-            shell("input swipe $x ${size.height * 85 / 100} $x ${size.height / 6} 430")
+            // Scroll the list directly so the system tray cannot intercept the swipe.
+            // Keep both taps on the device to exercise the actual touch targets.
+            rule.onRoot().performTouchInput { swipeUp() }
             rule.waitForIdle()
-            val button = rule.onNodeWithText(context.getString(R.string.wear_sign_out)).assertIsDisplayed()
+            val button = rule.onNodeWithText(context.getString(R.string.wear_sign_out))
+            rule.waitUntil(timeoutMillis = 3_000) { button.isDisplayed() }
+            rule.onNodeWithText(confirmation).assertDoesNotExist()
             val target = button.fetchSemanticsNode().boundsInRoot.center
             shell("input tap ${target.x.toInt()} ${target.y.toInt()}")
             // Wear opens the confirmation in a separate window.
@@ -148,12 +160,18 @@ class LargestFontSizeTest {
         }
     }
 
-    private fun openScreen(screen: String): ActivityScenario<ScreenGalleryActivity> {
+    private fun withScreen(screen: String, inspect: () -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val intent = Intent(context, ScreenGalleryActivity::class.java)
             .putExtra("screen", screen)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return ActivityScenario.launch(intent)
+        ActivityScenario.launch<ScreenGalleryActivity>(intent).use { scenario ->
+            scenario.onActivity {
+                assertEquals("font scale on $screen", LARGEST.toFloat(), it.resources.configuration.fontScale, 0.001f)
+            }
+            rule.waitForIdle()
+            inspect()
+        }
     }
 
     private fun check(screens: List<String>, fixed: Boolean) {
@@ -161,9 +179,7 @@ class LargestFontSizeTest {
         // `-e screens incall,number` narrows a run to those screens.
         val only = InstrumentationRegistry.getArguments().getString("screens")?.split(',')?.map { it.trim() }
         for (screen in screens.filter { only == null || it in only }) {
-            openScreen(screen).use { scenario ->
-                scenario.onActivity { assertEquals("font scale on $screen", LARGEST.toFloat(), it.resources.configuration.fontScale, 0.001f) }
-                rule.waitForIdle()
+            withScreen(screen) {
                 problems += textProblems(screen, fixed)
                 if (!fixed) {
                     // To the top (a thread opens at its newest message), then down to the end.
