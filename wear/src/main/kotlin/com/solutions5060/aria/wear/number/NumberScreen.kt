@@ -27,6 +27,7 @@ import com.solutions5060.aria.wear.R
 import com.solutions5060.aria.wear.call.CallAvatar
 import com.solutions5060.aria.wear.call.CallSubline
 import com.solutions5060.aria.wear.call.CallerName
+import com.solutions5060.aria.wear.call.hasRoomForCallArtwork
 import com.solutions5060.aria.wear.ui.components.AriaEdgeButton
 
 /**
@@ -46,7 +47,7 @@ fun NumberScreen(
     // scrolled to its end, and on a 41 mm round Call must be in view at once.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = maxWidth
-        val small = side < 200.dp
+        val small = side < 200.dp || (onMessage != null && !hasRoomForCallArtwork(side))
         AriaTimeText()
         Column(
             Modifier
@@ -55,7 +56,6 @@ fun NumberScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // On a 41 mm round the name needs the avatar's room to keep its two lines.
             if (!small) {
                 CallAvatar(name = name, number = number, size = 36.dp)
                 Spacer(Modifier.height(2.dp))

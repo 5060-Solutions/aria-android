@@ -59,6 +59,33 @@ for track in internal alpha production; do
   expect_error 'rejected phone bundle' scripts/play-upload.sh --track "$track" "$tmp/phone.aab"
 done
 expect_error 'no service-account key' scripts/play-upload.sh --next-version-code
-expect_error 'no service-account key' scripts/play-upload.sh --track wear:internal "$tmp/phone.aab"
+# Exercise the watch upload path without credentials. A signed shell can
+# still launch the setup UI when the native calling library is absent.
+python3 - "$tmp" <<'PY'
+from pathlib import Path
+import sys
+from zipfile import ZipFile
+
+def core(bits, machine):
+    return (b"\x7fELF" + bytes([bits, 1]) + bytes(10) + bytes([3, 0, machine, 0])
+            + b"uniffi_aria_mobile_core_fn_constructor_ariamobileengine_new\0")
+
+arm = core(1, 40)
+arm64 = core(2, 183)
+for case, a, b in [("valid", arm, arm64), ("no-arm", None, arm64), ("no-arm64", arm, None),
+                   ("wrong-abi", arm, arm), ("empty", arm, b""), ("other-lib", arm, arm64[:24]),
+                   ("handset", arm, arm64)]:
+    with ZipFile(Path(sys.argv[1]) / (case + ".aab"), "w") as bundle:
+        bundle.writestr("base/manifest/AndroidManifest.xml", b"" if case == "handset" else b"android.hardware.type.watch")
+        for abi, lib in [("armeabi-v7a", a), ("arm64-v8a", b)]:
+            if lib is not None:
+                bundle.writestr(f"base/lib/{abi}/libaria_mobile_core.so", lib)
+PY
+for track in wear:internal wear:alpha wear:production; do
+  for bad in phone no-arm no-arm64 wrong-abi empty other-lib handset; do
+    expect_error 'invalid watch bundle' scripts/play-upload.sh --track "$track" "$tmp/$bad.aab"
+  done
+  expect_error 'no service-account key' scripts/play-upload.sh --track "$track" "$tmp/valid.aab"
+done
 ARIA_PLAY_PACKAGE=com.example.app expect_error 'no service-account key' scripts/play-upload.sh "$tmp/phone.aab"
 echo "store checks passed"

@@ -163,7 +163,7 @@
     <string name="wear_home_settings">Einstellungen</string>
     <string name="wear_settings_language">Sprache</string>
     <string name="wear_settings_line_status">Leitungsstatus</string>
-    <string name="wear_settings_line_status_value">%1$s · Nebenstelle %2$s</string>
+    <string name="wear_settings_line_number">Nebenstelle %1$s</string>
     <string name="wear_language_same_as_phone">Wie Telefon</string>
     <string name="wear_language_same_as_phone_value">Wie Telefon (%1$s)</string>
     <string name="wear_language_watch">Sprache der Uhr</string>

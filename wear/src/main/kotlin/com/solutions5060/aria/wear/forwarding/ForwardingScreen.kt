@@ -20,6 +20,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.unit.em
+import androidx.wear.compose.material3.LocalTextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -84,6 +87,7 @@ fun ForwardingContent(
     onToggle: (type: ForwardType, forward: CallForward?, on: Boolean) -> Unit,
     onPickDestination: (ForwardType) -> Unit,
 ) {
+    val showIcons = showForwardingIcons()
     val message = when {
         state.loadFailed -> stringResource(R.string.wear_forward_load_failed)
         state.error != null -> state.error.orEmpty().ifEmpty { stringResource(R.string.wear_forward_save_failed) }
@@ -102,10 +106,15 @@ fun ForwardingContent(
                 onCheckedChange = onDnd,
                 enabled = state.dnd != null && !state.busy,
                 modifier = Modifier.fillMaxWidth(),
-                icon = { Icon(Icons.Filled.DoNotDisturbOn, contentDescription = null, modifier = Modifier.size(24.dp)) },
-                label = { WrapText(stringResource(R.string.wear_dnd)) },
+                contentPadding = SwitchPadding,
+                icon = if (showIcons) ({ Icon(Icons.Filled.DoNotDisturbOn, contentDescription = null, modifier = Modifier.size(24.dp)) }) else null,
+                label = { WrapText(stringResource(R.string.wear_dnd), style = LocalTextStyle.current.merge(lineHeight = 1.15.em)) },
                 secondaryLabel = {
-                    WrapText(stringResource(if (state.dnd == true) R.string.wear_dnd_on_summary else R.string.wear_forward_off))
+                    WrapText(
+                        stringResource(if (state.dnd == true) R.string.wear_dnd_on_summary else R.string.wear_forward_off),
+                        style = LocalTextStyle.current.merge(lineHeight = 1.2.em),
+                        maxLines = 5,
+                    )
                 },
             )
         }
@@ -122,6 +131,14 @@ fun ForwardingContent(
             }
         }
     }
+}
+
+private val SwitchPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+
+// Keep the user's font size and make room for both halves of a switch before adding decoration.
+@Composable
+private fun showForwardingIcons(): Boolean = with(LocalConfiguration.current) {
+    screenWidthDp >= 200 * fontScale
 }
 
 @Composable
@@ -156,22 +173,22 @@ private fun ForwardRow(
         onContainerClick = onPick,
         toggleContentDescription = title,
         enabled = enabled,
+        contentPadding = SwitchPadding,
         modifier = Modifier.fillMaxWidth(),
-        // The title and the destination wrap (up to three lines each, shrinking to 12 sp if they must,
-        // for the largest system font size on a 41 mm round) rather than being cut. The split button has no icon slot, so the
-        // icon leads the label.
+        // Leave room for both the destination and the translated no-answer timeout.
         label = {
             // A 41 mm screen has no room for the icon beside the switch: the title would break mid-word.
-            if (LocalConfiguration.current.screenWidthDp >= 200) {
+            if (showForwardingIcons()) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(8.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
-                WrapText(title)
+                WrapText(title, style = LocalTextStyle.current.merge(lineHeight = 1.15.em))
                 WrapText(
                     secondary,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.merge(lineHeight = 1.2.em),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 5,
                 )
             }
         },

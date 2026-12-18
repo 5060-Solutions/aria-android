@@ -42,7 +42,8 @@ fun SettingsRoute(onOpenLanguage: () -> Unit, onSignOut: () -> Unit) {
     val state = stringResource(statusText(status))
     SettingsScreen(
         languageSummary = languageName,
-        lineStatus = if (extension.isNullOrBlank()) state else stringResource(R.string.wear_settings_line_status_value, state, extension),
+        lineStatus = state,
+        extension = extension,
         onLanguage = onOpenLanguage,
         onSignOut = onSignOut,
     )
@@ -59,7 +60,13 @@ internal fun languageSubtitle(choice: WatchLanguageChoice, phoneTag: String?): S
 }
 
 @Composable
-fun SettingsScreen(languageSummary: String, lineStatus: String, onLanguage: () -> Unit, onSignOut: () -> Unit) {
+fun SettingsScreen(
+    languageSummary: String,
+    lineStatus: String,
+    extension: String?,
+    onLanguage: () -> Unit,
+    onSignOut: () -> Unit,
+) {
     var confirmSignOut by remember { mutableStateOf(false) }
     AriaScreen(title = stringResource(R.string.wear_home_settings)) {
         item {
@@ -75,7 +82,11 @@ fun SettingsScreen(languageSummary: String, lineStatus: String, onLanguage: () -
             // Informational: tapping does nothing, so it is not a button.
             AriaListRow(
                 titleMaxLines = 2,
-                title = stringResource(R.string.wear_settings_line_status),
+                title = if (extension.isNullOrBlank()) {
+                    stringResource(R.string.wear_settings_line_status)
+                } else {
+                    stringResource(R.string.wear_settings_line_number, extension)
+                },
                 subtitle = lineStatus,
                 onClick = {},
                 leading = { RowIcon(Icons.Filled.Info) },

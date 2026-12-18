@@ -3,6 +3,10 @@ package com.solutions5060.aria.wear.ui
 import android.content.Intent
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -16,6 +20,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import com.solutions5060.aria.wear.R
 import com.solutions5060.aria.wear.debug.ScreenGalleryActivity
 import com.solutions5060.aria.wear.ui.components.PREVIEW_TAG
 import org.junit.After
@@ -33,7 +38,8 @@ import kotlin.math.hypot
  *
  * The largest size is 1.24 on Wear OS 6 (Settings > Display > Font size: 0.94 to 1.24). Run on a
  * small round (192 dp, "Wear OS Small Round"): that is where room runs out first. Scrolling screens
- * are swiped through end to end; their rows may pass under the round's edge as they scroll.
+ * are swiped end to end. Test the opening viewport separately on both 192 dp and 228 dp rounds.
+ * A correctly measured paragraph can still extend past the curved edge of the physical display.
  */
 class LargestFontSizeTest {
     @get:Rule
@@ -64,16 +70,69 @@ class LargestFontSizeTest {
     @Test
     fun screensThatDoNotScrollKeepEveryLineWholeAndInsideTheRound() = check(FIXED, fixed = true)
 
-    private fun check(screens: List<String>, fixed: Boolean) {
+    @Test
+    fun openingRowsFollowTheCurveAtTheLargestFontSize() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        if (!context.resources.configuration.isScreenRound) return
+        val screens = mapOf(
+            "home_offline" to R.string.wear_status_not_registered,
+            "settings_offline" to R.string.wear_settings_language,
+            "language" to R.string.wear_language_same_as_phone,
+            "recents_incoming" to null,
+            "forwarding_unset" to R.string.wear_dnd,
+        )
+        val problems = mutableSetOf<String>()
+        for ((screen, expected) in screens) {
+            openScreen(screen).use {
+                rule.waitForIdle()
+                val label = expected?.let { id -> context.getString(id) } ?: "Demo Line 1"
+                val titles = rule.onAllNodes(hasText(label), useUnmergedTree = true)
+                titles[0].assertIsDisplayed()
+                problems += textProblems(screen, fixed = true)
+            }
+        }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    @Test
+    fun offscreenSignOutOnlyAcceptsATapAfterScrolling() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val config = context.resources.configuration
+        if (!config.isScreenRound || config.screenWidthDp !in 192..228) return
+        val confirmation = context.getString(R.string.wear_sign_out_confirm)
+        openScreen("settings_offline").use {
+            // Inject real watch input at the bezel. A semantics click would skip hit testing.
+            val size = rule.onRoot().fetchSemanticsNode().size
+            val x = size.width / 2
+            shell("input tap $x ${size.height * 94 / 100}")
+            rule.waitForIdle()
+            rule.onNodeWithText(confirmation).assertDoesNotExist()
+
+            shell("input swipe $x ${size.height * 85 / 100} $x ${size.height / 6} 430")
+            rule.waitForIdle()
+            val button = rule.onNodeWithText(context.getString(R.string.wear_sign_out)).assertIsDisplayed()
+            val target = button.fetchSemanticsNode().boundsInRoot.center
+            shell("input tap ${target.x.toInt()} ${target.y.toInt()}")
+            // Wear opens the confirmation in a separate window.
+            rule.waitUntil(timeoutMillis = 3_000) { rule.onNodeWithText(confirmation).isDisplayed() }
+            rule.onNodeWithText(confirmation).assertIsDisplayed()
+        }
+    }
+
+    private fun openScreen(screen: String): ActivityScenario<ScreenGalleryActivity> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val intent = Intent(context, ScreenGalleryActivity::class.java)
+            .putExtra("screen", screen)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return ActivityScenario.launch(intent)
+    }
+
+    private fun check(screens: List<String>, fixed: Boolean) {
         val problems = mutableSetOf<String>()
         // `-e screens incall,number` narrows a run to those screens.
         val only = InstrumentationRegistry.getArguments().getString("screens")?.split(',')?.map { it.trim() }
         for (screen in screens.filter { only == null || it in only }) {
-            val intent = Intent(context, ScreenGalleryActivity::class.java)
-                .putExtra("screen", screen)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ActivityScenario.launch<ScreenGalleryActivity>(intent).use { scenario ->
+            openScreen(screen).use { scenario ->
                 scenario.onActivity { assertEquals("font scale on $screen", LARGEST.toFloat(), it.resources.configuration.fontScale, 0.001f) }
                 rule.waitForIdle()
                 problems += textProblems(screen, fixed)
@@ -121,14 +180,17 @@ class LargestFontSizeTest {
         val cut = layout.isLineEllipsized(layout.lineCount - 1) || layout.didOverflowHeight || tooWide
         if (!preview && cut) problems += "$screen: \"$text\" is cut"
         if (fixed) {
-            val at = node.positionInRoot
+            // Use actual rendered positions. A scaling list transforms the entire row.
+            val coordinates = node.layoutInfo.coordinates
+            if (screen !in FIXED && node.boundsInRoot.isEmpty) return problems
             for (line in 0 until layout.lineCount) {
-                val left = at.x + layout.getLineLeft(line)
-                val right = at.x + layout.getLineRight(line)
+                val left = layout.getLineLeft(line)
+                val right = layout.getLineRight(line)
                 // The glyphs' own height, not the line's: the extra leading may run past the round.
-                val top = at.y + layout.getLineTop(line) + (layout.getLineBottom(line) - layout.getLineTop(line)) * 0.15f
-                val bottom = at.y + layout.getLineBottom(line) - (layout.getLineBottom(line) - layout.getLineTop(line)) * 0.15f
+                val top = layout.getLineTop(line) + (layout.getLineBottom(line) - layout.getLineTop(line)) * 0.15f
+                val bottom = layout.getLineBottom(line) - (layout.getLineBottom(line) - layout.getLineTop(line)) * 0.15f
                 val outside = listOf(Offset(left, top), Offset(right, top), Offset(left, bottom), Offset(right, bottom))
+                    .map { coordinates.localToRoot(it) }
                     .any { hypot(it.x - center.x, it.y - center.y) > radius + TOLERANCE_PX }
                 if (outside) problems += "$screen: \"$text\" line ${line + 1} runs past the round"
             }
@@ -153,7 +215,7 @@ class LargestFontSizeTest {
             "voicemail", "voicemail_detail", "voicemail_playing", "voicemail_no_output", "forwarding",
             "forwarding_error", "forwarding_load_failed", "messages", "messages_failed", "thread",
             "thread_replying", "chat", "settings", "language", "incall_more", "ended",
-            "moving_here_failed",
+            "moving_here_failed", "home_offline", "settings_offline", "recents_incoming", "forwarding_unset",
         )
 
         /** Gallery screens with a fixed layout: everything must fit the round at once. */

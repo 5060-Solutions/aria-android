@@ -245,6 +245,10 @@ scripts/play-release.sh --wear --dry-run
 scripts/play-release.sh --wear --track internal
 ```
 
+The uploader checks for a watch manifest and the native calling engine on both ARM targets before opening a Play edit. To check a built bundle offline, run `python3 scripts/verify-wear-bundle.py wear/build/outputs/bundle/release/wear-release.aab`.
+
+Run `./gradlew :wear:connectedDebugAndroidTest` on a dedicated round emulator at 192 dp and 228 dp. The large text tests temporarily change the emulator font size. They check the initial rows against the round display, scroll through each screen and verify that tapping the bezel cannot trigger a hidden Sign out button.
+
 The Wear OS form factor must be opted in once in Play Console (*Release > Setup > Advanced settings > Form factors*) before the first Wear release. On the first real upload, a person should confirm that `edits.tracks.list` includes the `wear:` tracks; if it does not, stop and report it instead of uploading.
 
 ## Architecture

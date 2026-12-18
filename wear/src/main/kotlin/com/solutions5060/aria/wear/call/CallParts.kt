@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -56,6 +57,12 @@ import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import com.solutions5060.aria.wear.ui.components.InitialsAvatar
+
+// On screens with another action or a device label, reserve two lines for the caller before
+// drawing the artwork. A larger round can be just as tight as a 41 mm watch at large type.
+@Composable
+internal fun hasRoomForCallArtwork(side: Dp, minimum: Dp = SMALL_SCREEN): Boolean =
+    side >= minimum * LocalDensity.current.fontScale.coerceAtLeast(1f)
 
 /** Test tag of the caller's name on the call screens. */
 const val CALLER_NAME_TAG = "caller_name"
@@ -177,7 +184,7 @@ fun deviceIcon(kind: DeviceKind): ImageVector = when (kind) {
 
 /**
  * A full-width list row for the call screens: an icon, a title (two lines at most) and a 12 sp
- * subtitle (three at most). [emphasized] fills it green (the one-tap move, the remembered Talk on choice);
+ * subtitle that wraps, including device availability messages. [emphasized] fills it green (the one-tap move, the remembered Talk on choice);
  * a disabled row stays readable (at least 4.5:1) rather than fading out.
  */
 @Composable
@@ -218,9 +225,7 @@ fun CallRow(
                     subtitle,
                     color = if (!enabled) scheme.outline else if (emphasized) content else scheme.onSurfaceVariant,
                     fontSize = 12.sp,
-                    // Three lines: a reason ("Desk phone isn't available right now") at the largest font size.
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = Int.MAX_VALUE,
                 )
             }
         }
@@ -246,8 +251,8 @@ fun CallInfoRow(title: String, subtitle: String, icon: ImageVector) {
         Icon(icon, contentDescription = null, tint = scheme.onSurface, modifier = Modifier.size(22.dp))
         Box(Modifier.width(10.dp))
         Column {
-            Text(title, color = scheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            Text(subtitle, color = scheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = scheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = scheme.onSurfaceVariant, fontSize = 12.sp)
         }
     }
 }

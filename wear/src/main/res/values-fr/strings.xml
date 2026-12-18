@@ -3,7 +3,7 @@
     <string name="wear_app_name">Aria</string>
     <string name="wear_pair_from_phone_title">Configurer sur votre téléphone</string>
     <string name="wear_pair_from_phone_body">Ouvrez Aria sur votre téléphone, allez dans Réglages &gt; Montre et activez Ajouter cette montre.</string>
-    <string name="wear_setup_request">Configurer</string>
+    <string name="wear_setup_request">Associer</string>
     <string name="wear_setup_sending">Envoi de la demande à votre téléphone…</string>
     <string name="wear_setup_check_phone">Regardez votre téléphone pour terminer.</string>
     <string name="wear_setup_open_phone">Ouvrez Aria sur votre téléphone pour terminer.</string>
@@ -164,7 +164,7 @@
     <string name="wear_home_settings">Réglages</string>
     <string name="wear_settings_language">Langue</string>
     <string name="wear_settings_line_status">État de la ligne</string>
-    <string name="wear_settings_line_status_value">%1$s · poste %2$s</string>
+    <string name="wear_settings_line_number">Poste %1$s</string>
     <string name="wear_language_same_as_phone">Comme le téléphone</string>
     <string name="wear_language_same_as_phone_value">Comme le téléphone (%1$s)</string>
     <string name="wear_language_watch">Langue de la montre</string>

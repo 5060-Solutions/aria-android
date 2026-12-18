@@ -26,7 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import com.solutions5060.aria.wear.ui.WrapText
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -165,7 +165,7 @@ fun ThreadContent(
                     modifier = Modifier.fillMaxWidth(),
                     icon = { Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(20.dp)) },
                 ) {
-                    Text("${stringResource(R.string.wear_call)} ${PhoneFormat.display(row.number)}", maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    WrapText("${stringResource(R.string.wear_call)} ${PhoneFormat.display(row.number)}", maxLines = 4)
                 }
             }
         }
@@ -243,7 +243,7 @@ internal fun ReplyContent(problem: Int?, onQuickReply: (String) -> Unit, onDicta
                 modifier = Modifier.fillMaxWidth(),
                 icon = { Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(20.dp)) },
             ) {
-                Text(stringResource(R.string.wear_reply_dictate), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                WrapText(stringResource(R.string.wear_reply_dictate))
             }
         }
         problem?.let { item { StateNote(stringResource(it), error = true) } }
@@ -273,6 +273,6 @@ private const val SHORT_REPLY = 4
 @Composable
 private fun QuickChip(text: String, onQuickReply: (String) -> Unit, modifier: Modifier) {
     FilledTonalButton(onClick = { onQuickReply(text) }, modifier = modifier) {
-        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text(text, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
