@@ -26,12 +26,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.TimeText
 import androidx.wear.compose.material3.TimeTextDefaults
 import androidx.wear.compose.material3.timeTextCurvedText
 import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.wear.R
+import com.solutions5060.aria.wear.ui.fitsOneLine
 import com.solutions5060.aria.wear.ui.components.RoundIconButton
 import com.solutions5060.aria.wear.ui.components.RoundStyle
 import kotlinx.coroutines.delay
@@ -71,9 +74,7 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                // On a 41 mm round the moving ring's extra line (the device), or a returning call's
-                // "Your call is coming back", needs the avatar's room, so the name keeps its two lines.
-                if (!((moving || call.returning) && side < SMALL_SCREEN)) {
+                if (!(moving || call.returning) || hasRoomForCallArtwork(side)) {
                     // A colleague's directory photo and name (never on the originate ring, which is the user's own call).
                     val colleague = remember(call.remote, call.originate) {
                         if (call.originate == null) WatchDirectory.match(context, call.remote) else null
@@ -93,7 +94,13 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
                 if (moving) CallSubline(stringResource(R.string.wear_moving_here_from, from), color = scheme.primary)
                 if (call.returning && !moving) CallSubline(stringResource(R.string.wear_call_coming_back), color = scheme.primary)
                 when {
-                    moving && start != null -> CallSubline(stringResource(R.string.wear_already_in, runningFor(start)))
+                    moving && start != null -> {
+                        val elapsed = runningFor(start)
+                        val label = stringResource(R.string.wear_already_in, elapsed)
+                        val style = LocalTextStyle.current.copy(fontSize = 13.sp)
+                        // Keep the duration visible even when its translation or an hour count is long.
+                        CallSubline(if (fitsOneLine(label, style, side * 0.76f, minSize = 13.sp)) label else elapsed)
+                    }
                     call.originate == null && IncomingCallNotification.title(context, call) != PhoneFormat.display(call.remote) -> CallSubline(PhoneFormat.display(call.remote))
                 }
             }

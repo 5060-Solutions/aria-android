@@ -1,6 +1,8 @@
 package com.solutions5060.aria.wear.debug
 
 import android.os.Bundle
+import androidx.compose.ui.res.stringResource
+import com.solutions5060.aria.wear.R
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -222,6 +224,15 @@ class ScreenGalleryActivity : ComponentActivity() {
                 failed = OriginateState.Failed(OriginateError.entries.first()),
                 onPick = {},
             )
+            "recents_incoming" -> RecentsContent(
+                RecentsState.Loaded(
+                    List(4) { index ->
+                        RecentCall("demo$index", "Demo Line 1", "1001", "1001", RecentDirection.IN, missed = false, startedAt = "2026-11-30T18:10:00Z")
+                    },
+                ),
+                onOpenNumber = { _, _ -> },
+                onRetry = {},
+            )
             "recents" -> RecentsContent(RecentsState.Loaded(RECENTS), onOpenNumber = { _, _ -> }, onRetry = {})
             "forward_destination" -> ForwardDestinationContent(RECENTS, refusal = null, onChoose = {}, onEnterNumber = {})
             "voicemail_playing" -> VoicemailDetailContent(
@@ -256,6 +267,9 @@ class ScreenGalleryActivity : ComponentActivity() {
                 onPlay = {},
                 onCallBack = {},
                 onDelete = {},
+            )
+            "forwarding_unset" -> ForwardingContent(
+                ForwardingUiState(dnd = false), onRetry = {}, onDnd = {}, onToggle = { _, _, _ -> }, onPickDestination = {},
             )
             "forwarding" -> ForwardingContent(FORWARDING, onRetry = {}, onDnd = {}, onToggle = { _, _, _ -> }, onPickDestination = {})
             "forwarding_error" -> ForwardingContent(
@@ -317,9 +331,22 @@ class ScreenGalleryActivity : ComponentActivity() {
                 onOpen = {},
                 onMoveHere = {},
             )
+            "home_offline" -> HomeScreen(
+                state = HomeState(WatchLineStatus.NOT_REGISTERED, WatchGlance(0, 0, 0)),
+                onOpen = {},
+                onMoveHere = {},
+            )
+            "settings_offline" -> SettingsScreen(
+                languageSummary = stringResource(R.string.wear_language_same_as_phone_value, "English"),
+                lineStatus = stringResource(R.string.wear_status_not_registered),
+                extension = "1001",
+                onLanguage = {},
+                onSignOut = {},
+            )
             "settings" -> SettingsScreen(
-                languageSummary = "Same as phone (English)",
-                lineStatus = "Ready · ext. 101",
+                languageSummary = stringResource(R.string.wear_language_same_as_phone_value, "English"),
+                lineStatus = stringResource(R.string.wear_status_ready),
+                extension = "101",
                 onLanguage = {},
                 onSignOut = {},
             )

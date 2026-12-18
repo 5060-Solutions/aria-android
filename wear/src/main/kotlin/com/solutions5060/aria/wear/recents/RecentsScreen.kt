@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,22 +80,24 @@ private fun RecentRow(call: RecentCall, onOpenNumber: (String, String?) -> Unit)
         call.direction == RecentDirection.IN -> Icons.AutoMirrored.Filled.CallReceived
         else -> Icons.AutoMirrored.Filled.CallMade
     }
-    val subtitle = "$kind · ${MessagingJson.displayTime(call.startedAt)}"
+    val time = MessagingJson.displayTime(call.startedAt)
+    // Keep the date or time together. Avoid leaving the separator on a line by itself.
+    val largeType = with(LocalConfiguration.current) { screenWidthDp < 200 * fontScale }
+    val subtitle = if (largeType) "$kind\n$time" else "$kind · $time"
     AriaListRow(
         title = label,
         subtitle = subtitle,
         onClick = { if (dialable != null) onOpenNumber(dialable, name) },
         leading = { ListAvatar(name = name, number = call.number, colleague = company) },
-        // The direction icon sits before the time; the row's subtitle is plain text, so the icon
-        // goes in the trailing slot where a glance still finds it.
-        trailing = {
+        // The direction is already spelled out in the subtitle. Give that space to the name.
+        trailing = if (largeType) null else ({
             Icon(
                 icon,
                 contentDescription = null,
                 tint = if (call.missed) AriaWearColors.MissedText else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
-        },
+        }),
         titleColor = if (call.missed) AriaWearColors.MissedText else MaterialTheme.colorScheme.onSurface,
     )
 }

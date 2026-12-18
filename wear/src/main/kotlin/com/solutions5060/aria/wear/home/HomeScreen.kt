@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import com.solutions5060.aria.wear.R
@@ -41,8 +42,10 @@ import com.solutions5060.aria.wear.ui.components.AriaScreen
 import com.solutions5060.aria.wear.ui.components.BadgedShortcut
 import com.solutions5060.aria.wear.ui.components.CountBadge
 import com.solutions5060.aria.wear.ui.components.shortcutDescription
+import com.solutions5060.aria.wear.ui.WrapText
 import com.solutions5060.aria.wear.ui.fitsOneLine
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalConfiguration
+import com.solutions5060.aria.wear.ui.components.roundListInset
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,7 +55,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 
 private val ReadyGreen = Color(0xFF7DDCB0)
-private val NotReadyGray = Color(0xFF8A938C)
 
 /**
  * Home: a "Move here" row while the phone has a call, the three counted shortcuts, Forwarding
@@ -71,6 +73,17 @@ fun HomeScreen(
             onOpen(Routes.PAIR_FROM_PHONE)
         }
     }
+
+    val shortcuts = listOf(
+        Shortcut(Icons.Filled.History, stringResource(R.string.wear_home_recents), state.glance.missedCalls, Routes.RECENTS),
+        Shortcut(Icons.Filled.Voicemail, stringResource(R.string.wear_home_voicemail), state.glance.unreadVoicemail, Routes.VOICEMAIL),
+        Shortcut(Icons.Filled.Message, stringResource(R.string.wear_home_messages), state.glance.unreadMessages, Routes.MESSAGES),
+    )
+    val width = LocalConfiguration.current.screenWidthDp.dp
+    val side = maxOf(roundListInset(), width * 0.052f)
+    val labelWidth = (width - side * 2) / shortcuts.size - SHORTCUT_LABEL_MARGIN
+    val style = MaterialTheme.typography.bodySmall
+    val compact = shortcuts.all { fitsOneLine(it.label, style, labelWidth) }
 
     AriaScreen(
         edgeButton = {
@@ -92,15 +105,29 @@ fun HomeScreen(
                 )
             }
         }
-        item {
-            Shortcuts(
-                listOf(
-                    Shortcut(Icons.Filled.History, stringResource(R.string.wear_home_recents), state.glance.missedCalls, Routes.RECENTS),
-                    Shortcut(Icons.Filled.Voicemail, stringResource(R.string.wear_home_voicemail), state.glance.unreadVoicemail, Routes.VOICEMAIL),
-                    Shortcut(Icons.Filled.Message, stringResource(R.string.wear_home_messages), state.glance.unreadMessages, Routes.MESSAGES),
-                ),
-                onOpen = onOpen,
-            )
+        if (compact) {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    shortcuts.forEach {
+                        BadgedShortcut(it.icon, it.label, it.badge, labelWidth = labelWidth) { onOpen(it.route) }
+                    }
+                }
+            }
+        } else {
+            // Separate list items let the crown and the edge fade operate on one action at a time.
+            shortcuts.forEach { shortcut ->
+                item(key = shortcut.route) {
+                    val description = shortcutDescription(shortcut.label, shortcut.badge)
+                    AriaListRow(
+                        title = shortcut.label,
+                        subtitle = null,
+                        onClick = { onOpen(shortcut.route) },
+                        leading = { RowIcon(shortcut.icon) },
+                        trailing = if (shortcut.badge > 0) ({ CountBadge(shortcut.badge) }) else null,
+                        modifier = Modifier.semantics { contentDescription = description },
+                    )
+                }
+            }
         }
         // The company directory, when the PBX serves one.
         if (company) {
@@ -134,41 +161,6 @@ fun HomeScreen(
 
 private class Shortcut(val icon: ImageVector, val label: String, val badge: Int, val route: String)
 
-/**
- * The three counted shortcuts: round buttons side by side with their names beneath when every
- * name fits its third of the row (12 sp at the least), else full-width rows with the count at the
- * end, as at the largest system font size or with longer names ("Nachrichten").
- */
-@Composable
-private fun Shortcuts(shortcuts: List<Shortcut>, onOpen: (String) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val slot = maxWidth / shortcuts.size
-        val style = MaterialTheme.typography.bodySmall
-        val fits = shortcuts.all { fitsOneLine(it.label, style, slot - SHORTCUT_LABEL_MARGIN) }
-        if (fits) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                shortcuts.forEach {
-                    BadgedShortcut(it.icon, it.label, it.badge, labelWidth = slot - SHORTCUT_LABEL_MARGIN) { onOpen(it.route) }
-                }
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                shortcuts.forEach {
-                    val description = shortcutDescription(it.label, it.badge)
-                    AriaListRow(
-                        title = it.label,
-                        subtitle = null,
-                        onClick = { onOpen(it.route) },
-                        leading = { RowIcon(it.icon) },
-                        trailing = if (it.badge > 0) ({ CountBadge(it.badge) }) else null,
-                        modifier = Modifier.semantics { contentDescription = description },
-                    )
-                }
-            }
-        }
-    }
-}
-
 /** Space kept between two shortcut names. */
 private val SHORTCUT_LABEL_MARGIN = 4.dp
 
@@ -197,12 +189,9 @@ private fun MoveHereRow(caller: String, device: String, onClick: () -> Unit) {
         Icon(Icons.Filled.PhoneAndroid, contentDescription = null, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text(
+            WrapText(
                 stringResource(R.string.wear_home_move_here),
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                style = LocalTextStyle.current.merge(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
             )
             Text(
                 text = if (device.isBlank()) caller else stringResource(R.string.wear_home_move_here_from, caller, device),
@@ -219,18 +208,18 @@ private fun MoveHereRow(caller: String, device: String, onClick: () -> Unit) {
 private fun StatusRow(status: WatchLineStatus) {
     val ready = status == WatchLineStatus.READY
     Row(
-        modifier = Modifier.padding(top = 2.dp),
+        modifier = Modifier.fillMaxWidth(0.86f).padding(top = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Spacer(Modifier.size(8.dp).background(if (ready) ReadyGreen else NotReadyGray, CircleShape))
-        Spacer(Modifier.width(6.dp))
+        if (ready) {
+            Spacer(Modifier.size(8.dp).background(ReadyGreen, CircleShape))
+            Spacer(Modifier.width(6.dp))
+        }
         Text(
             text = if (ready) stringResource(R.string.wear_home_status, stringResource(statusText(status))) else stringResource(statusText(status)),
             style = MaterialTheme.typography.labelMedium,
-            maxLines = 2,
             textAlign = TextAlign.Center,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

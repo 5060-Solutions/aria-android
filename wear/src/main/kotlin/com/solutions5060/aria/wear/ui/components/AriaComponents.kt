@@ -2,6 +2,11 @@ package com.solutions5060.aria.wear.ui.components
 
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.animation.core.Easing
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.wear.compose.foundation.lazy.AutoCenteringParams
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumnDefaults
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -78,6 +83,27 @@ import com.solutions5060.aria.wear.ui.FitText
 import com.solutions5060.aria.wear.ui.fitsOneLine
 import com.solutions5060.aria.wear.ui.theme.AriaWearColors
 
+// On a round display the usable width falls away quickly above and below the centre.
+@Composable
+internal fun roundListInset() = with(LocalConfiguration.current) {
+    if (isScreenRound) screenWidthDp.dp * 0.09f else 0.dp
+}
+
+// Keep complete rows at their system size. Fade the following row on its way out, before the
+// narrow ends of the circle cut through its label. Use the height of the row to start the fade
+// at the same distance from the glass for a wrapped row as for a single-line row.
+private val RoundListScaling = ScalingLazyColumnDefaults.scalingParams(
+    edgeAlpha = 0f,
+    // A transparent row with nonzero size still accepts taps at the bezel.
+    edgeScale = 0f,
+    minElementHeight = 0f,
+    maxElementHeight = 0.55f,
+    minTransitionArea = 0.13f,
+    maxTransitionArea = 0.68f,
+    // Finish the transition in the first third so readable rows remain at full size.
+    scaleInterpolator = Easing { (it * it * 9f).coerceAtMost(1f) },
+)
+
 /**
  * The frame every watch screen is built on: curved clock (with [title] as curved leading text
  * when given), a scrolling list with round-safe, screen-size-scaled padding and rotary (crown)
@@ -102,14 +128,21 @@ fun AriaScreen(
         // already reserves room for the curved text and the edge button. ScalingLazyColumn's
         // default rotary behavior stays on, so the crown scrolls the list.
         val direction = LocalLayoutDirection.current
+        val inset = roundListInset()
+        val config = LocalConfiguration.current
+        val round = config.isScreenRound
+        val cap = if (round) config.screenHeightDp.dp * 0.17f else 0.dp
+        val top = if (round && title != null) maxOf(cap, 34.dp * config.fontScale) else cap
         ScalingLazyColumn(
             state = listState,
+            autoCentering = if (round) null else AutoCenteringParams(),
+            scalingParams = if (round) RoundListScaling else ScalingLazyColumnDefaults.scalingParams(),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = padding.calculateStartPadding(direction),
-                top = padding.calculateTopPadding() + curveGrowth,
-                end = padding.calculateEndPadding(direction),
-                bottom = padding.calculateBottomPadding(),
+                start = maxOf(padding.calculateStartPadding(direction), inset),
+                top = maxOf(padding.calculateTopPadding() + curveGrowth, top),
+                end = maxOf(padding.calculateEndPadding(direction), inset),
+                bottom = maxOf(padding.calculateBottomPadding(), cap),
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -281,8 +314,8 @@ fun InitialsAvatar(name: String?, number: String, size: Dp = 32.dp, emphasized: 
 /**
  * A dark list row: optional [leading] and [trailing] slots around a title (bold with a dot when
  * [unread]) and a 12 sp subtitle. Both take one line at the default font size and wrap at larger
- * ones (a long name, or a number at the largest system font size), so neither is cut; only past
- * [titleMaxLines] and three subtitle lines does a line end in an ellipsis (a preview's sooner).
+ * ones (a long name, or a number at the largest system font size), so neither is cut; only the
+ * title and a preview can end in an ellipsis. Status values like an extension always wrap.
  */
 @Composable
 fun AriaListRow(
@@ -322,7 +355,7 @@ fun AriaListRow(
                 WrapText(
                     text = title,
                     color = titleColor,
-                    style = LocalTextStyle.current.merge(fontSize = 14.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium),
+                    style = LocalTextStyle.current.merge(fontSize = 14.sp, lineHeight = 1.18.em, fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium),
                     maxLines = titleMaxLines,
                     modifier = Modifier.weight(1f, fill = false),
                 )
@@ -341,7 +374,8 @@ fun AriaListRow(
                     text = subtitle,
                     color = scheme.onSurfaceVariant,
                     fontSize = 12.sp,
-                    maxLines = if (subtitlePreview) PREVIEW_LINES else 3,
+                    lineHeight = 1.2.em,
+                    maxLines = if (subtitlePreview) PREVIEW_LINES else Int.MAX_VALUE,
                     overflow = TextOverflow.Ellipsis,
                     modifier = if (subtitlePreview) Modifier.testTag(PREVIEW_TAG) else Modifier,
                 )
