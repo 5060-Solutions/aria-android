@@ -3,6 +3,7 @@ package com.solutions5060.aria.wear.account
 import android.content.Context
 import android.util.Log
 import com.solutions5060.aria.provisioning.defaultSipPort
+import com.solutions5060.aria.service.DeviceIdentity
 import com.solutions5060.aria.service.GatewayTokenRenewal
 import com.solutions5060.aria.service.PbxApiClient
 import com.solutions5060.aria.watch.WatchPairError
@@ -45,6 +46,8 @@ class WatchRegistration(
     private val store: WatchAccountStore,
     private val gateway: WatchGateway,
     private val pushToken: () -> String,
+    /** The watch's model and app version, sent to the PBX with the registration. */
+    private val identity: () -> DeviceIdentity,
     private val log: (String) -> Unit = { Log.w("WatchRegistration", it) },
 ) {
     fun register(): WatchRegistrationResult {
@@ -55,7 +58,7 @@ class WatchRegistration(
             val jwt = auth.relogin()
             val pbxClient = client()
             val device = try {
-                registerWithPbx(store, pbxClient, jwt, token)
+                registerWithPbx(store, pbxClient, jwt, token, identity())
             } catch (e: PbxApiClient.HttpException) {
                 if (e.code == 400) return WatchRegistrationResult.PlatformUnsupported
                 throw e
@@ -107,7 +110,7 @@ class WatchRegistration(
             val auth = WatchPbxAuth(store, client) { WatchStatus.markNeedsPairing(appContext) }
             return WatchRegistration(client, auth, store, WatchEngine.gateway(appContext), pushToken = {
                 WatchPush.currentToken(appContext)
-            })
+            }, identity = { DeviceIdentity.current(appContext) })
         }
 
         /**
@@ -121,11 +124,18 @@ class WatchRegistration(
             client: PbxApiClient,
             jwt: String,
             pushToken: String,
+            identity: DeviceIdentity,
         ): GatewayTokenRenewal.Registration {
             var gatewayUrl = store.gatewayUrl ?: WearPlatform.DEFAULT_GATEWAY_URL
             var gatewayToken: String? = null
             val deviceId = try {
-                val device = client.registerDevice(jwt, pushToken, WearPlatform.PLATFORM, WearPlatform.DEVICE_NAME)
+                val device = client.registerDevice(
+                    jwt,
+                    pushToken,
+                    WearPlatform.PLATFORM,
+                    deviceName = identity.model,
+                    appVersion = identity.appVersion,
+                )
                 gatewayUrl = device.gatewayUrl.ifEmpty { WearPlatform.DEFAULT_GATEWAY_URL }
                 gatewayToken = device.gatewayToken.ifEmpty { null }
                 device.sipTransport?.let { store.saveTransport(it, device.sipPort ?: defaultSipPort(it)) }

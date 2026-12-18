@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.solutions5060.aria.pbx.PbxAuth
 import com.solutions5060.aria.service.AudioBridge
+import com.solutions5060.aria.service.DeviceIdentity
 import com.solutions5060.aria.service.DnsServers
 import com.solutions5060.aria.service.GatewayDeviceIds
 import com.solutions5060.aria.service.GatewayTokenRenewal
@@ -115,13 +116,19 @@ object WatchEngine {
     /** The running engine without building one (sign-out, token updates). */
     fun current(): AriaMobileEngine? = engine
 
-    internal fun registration(credentials: SipCredentials, pushToken: String) = DeviceRegistration(
+    internal fun registration(
+        credentials: SipCredentials,
+        pushToken: String,
+        identity: DeviceIdentity,
+    ) = DeviceRegistration(
         platform = WearPlatform.PLATFORM,
         pushToken = pushToken,
         bundleId = WearPlatform.BUNDLE_ID,
         sip = credentials,
         // The watch places a call itself when the user starts one from another device.
         originate = true,
+        deviceModel = identity.model,
+        appVersion = identity.appVersion,
     )
 
     private fun start(
@@ -139,14 +146,15 @@ object WatchEngine {
         newEngine.setCodecPreferences(CODECS)
         val tokens = tokenRenewal(context)
         val seen = tokens.generation
+        val identity = DeviceIdentity.current(context)
         val response = try {
             try {
-                newEngine.registerDevice(registration(credentials, pushToken))
+                newEngine.registerDevice(registration(credentials, pushToken, identity))
             } catch (e: MobileException.AuthenticationException) {
                 // The token has expired; this engine is not installed yet, so hand it the new one directly.
                 val fresh = tokens.renewBlocking(seen) ?: throw e
                 newEngine.setGatewayToken(fresh)
-                newEngine.registerDevice(registration(credentials, pushToken))
+                newEngine.registerDevice(registration(credentials, pushToken, identity))
             }
         } catch (e: Exception) {
             // Never installed: release it instead of dropping it.
