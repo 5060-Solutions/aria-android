@@ -4,18 +4,19 @@ import androidx.compose.runtime.remember
 import com.solutions5060.aria.wear.account.SetupAsk
 import com.solutions5060.aria.wear.account.WatchSetup
 import androidx.compose.runtime.Composable
-import com.solutions5060.aria.wear.ui.components.AriaScreen
+import com.solutions5060.aria.wear.ui.components.AriaTimeText
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.solutions5060.aria.wear.ui.components.AriaEdgeButton
-import androidx.wear.compose.material3.Icon
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.background
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,16 +55,13 @@ import com.solutions5060.aria.wear.voicemail.VoicemailListScreen
 import com.solutions5060.aria.wear.status.WatchLineStatus
 import com.solutions5060.aria.wear.status.WatchStatus
 import kotlinx.coroutines.launch
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import androidx.wear.compose.material3.AppScaffold
+import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.Text
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
@@ -392,39 +390,34 @@ private fun PairFromPhoneScreen() {
     )
 }
 
-/** "Set up on your phone": the icon, the steps (or how the request is going), and Set up as the edge button. */
+/** Keep the instructions between the curved title and the action, even on a small watch. */
 @Composable
 fun PairFromPhoneContent(ask: SetupAsk, onSetUp: () -> Unit) {
-    AriaScreen(
-        edgeButton = { AriaEdgeButton(text = stringResource(R.string.wear_setup_request), icon = null, onClick = onSetUp) },
-    ) {
-        item {
+    ScreenScaffold(timeText = { AriaTimeText(stringResource(R.string.wear_setup_on_phone)) }) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val side = maxWidth
             Box(
-                modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = side * 0.11f, end = side * 0.11f, top = side * 0.21f, bottom = 62.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    Icons.Filled.PhoneAndroid,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(28.dp),
+                WrapText(
+                    text = stringResource(setupAskText(ask)),
+                    style = MaterialTheme.typography.bodyMedium.merge(
+                        fontSize = 15.sp,
+                        lineHeight = 1.2.em,
+                        textAlign = TextAlign.Center,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 5,
                 )
             }
-        }
-        item {
-            Text(
-                text = stringResource(R.string.wear_pair_from_phone_title),
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-            )
-        }
-        item {
-            Text(
-                text = stringResource(setupAskText(ask)),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
+            AriaEdgeButton(
+                text = stringResource(R.string.wear_setup_request),
+                icon = Icons.Filled.PhoneAndroid,
+                onClick = onSetUp,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
     }

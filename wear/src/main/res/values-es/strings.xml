@@ -2,7 +2,8 @@
 <resources>
     <string name="wear_app_name">Aria</string>
     <string name="wear_pair_from_phone_title">Configúralo en tu teléfono</string>
-    <string name="wear_pair_from_phone_body">Abre Aria en tu teléfono, ve a Ajustes &gt; Reloj y activa Añadir este reloj.</string>
+    <string name="wear_setup_on_phone">Tu teléfono</string>
+    <string name="wear_pair_from_phone_body">Abre Aria y toca Ajustes → Reloj → Configurar.</string>
     <string name="wear_setup_request">Vincular</string>
     <string name="wear_setup_sending">Preguntando a tu teléfono…</string>
     <string name="wear_setup_check_phone">Mira tu teléfono para terminar.</string>
