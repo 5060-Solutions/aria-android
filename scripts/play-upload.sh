@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Upload a signed Android App Bundle to a Google Play track with the Play
-# Developer API. Uses bash, curl, jq and openssl. The service account's
+# Developer API. Uses bash, curl, jq, openssl and Python 3. The service account's
 # OAuth token is minted here from its JSON key.
 #
 # Usage:
@@ -49,7 +49,9 @@ done
 # reading the service account, opening a Play edit, or sending any bytes.
 if [ "$MODE" = upload ]; then
   [ -f "$AAB" ] && [[ "$AAB" == *.aab ]] || { echo "play-upload: give the path of a signed .aab" >&2; exit 2; }
-  if [ "$PACKAGE" = com.solutions5060.aria ] && [[ "$TRACK" != wear:* ]]; then
+  if [ "$PACKAGE" = com.solutions5060.aria ] && [[ "$TRACK" == wear:* ]]; then
+    python3 "$(dirname "$0")/verify-wear-bundle.py" "$AAB"
+  elif [ "$PACKAGE" = com.solutions5060.aria ]; then
     TOOLS="${ARIA_MOBILE_STORE_TOOLS:-}"
     if [[ "$TOOLS" != /* || ! -f "$TOOLS/mobile_verify.py" ]]; then
       echo "play-upload: set ARIA_MOBILE_STORE_TOOLS to verify the phone bundle before upload" >&2
