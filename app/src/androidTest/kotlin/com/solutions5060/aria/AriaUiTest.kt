@@ -267,6 +267,15 @@ class AriaUiTest {
         compose.onNodeWithTag(SettingsTags.page(group)).assertExists()
     }
 
+    private fun backToSettingsMenu() {
+        // Compose can switch pages without a window change event. Wait for
+        // the menu itself, then let each test check the restored state.
+        device.pressBack()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag(SettingsTags.SEARCH).fetchSemanticsNodes().size == 1
+        }
+    }
+
     @Test
     fun settingsSearchOpensCodecsAndBackKeepsTheQuery() {
         launch("main", tab = "settings")
@@ -276,7 +285,7 @@ class AriaUiTest {
         compose.onNodeWithTag(SettingsTags.group(SettingsGroup.ADVANCED)).assertIsDisplayed()
         search.performImeAction()
         compose.onNodeWithTag(CodecsTags.row(AudioCodec.OPUS)).assertIsDisplayed()
-        device.pressBack()
+        backToSettingsMenu()
         search.assert(hasText("Opus"))
         compose.onNodeWithTag(SettingsTags.group(SettingsGroup.ACCOUNT)).assertDoesNotExist()
         compose.onNodeWithContentDescription(str(R.string.ui_contacts_clear_search)).performClick()
@@ -295,7 +304,7 @@ class AriaUiTest {
         compose.onNodeWithTag(CallingSectionTags.DND).assertIsDisplayed()
         compose.waitUntil(5_000) { SelfServiceState.state.value.doNotDisturb != null }
         assertEquals(false, SelfServiceState.state.value.doNotDisturb)
-        device.pressBack()
+        backToSettingsMenu()
         search.assert(hasText("DND"))
     }
 
@@ -318,7 +327,7 @@ class AriaUiTest {
             hasTestTag(CallingSectionTags.CODECS) and
                 hasAnyAncestor(hasTestTag(SettingsTags.page(SettingsGroup.ADVANCED))),
         ).assertExists()
-        device.pressBack()
+        backToSettingsMenu()
         openSettingsPage(SettingsGroup.ACCOUNT)
         compose.onNodeWithText(str(R.string.ui_settings_sign_out)).performScrollTo().assertIsDisplayed()
     }
