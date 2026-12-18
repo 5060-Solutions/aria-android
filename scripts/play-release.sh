@@ -18,6 +18,8 @@
 #   v1.2.0                -> production, saved as a draft to roll out by hand
 # A tag also sets versionName (v1.2.0-beta.3 -> 1.2.0-beta.3).
 #
+# Official phone uploads require ARIA_MOBILE_STORE_TOOLS (see README).
+# --skip-core verifies and reuses a prepared store project for these inputs.
 # Signing comes from keystore.properties / ARIA_KEYSTORE_* (README "Release
 # signing"); if neither is set, ~/.config/aria/play-upload/keystore.properties
 # is used. The Play service account is described in scripts/play-upload.sh.
@@ -78,8 +80,34 @@ if [ "$DRY_RUN" -eq 1 ]; then
   exit 0
 fi
 
+SOURCE="$PWD"
+SHA=$(git rev-parse --short HEAD)
+SUBJECT=$(git log -1 --format=%s)
+if [ "$WEAR" -eq 0 ] && [ "${ARIA_PLAY_PACKAGE:-com.solutions5060.aria}" = com.solutions5060.aria ]; then
+  TOOLS="${ARIA_MOBILE_STORE_TOOLS:-}"
+  if [[ "$TOOLS" != /* || ! -f "$TOOLS/mobile_package.py" || ! -f "$TOOLS/mobile_verify.py" ]]; then
+    echo "play-release: set ARIA_MOBILE_STORE_TOOLS to the trusted store scripts directory. The standard project omits AI Voice." >&2
+    exit 1
+  fi
+  args=(android --core "$CORE_DIR" --app "$PWD")
+  if [ "$SKIP_CORE" -eq 1 ]; then
+    args+=(--reuse)
+  fi
+  python3 "$TOOLS/mobile_package.py" "${args[@]}"
+  cd "$TOOLS/../target/mobile-package/aria-android"
+  # Preserve paths relative to the source checkout without copying secrets.
+  case "${ARIA_KEYSTORE_FILE:-}" in
+    ""|/*) ;;
+    *) export ARIA_KEYSTORE_FILE="$SOURCE/$ARIA_KEYSTORE_FILE" ;;
+  esac
+  SKIP_CORE=1
+fi
+
 # Signing: fall back to the per-user upload key outside the repo.
 USER_PROPS="$HOME/.config/aria/play-upload/keystore.properties"
+if [ -f "$SOURCE/keystore.properties" ]; then
+  USER_PROPS="$SOURCE/keystore.properties"
+fi
 if [ -z "${ARIA_KEYSTORE_FILE:-}" ] && [ ! -f keystore.properties ] && [ -f "$USER_PROPS" ]; then
   prop() { grep -E "^$1=" "$USER_PROPS" | head -1 | cut -d= -f2-; }
   store=$(prop storeFile)
@@ -94,8 +122,7 @@ if [ -z "${ARIA_KEYSTORE_FILE:-}" ] && [ ! -f keystore.properties ]; then
   exit 1
 fi
 
-VERSION_CODE=$(scripts/play-upload.sh --next-version-code)
-SHA=$(git rev-parse --short HEAD)
+VERSION_CODE=$("$SOURCE/scripts/play-upload.sh" --next-version-code)
 echo "play-release: building $VERSION_NAME ($VERSION_CODE) from $SHA for the $TRACK track (${TAG:-no release tag})"
 
 if [ "$SKIP_CORE" -eq 0 ]; then
@@ -104,7 +131,7 @@ fi
 
 ./gradlew --quiet clean "$TASK" -PariaVersionCode="$VERSION_CODE" -PariaVersionName="$VERSION_NAME"
 [ -f "$AAB" ] || { echo "play-release: no bundle at $AAB" >&2; exit 1; }
-jarsigner -verify "$AAB" 2>&1 | grep -q "jar verified" || { echo "play-release: $AAB is not signed" >&2; exit 1; }
+jarsigner -verify "$AAB" 2>&1 | grep "jar verified" >/dev/null || { echo "play-release: $AAB is not signed" >&2; exit 1; }
 
-[ -n "$NOTES" ] || NOTES="Build $VERSION_NAME ($VERSION_CODE) from $SHA: $(git log -1 --format=%s)"
-scripts/play-upload.sh --track "$TRACK" --status "$STATUS" --name "$VERSION_NAME ($VERSION_CODE)" --notes "$NOTES" "$AAB"
+[ -n "$NOTES" ] || NOTES="Build $VERSION_NAME ($VERSION_CODE) from $SHA: $SUBJECT"
+"$SOURCE/scripts/play-upload.sh" --track "$TRACK" --status "$STATUS" --name "$VERSION_NAME ($VERSION_CODE)" --notes "$NOTES" "$AAB"
