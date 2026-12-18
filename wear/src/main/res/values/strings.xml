@@ -2,7 +2,8 @@
 <resources>
     <string name="wear_app_name">Aria</string>
     <string name="wear_pair_from_phone_title">Set up on your phone</string>
-    <string name="wear_pair_from_phone_body">Open Aria on your phone, go to Settings &gt; Watch, and turn on Add this watch.</string>
+    <string name="wear_setup_on_phone">Your phone</string>
+    <string name="wear_pair_from_phone_body">Open Aria and tap Settings → Watch → Set up.</string>
     <string name="wear_setup_request">Set up</string>
     <string name="wear_setup_sending">Asking your phone…</string>
     <string name="wear_setup_check_phone">Check your phone to finish.</string>

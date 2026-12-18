@@ -2,7 +2,8 @@
 <resources>
     <string name="wear_app_name">Aria</string>
     <string name="wear_pair_from_phone_title">Auf dem Handy einrichten</string>
-    <string name="wear_pair_from_phone_body">Öffnen Sie Aria auf Ihrem Handy, gehen Sie zu Einstellungen &gt; Uhr und aktivieren Sie Diese Uhr hinzufügen.</string>
+    <string name="wear_setup_on_phone">Ihr Handy</string>
+    <string name="wear_pair_from_phone_body">In Aria Einstellungen → Uhr → Einrichten wählen.</string>
     <string name="wear_setup_request">Einrichten</string>
     <string name="wear_setup_sending">Anfrage wird an Ihr Handy gesendet…</string>
     <string name="wear_setup_check_phone">Schließen Sie die Einrichtung auf Ihrem Handy ab.</string>

@@ -357,6 +357,10 @@ class ScreenGalleryActivity : ComponentActivity() {
                 onChoose = {},
             )
             "setup" -> PairFromPhoneContent(ask = SetupAsk.IDLE, onSetUp = {})
+            "setup_sending" -> PairFromPhoneContent(ask = SetupAsk.SENDING, onSetUp = {})
+            "setup_no_phone" -> PairFromPhoneContent(ask = SetupAsk.NO_PHONE, onSetUp = {})
+            "setup_check_phone" -> PairFromPhoneContent(ask = SetupAsk.CHECK_PHONE, onSetUp = {})
+            "setup_open_phone" -> PairFromPhoneContent(ask = SetupAsk.OPEN_PHONE, onSetUp = {})
             else -> HomeScreen(state = HOME, onOpen = {}, onMoveHere = {})
         }
     }

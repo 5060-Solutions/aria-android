@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onNodeWithText
@@ -92,6 +93,34 @@ class LargestFontSizeTest {
             }
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    @Test
+    fun setupShowsTheCurrentStepAtFullSizeWithoutScrolling() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val steps = mapOf(
+            "setup" to R.string.wear_pair_from_phone_body,
+            "setup_sending" to R.string.wear_setup_sending,
+            "setup_no_phone" to R.string.wear_setup_no_phone,
+            "setup_check_phone" to R.string.wear_setup_check_phone,
+            "setup_open_phone" to R.string.wear_setup_open_phone,
+        )
+        for ((screen, id) in steps) {
+            openScreen(screen).use {
+                rule.waitForIdle()
+                val step = rule.onNodeWithText(context.getString(id), useUnmergedTree = true)
+                    .assertIsDisplayed().fetchSemanticsNode()
+                val bounds = step.boundsInRoot
+                // A fully laid-out step can shrink almost to a dot at the edge of a scaling list.
+                assertTrue("$screen step is scaled out of view", bounds.height >= step.size.height * 0.95f)
+                val label = context.getString(R.string.wear_setup_request)
+                val action = rule.onNode(hasText(label) or hasContentDescription(label))
+                    .assertIsDisplayed().fetchSemanticsNode()
+                assertTrue("$screen overlaps setup", bounds.bottom <= action.boundsInRoot.top)
+                val problems = textProblems(screen, fixed = true)
+                assertTrue(problems.joinToString("\n"), problems.isEmpty())
+            }
+        }
     }
 
     @Test
@@ -211,7 +240,7 @@ class LargestFontSizeTest {
 
         /** Gallery screens drawn as scrolling lists. */
         val SCROLLING = listOf(
-            "home", "home_callbanner", "setup", "talkon", "talkon_failed", "recents", "forward_destination",
+            "home", "home_callbanner", "talkon", "talkon_failed", "recents", "forward_destination",
             "voicemail", "voicemail_detail", "voicemail_playing", "voicemail_no_output", "forwarding",
             "forwarding_error", "forwarding_load_failed", "messages", "messages_failed", "thread",
             "thread_replying", "chat", "settings", "language", "incall_more", "ended",
@@ -221,7 +250,7 @@ class LargestFontSizeTest {
         /** Gallery screens with a fixed layout: everything must fit the round at once. */
         val FIXED = listOf(
             "number", "keypad", "incoming", "incoming_moving", "incall", "incall_muted", "incall_volume",
-            "incall_moved", "dtmf", "moving_here",
+            "incall_moved", "dtmf", "moving_here", "setup",
         )
     }
 }
