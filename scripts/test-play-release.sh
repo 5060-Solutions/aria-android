@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the --wear and --dry-run options of play-release.sh. Needs no key,
+# Checks routing, bundle verification and Play release status. Needs no key,
 # no network and no Gradle. Every run names its track, so a release tag on
 # HEAD cannot change the expected output.
 set -euo pipefail
@@ -88,4 +88,84 @@ for track in wear:internal wear:alpha wear:production; do
   expect_error 'no service-account key' scripts/play-upload.sh --track "$track" "$tmp/valid.aab"
 done
 ARIA_PLAY_PACKAGE=com.example.app expect_error 'no service-account key' scripts/play-upload.sh "$tmp/phone.aab"
+
+# Status queries and publication outcomes use disposable signing data and
+# a local curl stub. No requests reach Google, including for OAuth.
+mkdir "$tmp/bin"
+export ARIA_PLAY_SERVICE_ACCOUNT="$tmp/account.json" PLAY_LOG="$tmp/requests"
+export PATH="$tmp/bin:$PATH"
+openssl genrsa 2048 2>/dev/null | jq -Rs '{client_email:"test@example.invalid",private_key:.,token_uri:"https://example.invalid/token"}' > "$ARIA_PLAY_SERVICE_ACCOUNT"
+cat > "$tmp/bin/curl" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+if [ "$2" = https://example.invalid/token ]; then echo '{"access_token":"fake"}'; exit 0; fi
+url=${!#}
+echo "$4 $url" >> "$PLAY_LOG"
+case "$4 $url" in
+  'GET '*/tracks/wear%3Aproduction/releases)
+    echo '{"releases":[
+      {"track":"wear:production","releaseName":"New","activeArtifacts":[{"versionCode":"42"}],"releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_NOT_SENT_FOR_REVIEW"},
+      {"track":"wear:production","releaseName":"Current","activeArtifacts":[{"versionCode":"31"}],"releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_PUBLISHED"}
+    ]}' ;;
+  'GET '*/tracks/internal/releases) echo '{}' ;;
+  'GET '*/tracks/beta/releases)
+    echo '{"releases":[
+      {"track":"beta","releaseName":"Next","releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_IN_REVIEW"},
+      {"track":"beta","releaseName":"Ready","releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_APPROVED_NOT_PUBLISHED"}
+    ]}' ;;
+  'GET '*/tracks/alpha/releases) echo '{"releases":[{"track":"production"}]}' ;;
+  'GET '*/tracks/production/releases) echo '{"error":{"code":429}}'; exit 22 ;;
+  'POST '*/edits) echo '{"id":"one"}' ;;
+  'POST '*/edits/one/bundles\?uploadType=media) echo '{"versionCode":42}' ;;
+  'PUT '*/edits/one/tracks/wear:production) cat >/dev/null; echo '{}' ;;
+  'POST '*/edits/one:commit\?changesInReviewBehavior=ERROR_IF_IN_REVIEW)
+    case "$CASE" in
+      manual|retry_failed) echo 'Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true.'; exit 22 ;;
+      conflict) echo 'There are changes in review.'; exit 22 ;;
+      wrong_id) echo '{"id":"other"}' ;;
+      success) echo '{"id":"one"}' ;;
+    esac ;;
+  'POST '*/edits/one:commit\?changesInReviewBehavior=ERROR_IF_IN_REVIEW\&changesNotSentForReview=true)
+    if [ "$CASE" = retry_failed ]; then echo 'Save failed'; exit 22; fi
+    echo '{"id":"one"}' ;;
+  'DELETE '*/edits/one) ;;
+  *) echo "unexpected request" >&2; exit 3 ;;
+esac
+SH
+chmod +x "$tmp/bin/curl"
+
+expect_error 'usage:' scripts/play-upload.sh --release-status --track internal "$tmp/valid.aab"
+expect_error 'usage:' scripts/play-upload.sh --release-status
+expect_error 'usage:' scripts/play-upload.sh --release-status --track ../other
+expect_error 'usage:' scripts/play-upload.sh --release-status --track --next-version-code
+out=$(scripts/play-upload.sh --release-status --track wear:production)
+grep -q $'wear:production\tNew\t42\tNOT_SENT_FOR_REVIEW\tOpen Publishing overview' <<<"$out"
+grep -q $'wear:production\tCurrent\t31\tPUBLISHED$' <<<"$out"
+out=$(scripts/play-upload.sh --release-status --track internal)
+grep -q 'No releases listed for internal' <<<"$out"
+out=$(scripts/play-upload.sh --track beta --release-status)
+grep -q $'beta\tNext\t\tIN_REVIEW$' <<<"$out"
+grep -q 'APPROVED_NOT_PUBLISHED.*Publication is pending' <<<"$out"
+expect_error 'unexpected release track' scripts/play-upload.sh --release-status --track alpha
+expect_error 'could not read release status' scripts/play-upload.sh --release-status --track production
+[ "$(wc -l < "$PLAY_LOG")" -eq 5 ]
+if grep -qv '^GET .*/tracks/.*/releases$' "$PLAY_LOG"; then exit 1; fi
+
+upload=(scripts/play-upload.sh --track wear:production "$tmp/valid.aab")
+out=$(CASE=manual "${upload[@]}")
+grep -q 'Not sent for review' <<<"$out"
+grep -q 'saved versionCode 42' <<<"$out"
+grep -q 'changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true' "$PLAY_LOG"
+out=$(CASE=success "${upload[@]}")
+grep -q -- '--release-status --track wear:production' <<<"$out"
+if grep -q 'Not sent for review' <<<"$out"; then exit 1; fi
+CASE=wrong_id expect_error 'could not verify commit response' "${upload[@]}"
+: > "$PLAY_LOG"
+CASE=conflict expect_error 'changes in review' "${upload[@]}"
+[ "$(grep -c ':commit?' "$PLAY_LOG")" -eq 1 ]
+if out=$(CASE=retry_failed "${upload[@]}" 2>&1) || [[ "$out" == *"saved versionCode"* ]]; then
+  echo "failed retry must not report success" >&2
+  exit 1
+fi
+grep -q 'Save failed' <<<"$out"
 echo "store checks passed"
