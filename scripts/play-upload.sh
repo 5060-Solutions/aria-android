@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Upload a signed Android App Bundle to a Google Play track with the Play
-# Developer API. Needs only bash, curl, jq and openssl: the service account's
+# Developer API. Uses bash, curl, jq and openssl. The service account's
 # OAuth token is minted here from its JSON key.
 #
 # Usage:
@@ -8,6 +8,8 @@
 #   scripts/play-upload.sh --next-version-code
 #
 # Environment:
+#   ARIA_MOBILE_STORE_TOOLS   trusted store scripts directory for official
+#                             phone uploads (requires Python 3.12 or later)
 #   ARIA_PLAY_SERVICE_ACCOUNT  service-account JSON key
 #                              (default ~/.config/aria/play-upload/service-account.json)
 #   ARIA_PLAY_PACKAGE          application id (default com.solutions5060.aria)
@@ -42,6 +44,20 @@ while [ $# -gt 0 ]; do
     *) AAB="$1"; shift ;;
   esac
 done
+
+# Enforce this at the upload boundary too. Direct uploads must pass before
+# reading the service account, opening a Play edit, or sending any bytes.
+if [ "$MODE" = upload ]; then
+  [ -f "$AAB" ] && [[ "$AAB" == *.aab ]] || { echo "play-upload: give the path of a signed .aab" >&2; exit 2; }
+  if [ "$PACKAGE" = com.solutions5060.aria ] && [[ "$TRACK" != wear:* ]]; then
+    TOOLS="${ARIA_MOBILE_STORE_TOOLS:-}"
+    if [[ "$TOOLS" != /* || ! -f "$TOOLS/mobile_verify.py" ]]; then
+      echo "play-upload: set ARIA_MOBILE_STORE_TOOLS to verify the phone bundle before upload" >&2
+      exit 1
+    fi
+    python3 "$TOOLS/mobile_verify.py" "$AAB"
+  fi
+fi
 
 for tool in curl jq openssl; do
   command -v "$tool" >/dev/null || { echo "play-upload: $tool is required" >&2; exit 1; }
@@ -93,8 +109,6 @@ if [ "$MODE" = "next" ]; then
   exit 0
 fi
 
-[ -n "$AAB" ] && [ -f "$AAB" ] || { echo "play-upload: give the path of a signed .aab" >&2; exit 2; }
-
 echo "play-upload: uploading $(basename "$AAB") to $PACKAGE ..."
 VC=$(api POST "$UPLOAD_API/edits/$EDIT/bundles?uploadType=media" \
   -H 'Content-Type: application/octet-stream' --data-binary @"$AAB" | jq -r .versionCode)
@@ -111,7 +125,8 @@ set_track() { # status
     api PUT "$API/edits/$EDIT/tracks/$TRACK" -H 'Content-Type: application/json' -d @- >/dev/null
 }
 
-commit() { api POST "$API/edits/$EDIT:commit"; }
+# Preserve an existing submission when a new change conflicts with review.
+commit() { api POST "$API/edits/$EDIT:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW${1:-}"; }
 
 set_track "$STATUS"
 if out=$(commit 2>&1); then
@@ -127,7 +142,7 @@ elif grep -q 'changesNotSentForReview' <<<"$out"; then
   # API edit for review; it saves it and the review is sent from Play
   # Console (Publishing overview > Send changes for review).
   echo "play-upload: Play will not send this for review automatically; saved it, send it for review in Play Console"
-  out=$(api POST "$API/edits/$EDIT:commit?changesNotSentForReview=true")
+  out=$(commit '&changesNotSentForReview=true')
 else
   echo "$out" >&2
   exit 1
