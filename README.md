@@ -209,6 +209,21 @@ and library hashes. Both upload paths verify the final phone bundle before
 sending it to Play. A missing or incomplete package stops the upload.
 A conflicting submission under review also stops the release.
 
+Check the release state without uploading a bundle or opening a Play edit.
+
+```sh
+scripts/play-upload.sh --release-status --track production
+scripts/play-upload.sh --release-status --track wear:production
+```
+
+The columns show track, release name, version codes, and review state. Use
+`internal` or `wear:internal` to check tester access. Look for `PUBLISHED`
+on the intended track. A previous release can still be public while an
+update is in review. After a rejection, `NOT_SENT_FOR_REVIEW` means Google
+saved the change and requires you to [send it for review in Publishing
+overview](https://support.google.com/googleplay/android-developer/answer/9859654).
+Check the pending changes before submitting them.
+
 The script asks Play for the next version code. With no explicit track, a
 checkout without a release tag goes to internal testing, `v1.2.0-beta.3`
 selects closed testing (`alpha`), and `v1.2.0` creates a production draft.

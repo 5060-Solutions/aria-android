@@ -6,6 +6,7 @@
 # Usage:
 #   scripts/play-upload.sh [--track internal] [--status completed|draft] [--notes "text"] [--name "1.0.0 (2)"] path/to/app.aab
 #   scripts/play-upload.sh --next-version-code
+#   scripts/play-upload.sh --release-status --track production
 #
 # Environment:
 #   ARIA_MOBILE_STORE_TOOLS   trusted store scripts directory for official
@@ -30,7 +31,22 @@ STATUS="completed"
 NOTES=""
 NAME=""
 AAB=""
-MODE="upload"
+# Query status before any upload handling. A status check can never open an
+# edit, even if a bundle or upload options are accidentally supplied.
+if [ "$#" -eq 3 ] && [ "$1" = --track ] && [ "$3" = --release-status ]; then
+  set -- --release-status --track "$2"
+fi
+if [ "${1:-}" = --release-status ]; then
+  if [ "$#" -ne 3 ] || [ "$2" != --track ] || [ -z "$3" ] || [[ "$3" == */* || "$3" == -* || "$3" == . || "$3" == .. ]]; then
+    echo "usage: scripts/play-upload.sh --release-status --track TRACK" >&2
+    exit 2
+  fi
+  TRACK="$3"
+  shift 3
+  MODE="read"
+else
+  MODE="upload"
+fi
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -39,7 +55,7 @@ while [ $# -gt 0 ]; do
     --notes) NOTES="$2"; shift 2 ;;
     --name) NAME="$2"; shift 2 ;;
     --next-version-code) MODE="next"; shift ;;
-    -h|--help) sed -n 2,18p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,20p "$0"; exit 0 ;;
     -*) echo "play-upload: unknown option $1" >&2; exit 2 ;;
     *) AAB="$1"; shift ;;
   esac
@@ -92,12 +108,38 @@ access_token() {
 
 TOKEN_RESPONSE=$(access_token || true)
 TOKEN=$(jq -r '.access_token // empty' <<<"$TOKEN_RESPONSE" 2>/dev/null || true)
-[ -n "$TOKEN" ] || { echo "play-upload: could not get an access token: $TOKEN_RESPONSE" >&2; exit 1; }
+[ -n "$TOKEN" ] || { echo "play-upload: could not get an access token" >&2; exit 1; }
 
 api() { # method url [curl args...]
   local method="$1" url="$2"; shift 2
   curl -sS --fail-with-body -X "$method" -H "Authorization: Bearer $TOKEN" "$@" "$url"
 }
+
+if [ "$MODE" = read ]; then
+  # Edits show rollout configuration. Release summaries describe review and
+  # publication and can include an older live version beside a pending one.
+  track_path=$(jq -nr --arg track "$TRACK" '$track | @uri')
+  response=$(api GET "$API/tracks/$track_path/releases") || {
+    echo "play-upload: could not read release status for $TRACK" >&2
+    exit 1
+  }
+  jq -er --arg track "$TRACK" '
+    if type != "object" or has("error") or ((.releases // []) | type) != "array" then
+      error("invalid release summary")
+    elif (.releases | length) == 0 then
+      "No releases listed for \($track)."
+    else
+      .releases[] |
+      if .track != $track then error("unexpected release track") else . end |
+      (.releaseLifecycleState // "UNSPECIFIED" | ltrimstr("RELEASE_LIFECYCLE_STATE_")) as $state |
+      [ .track, .releaseName, ([.activeArtifacts[]?.versionCode] | join(",")), $state,
+        (if $state == "NOT_SENT_FOR_REVIEW" then "Open Publishing overview and send changes for review."
+         elif $state == "APPROVED_NOT_PUBLISHED" then "Approved. Publication is pending."
+         else empty end)
+      ] | @tsv
+    end' <<<"$response"
+  exit 0
+fi
 
 EDIT=$(api POST "$API/edits" -H 'Content-Type: application/json' -d '{}' | jq -r .id)
 cleanup() { [ -n "${EDIT:-}" ] && api DELETE "$API/edits/$EDIT" >/dev/null 2>&1 || true; }
@@ -131,23 +173,36 @@ set_track() { # status
 commit() { api POST "$API/edits/$EDIT:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW${1:-}"; }
 
 set_track "$STATUS"
+next_step=""
 if out=$(commit 2>&1); then
   :
-elif grep -q -i 'draft app' <<<"$out"; then
-  # An app that has never been published only accepts draft releases; the
-  # draft then needs one "Roll out" click in Play Console.
-  echo "play-upload: Play only accepts a draft release until the app's first review; saving as draft"
+elif grep -qi 'draft app' <<<"$out"; then
+  # A first release may need to be saved as a draft.
   set_track draft
   out=$(commit)
-elif grep -q 'changesNotSentForReview' <<<"$out"; then
-  # After a rejection (or with managed publishing) Play will not send an
-  # API edit for review; it saves it and the review is sent from Play
-  # Console (Publishing overview > Send changes for review).
-  echo "play-upload: Play will not send this for review automatically; saved it, send it for review in Play Console"
-  out=$(commit '&changesNotSentForReview=true')
+  STATUS=draft
+elif grep -Fq 'Changes cannot be sent for review automatically' <<<"$out" &&
+     grep -Fq 'changesNotSentForReview to true' <<<"$out"; then
+  # Play requires explicit submission after a rejection. Keep the same
+  # review protection on the retry. Report success only after it returns.
+  if ! out=$(commit '&changesNotSentForReview=true' 2>&1); then
+    echo "$out" >&2
+    exit 1
+  fi
+  next_step="Not sent for review. In Play Console, open Publishing overview and select Send changes for review."
 else
   echo "$out" >&2
   exit 1
 fi
+if ! jq -e --arg id "$EDIT" '.id == $id' <<<"$out" >/dev/null; then
+  echo "play-upload: could not verify commit response. Check Play Console before retrying." >&2
+  exit 1
+fi
 EDIT=""   # committed; nothing to clean up
-echo "play-upload: versionCode $VC is on the $TRACK track ($(jq -r '.id // "committed"' <<<"$out"))"
+echo "play-upload: saved versionCode $VC on $TRACK"
+if [ "$STATUS" = draft ]; then
+  echo "play-upload: draft saved. Complete the rollout in Play Console."
+elif [ -n "$next_step" ]; then
+  echo "play-upload: $next_step"
+fi
+echo "play-upload: check review and publication with scripts/play-upload.sh --release-status --track $TRACK"
