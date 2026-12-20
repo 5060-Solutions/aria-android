@@ -97,7 +97,7 @@ object CallWaiting {
      */
     fun attendedTransferPair(calls: List<CallUiState>): TransferPair? {
         val connected = calls.filter(::isConnected)
-        if (connected.size != 2) return null
+        if (connected.size != 2 || connected[0].lineId != connected[1].lineId) return null
         if (connected.any { it.callId == null }) return null
         val (older, newer) = connected
         val consult = connected.singleOrNull { it.phase == CallPhase.ACTIVE } ?: newer

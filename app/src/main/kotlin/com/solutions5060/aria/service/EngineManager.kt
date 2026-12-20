@@ -32,7 +32,7 @@ object EngineManager {
 
     private const val TAG = "EngineManager"
     const val PREFS_NAME = EnginePrefs.NAME
-    private const val DEFAULT_GATEWAY_URL = "https://push.ariaroute.com"
+    internal const val DEFAULT_GATEWAY_URL = "https://push.ariaroute.com"
     private const val BUNDLE_ID = "com.solutions5060.aria"
     private const val PLATFORM = "android"
     private const val PUSH_TOKEN_TIMEOUT_SECS = 10L
@@ -63,9 +63,14 @@ object EngineManager {
         )
     }
 
-    /** Records the latest FCM token so later registrations use it. */
+    internal fun knownPushToken(context: Context): String =
+        SecurePrefs.getString(context, KEY_FCM_TOKEN).orEmpty()
+
+    /** A refresh discovered during login must reach extra lines even without onNewToken. */
     fun rememberPushToken(context: Context, token: String) {
-        if (token.isNotEmpty()) SecurePrefs.putString(context, KEY_FCM_TOKEN, token)
+        if (token.isEmpty() || token == knownPushToken(context)) return
+        SecurePrefs.putString(context, KEY_FCM_TOKEN, token)
+        PhoneLines.refresh()
     }
 
     /**
@@ -281,6 +286,7 @@ object EngineManager {
             .apply()
         // The JWT is a bearer credential: store it encrypted.
         SecurePrefs.putString(context, "jwt", login.jwt)
+        PhoneLines.primaryChanged(context)
     }
 
     /** The gateway the engine talks to, for the connection sheet. */
@@ -303,6 +309,7 @@ object EngineManager {
         SipEngineHolder.audioBridge?.stop()
         SipEngineHolder.engine = null
         SipEngineHolder.audioBridge = null
+        synchronized(renewalLock) { renewal = null }
     }
 
     /**
@@ -400,7 +407,7 @@ object EngineManager {
             )
         )
         DnsServers.apply(context, engine)
-        val bridge = AudioBridge(context)
+        val bridge = SipEngineHolder.bridge(context)
         engine.setAudioBridge(bridge)
         // Call state reaches Telecom and the UI only through these events.
         engine.setEventHandler(CallManager.eventHandler)
@@ -423,9 +430,8 @@ object EngineManager {
         }
         GatewayDeviceIds.of(context).onRegistered(response.deviceId)
 
-        SipEngineHolder.audioBridge?.stop()
         SipEngineHolder.engine = engine
-        SipEngineHolder.audioBridge = bridge
+        PhoneLines.primaryChanged(context)
         Log.d(TAG, "Engine initialized")
         // Every path that starts an engine (launch, Settings > Connect, a push
         // in a cold process) shows up on the status chip.
@@ -444,11 +450,15 @@ object EngineManager {
         credentials: SipCredentials,
         pushToken: String,
         identity: DeviceIdentity,
+        additionalLine: Boolean = false,
     ) =
         DeviceRegistration(
             platform = PLATFORM,
             pushToken = pushToken,
             bundleId = BUNDLE_ID,
+            // Android displays notification payloads even when our process is asleep.
+            // Explicitly opt out on accounts without an inbox. Null uses FCM for both.
+            alertToken = if (additionalLine) "" else null,
             sip = credentials,
             // Ask the gateway to ring this phone when the user places a call from another device.
             // The core sends it on every registration, token refreshes included.

@@ -53,6 +53,7 @@ internal fun ColumnScope.CallInfoContent(
 ) {
     val context = LocalContext.current
     val name = entry.remoteName ?: PhoneFormat.display(entry.dialNumber)
+    val accounts by com.solutions5060.aria.service.PhoneLines.displayedAccounts.collectAsState()
     run {
         Row(
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
@@ -66,6 +67,9 @@ internal fun ColumnScope.CallInfoContent(
             Avatar(entry.remoteName, key = entry.remoteUri, flag = flag)
             Column {
                 Text(name, style = MaterialTheme.typography.titleMedium)
+                accounts.label(entry.lineId)?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (entry.remoteName != null) {
                     Text(
                         PhoneFormat.display(entry.dialNumber),

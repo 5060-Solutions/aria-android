@@ -84,6 +84,7 @@ object CodecPreferences {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString(KEY, CodecOrder.encode(list)) }
         _state.value = list
         applyTo(SipEngineHolder.engine, list)
+        com.solutions5060.aria.service.PhoneLines.engines().forEach { applyTo(it, list) }
     }
 
     /** Hands the order to [engine]; an empty list would mean "the core's default", which is never sent. */

@@ -40,8 +40,9 @@ class AriaConnectionService : ConnectionService() {
         val connection = AriaConnection().apply {
             setAddress(request?.address, TelecomManager.PRESENTATION_ALLOWED)
             val dialed = request?.address?.schemeSpecificPart
+            val route = request?.extras?.getString(CallManager.EXTRA_LINE)
             setCallerDisplayName(
-                dialed?.let { CallerIdNames.nameFor(this@AriaConnectionService, it) }
+                dialed?.let { CallerIdNames.nameFor(this@AriaConnectionService, it, route) }
                     ?: dialed?.substringBefore("@") ?: "Unknown",
                 TelecomManager.PRESENTATION_ALLOWED
             )
@@ -66,9 +67,12 @@ class AriaConnectionService : ConnectionService() {
             )
             // The originate ring is the PBX placing the user's own call: never a colleague's name.
             val originate = extras?.getString(CallManager.EXTRA_ORIGINATE_TO) != null
+            val route = extras?.getString(CallManager.EXTRA_LINE)
+            val label = PhoneLines.accounts.value.label(route)
+            val person = (if (originate) null else CallerIdNames.nameFor(this@AriaConnectionService, callerUri, route))
+                ?: callerName ?: callerUri.removePrefix("sip:").substringBefore("@")
             setCallerDisplayName(
-                (if (originate) null else CallerIdNames.nameFor(this@AriaConnectionService, callerUri))
-                    ?: callerName ?: callerUri.removePrefix("sip:").substringBefore("@"),
+                listOfNotNull(person, label).joinToString(" · "),
                 TelecomManager.PRESENTATION_ALLOWED
             )
         }
@@ -217,6 +221,11 @@ class AriaConnection : Connection() {
  * Global holder for the SIP engine instance.
  */
 object SipEngineHolder {
-    var engine: uniffi.aria_mobile.AriaMobileEngine? = null
-    var audioBridge: com.solutions5060.aria.service.AudioBridge? = null
+    @Volatile var engine: uniffi.aria_mobile.AriaMobileEngine? = null
+    @Volatile var audioBridge: AudioBridge? = null
+
+    /** One handset audio route even when several registrations are listening. */
+    @Synchronized
+    fun bridge(context: android.content.Context): AudioBridge =
+        audioBridge ?: AudioBridge(context.applicationContext).also { audioBridge = it }
 }

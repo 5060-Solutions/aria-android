@@ -1,0 +1,23 @@
+<resources>
+    <string name="line_add">Konto hinzufügen</string>
+    <string name="line_accounts">Konten</string>
+    <string name="line_from">Von %1$s</string>
+    <string name="line_outgoing">Ausgehende Anrufe</string>
+    <string name="line_incoming">Auf %1$s</string>
+    <string name="line_primary">Hauptkonto</string>
+    <string name="line_explainer">Alle verbundenen Leitungen können klingeln. Wähle die Leitung für neue Anrufe.</string>
+    <string name="line_secondary">Füge eine weitere Leitung für Anrufe hinzu. Mailbox, Nachrichten und Uhr bleiben mit dem Hauptkonto verknüpft.</string>
+    <string name="line_remove">Konto entfernen</string>
+    <string name="line_remove_body">%1$s von diesem Telefon entfernen? Anrufe auf dieser Leitung klingeln hier dann nicht mehr. Andere Leitungen bleiben verbunden.</string>
+    <string name="line_sign_out_all">Alle Konten abmelden</string>
+    <string name="line_sign_out_body">Alle Leitungen klingeln dann nicht mehr auf diesem Telefon. Beim Abmelden wird auch die Anrufliste auf diesem Telefon gelöscht.</string>
+    <string name="line_duplicate">Dieses Konto ist bereits auf diesem Telefon eingerichtet.</string>
+    <string name="line_failed">Konto konnte nicht hinzugefügt werden. Prüfe Anmeldedaten und Verbindung. Deine Leitungen bleiben unverändert.</string>
+    <string name="line_offline_primary">Verbinde zuerst dein Hauptkonto.</string>
+    <string name="line_wait_push">Anrufbenachrichtigungen werden noch eingerichtet. Versuche es gleich erneut.</string>
+    <string name="line_unsupported">Dieser Server hat die zusätzliche Leitung abgelehnt. Bitte die Administration, die Unterstützung mehrerer Konten zu prüfen.</string>
+    <string name="line_unavailable">Diese Leitung ist offline. Verbinde sie erneut oder wähle eine andere.</string>
+    <string name="line_in_use">Beende den Anruf, bevor du dieses Konto entfernst.</string>
+    <string name="line_connecting">Konto wird hinzugefügt…</string>
+    <string name="line_primary_connection">Verbindung des Hauptkontos</string>
+</resources>

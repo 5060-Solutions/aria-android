@@ -1,0 +1,23 @@
+<resources>
+    <string name="line_add">Añadir cuenta</string>
+    <string name="line_accounts">Cuentas</string>
+    <string name="line_from">Desde %1$s</string>
+    <string name="line_outgoing">Llamadas salientes</string>
+    <string name="line_incoming">En %1$s</string>
+    <string name="line_primary">Cuenta principal</string>
+    <string name="line_explainer">Todas las líneas conectadas pueden recibir llamadas. Elige la línea para las llamadas salientes.</string>
+    <string name="line_secondary">Añade otra línea para llamadas. El buzón de voz, los mensajes y el reloj siguen vinculados a la cuenta principal.</string>
+    <string name="line_remove">Eliminar cuenta</string>
+    <string name="line_remove_body">¿Quitar %1$s de este teléfono? Las llamadas a esta línea dejarán de sonar aquí. Las otras líneas seguirán conectadas.</string>
+    <string name="line_sign_out_all">Cerrar sesión en todas las cuentas</string>
+    <string name="line_sign_out_body">Todas las líneas dejarán de sonar en este teléfono. También se borrará el historial de llamadas de este teléfono.</string>
+    <string name="line_duplicate">Esta cuenta ya está en este teléfono.</string>
+    <string name="line_failed">No se pudo añadir la cuenta. Revisa tus datos de acceso y la conexión. Tus líneas no han cambiado.</string>
+    <string name="line_offline_primary">Conecta tu cuenta principal antes de añadir otra.</string>
+    <string name="line_wait_push">Este teléfono aún está configurando las notificaciones de llamadas. Vuelve a intentarlo en un momento.</string>
+    <string name="line_unsupported">El servidor no aceptó otra línea. Pide al administrador que compruebe si admite varias cuentas.</string>
+    <string name="line_unavailable">Esta línea está desconectada. Vuelve a conectarla o elige otra.</string>
+    <string name="line_in_use">Termina la llamada antes de eliminar esta cuenta.</string>
+    <string name="line_connecting">Añadiendo cuenta…</string>
+    <string name="line_primary_connection">Conexión de la cuenta principal</string>
+</resources>

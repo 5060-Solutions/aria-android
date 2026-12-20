@@ -45,7 +45,9 @@ object ContactNames {
  * Null when neither knows the number, so the name the network sent (or the number) is shown.
  */
 object CallerIdNames {
-    fun nameFor(context: Context, remote: String): String? =
-        ContactNames.nameFor(context, remote)
-            ?: com.solutions5060.aria.directory.CompanyDirectory.match(context, remote)?.displayName?.takeIf { it.isNotBlank() }
+    fun nameFor(context: Context, remote: String, lineId: String? = null): String? {
+        ContactNames.nameFor(context, remote)?.let { return it }
+        if (lineId != null) return null
+        return com.solutions5060.aria.directory.CompanyDirectory.match(context, remote)?.displayName?.takeIf { it.isNotBlank() }
+    }
 }

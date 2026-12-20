@@ -64,7 +64,7 @@ object ServerHistory {
         for (call in server) {
             val entry = entryFor(call, ownExtension) ?: continue
             val match = remaining
-                .filter { sameParty(it, entry) && it.direction == entry.direction && abs(it.timestamp - entry.timestamp) <= MATCH_WINDOW_MS }
+                .filter { it.lineId == null && sameParty(it, entry) && it.direction == entry.direction && abs(it.timestamp - entry.timestamp) <= MATCH_WINDOW_MS }
                 .minByOrNull { abs(it.timestamp - entry.timestamp) }
             if (match != null) {
                 remaining.remove(match)

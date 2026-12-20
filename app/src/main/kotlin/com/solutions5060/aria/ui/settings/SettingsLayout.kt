@@ -60,6 +60,7 @@ data class SettingsInputs(
     val hasExtensionId: Boolean = false,
     /** The PBX serves the company directory, so the user's photo can be set. */
     val directoryAvailable: Boolean = false,
+    val multipleAccounts: Boolean = false,
 )
 
 object SettingsLayout {
@@ -69,10 +70,12 @@ object SettingsLayout {
         when (group) {
             SettingsGroup.ACCOUNT -> {
                 add(SettingsRow.PROFILE)
-                if (inputs.signedIn && inputs.directoryAvailable) add(SettingsRow.YOUR_PHOTO)
+                val photo = inputs.signedIn && inputs.directoryAvailable
+                if (photo && !inputs.multipleAccounts) add(SettingsRow.YOUR_PHOTO)
                 if (inputs.hasError) add(SettingsRow.LAST_ERROR)
-                if (inputs.signedIn) add(SettingsRow.SERVER)
                 add(SettingsRow.CONNECT_OR_SCAN)
+                if (photo && inputs.multipleAccounts) add(SettingsRow.YOUR_PHOTO)
+                if (inputs.signedIn) add(SettingsRow.SERVER)
                 if (inputs.signedIn) add(SettingsRow.SIGN_OUT)
             }
             SettingsGroup.CALLING -> {

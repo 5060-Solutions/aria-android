@@ -82,6 +82,7 @@ class AriaApplication : Application() {
         // Register phone account for Telecom integration
         TelecomAccount.register(this)
         CallManager.init(this)
+        com.solutions5060.aria.service.PhoneLines.restore(this)
         // Recordings from before encryption at rest, or left plain while the key was out of reach.
         CallManager.sweepRecordings()
 

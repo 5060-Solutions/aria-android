@@ -102,7 +102,7 @@ fun playerTime(ms: Int): String = VoicemailJson.displayDuration(ms / 1000)
  * expires within minutes.
  */
 @Composable
-fun VoicemailScreen(onCall: (String) -> Unit) {
+fun VoicemailScreen(onCall: (String) -> Unit, onAccess: (String) -> Unit = onCall) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbarHostState.current
@@ -239,7 +239,7 @@ fun VoicemailScreen(onCall: (String) -> Unit) {
         title = stringResource(R.string.ui_tab_voicemail),
         actions = {
             if (accessNumber != null && !visualUnavailable) {
-                IconButton(onClick = { onCall(accessNumber) }) {
+                IconButton(onClick = { onAccess(accessNumber) }) {
                     AriaIcon(AriaIcons.Call, stringResource(R.string.ui_voicemail_call_box))
                 }
             }
@@ -258,7 +258,7 @@ fun VoicemailScreen(onCall: (String) -> Unit) {
                             title = stringResource(R.string.ui_voicemail_call_box),
                             body = stringResource(R.string.ui_voicemail_dial_in),
                             actionLabel = stringResource(R.string.ui_voicemail_call_box),
-                            onAction = { onCall(accessNumber) },
+                            onAction = { onAccess(accessNumber) },
                         )
                     } else if (visualUnavailable || loadError != null) {
                         EmptyState(

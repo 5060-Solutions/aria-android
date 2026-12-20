@@ -25,6 +25,7 @@ import com.solutions5060.aria.service.AriaConnection
 import com.solutions5060.aria.service.EngineManager
 import com.solutions5060.aria.service.IncomingCallService
 import com.solutions5060.aria.service.SipEngineHolder
+import com.solutions5060.aria.service.PhoneLines
 import com.solutions5060.aria.history.CallHistoryRecorder
 import com.solutions5060.aria.history.CallHistoryStore
 import com.solutions5060.aria.recording.RecordingConsent
@@ -68,6 +69,9 @@ data class CallUiState(
     val remoteName: String?,
     val direction: CallDirection,
     val phase: CallPhase,
+    /** Bound before Telecom starts. Changing the dialer selection cannot move a live call. */
+    val lineId: String? = null,
+    val lineLabel: String? = null,
     val muted: Boolean = false,
     val onHold: Boolean = false,
     /** [SystemClock.elapsedRealtime] when the call connected; null until then. */
@@ -175,6 +179,7 @@ object CallManager {
 
     /** Extra carrying our record key through Telecom's outgoing request. */
     const val EXTRA_RECORD_KEY = "com.solutions5060.aria.RECORD_KEY"
+    const val EXTRA_LINE = "calling_line"
     const val EXTRA_CALL_TOKEN = "call_token"
     const val EXTRA_CALLER_URI = "caller_uri"
     const val EXTRA_CALLER_NAME = "caller_name"
@@ -249,6 +254,7 @@ object CallManager {
         val dialUri: String? = null,
         /** The gateway call token (incoming only). */
         val callToken: String? = null,
+        val lineId: String? = null,
     ) {
         var callId: String? = null
         var videoRequested = false
@@ -370,7 +376,7 @@ object CallManager {
             finish(rec, EndReason.MISSED)
             // The gateway has given up by now; tell it anyway, so a call it
             // still holds is not left waiting on this device.
-            rec.callToken?.takeIf { it.isNotEmpty() }?.let { rejectToken(it) }
+            rec.callToken?.takeIf { it.isNotEmpty() }?.let { rejectToken(it, rec.lineId) }
         }
         rec.ringTimeout = timeout
         mainHandler.postDelayed(timeout, RING_TIMEOUT_MS)
@@ -425,8 +431,9 @@ object CallManager {
     fun markMoved(callId: String, label: String) {
         // The PBX's call id is not the engine's; the leg that is up here is the one.
         mainHandler.post {
-            val rec = liveRecords().firstOrNull { it.phase == CallPhase.ACTIVE || it.phase == CallPhase.HELD }
-                ?: recentlyFinished { true }
+            val rec = liveRecords().firstOrNull {
+                it.lineId == null && (it.phase == CallPhase.ACTIVE || it.phase == CallPhase.HELD)
+            } ?: recentlyFinished { it.lineId == null }
             rec?.let { it.movedTo = label; publishAll() }
         }
     }
@@ -435,7 +442,8 @@ object CallManager {
     fun markMovedForNumber(remoteNumber: String?, label: String) {
         mainHandler.post {
             val matches = { r: CallRecord ->
-                remoteNumber == null || com.solutions5060.aria.move.CallMovePolicy.sameNumber(r.remoteUri, remoteNumber)
+                r.lineId == null && (remoteNumber == null ||
+                    com.solutions5060.aria.move.CallMovePolicy.sameNumber(r.remoteUri, remoteNumber))
             }
             // The PBX hangs this leg up when the move completes, which can be before the confirmation arrives.
             val rec = liveRecords().firstOrNull(matches) ?: recentlyFinished(matches) ?: return@post
@@ -452,6 +460,7 @@ object CallManager {
     private fun applyMoveDecision(rec: CallRecord) {
         if (rec.finished || rec.phase != CallPhase.INCOMING) return
         val token = rec.callToken.orEmpty()
+        if (rec.lineId != null) return
         val moveId = offerMoveIds[token]
         val pending = com.solutions5060.aria.move.CallMoveCoordinator.pendingMove()
         when (val d = com.solutions5060.aria.move.CallMovePolicy.decide(
@@ -535,7 +544,7 @@ object CallManager {
                     rec.remoteName = offer.callerName
                     publishAll()
                 }
-                offerHoldReturns[offer.callToken]?.let { hr ->
+                offerHoldReturns[offer.callToken]?.takeIf { rec.lineId == null }?.let { hr ->
                     // The offer is the gateway's word; the push may have been first.
                     val wasHoldReturn = rec.holdReturnId != null
                     hr.id?.let { rec.holdReturnId = it }
@@ -724,7 +733,7 @@ object CallManager {
         if (callId != null) {
             engineExecutor.execute {
                 try {
-                    SipEngineHolder.engine?.setMute(callId, true)
+                    PhoneLines.engine(rec.lineId)?.setMute(callId, true)
                 } catch (e: Exception) {
                     Log.w(TAG, "Could not mute an unencrypted call: ${e.javaClass.simpleName}")
                 }
@@ -752,7 +761,7 @@ object CallManager {
         // Opt-in and a no-op unless the user turned transcription on and a
         // speech model is installed.
         if (OriginateCall.runsPostCallWork(rec.originateTo != null)) {
-            scope.launch { CallTranscription.onCallStarted(appContext, callId) }
+            scope.launch { CallTranscription.onCallStarted(appContext, callId, rec.lineId) }
         }
     }
 
@@ -778,7 +787,12 @@ object CallManager {
      * Starts an outgoing call through Telecom. Returns a user-facing error, or
      * null when the call is under way.
      */
-    fun placeCall(context: Context, number: String, video: Boolean = false): String? {
+    fun placeCall(
+        context: Context,
+        number: String,
+        video: Boolean = false,
+        lineId: String? = PhoneLines.accounts.value.outboundId,
+    ): String? {
         // Before anything else, including the two-call limit: an emergency
         // number always reaches the native dialer, never the gateway.
         if (EmergencyRouting.isEmergency(number)) {
@@ -788,8 +802,15 @@ object CallManager {
         // A second call is allowed next to an answered one; the core holds
         // the first when this one is dialled (see startOutgoing).
         CallWaiting.outgoingRefusal(uiStates())?.let { return it }
-        if (SipEngineHolder.engine == null) return Txt.get(R.string.call_err_not_connected, "Not connected. Go to Settings and connect first.")
-        val credentials = EngineManager.savedCredentials(context)
+        if (lineId != null && PhoneLines.accounts.value.lines.none {
+                it.route == lineId && it.status == com.solutions5060.aria.service.LineStatus.CONNECTED
+            }
+        ) {
+            PhoneLines.retry(lineId)
+            return Txt.get(R.string.line_unavailable, "This line is offline. Reconnect or choose another line.")
+        }
+        if (PhoneLines.engine(lineId) == null) return Txt.get(R.string.call_err_not_connected, "Not connected. Go to Settings and connect first.")
+        val credentials = PhoneLines.credentials(context, lineId)
             ?: return Txt.get(R.string.call_err_no_credentials, "Missing SIP credentials. Scan a QR code in Settings.")
 
         // Normalize: if already a SIP URI, use as-is; otherwise construct one.
@@ -800,13 +821,14 @@ object CallManager {
             remoteUri = sipUri,
             remoteName = null,
             dialUri = sipUri,
+            lineId = lineId,
         )
         // Known before dialling, so hangup(id) works at any point, even before
         // makeCallWithId runs (it then never dials).
         rec.videoRequested = video && liveRecords().isEmpty() && VideoOptions.enabled(context) && VideoOptions.dialable(number)
         rec.callId = newOutgoingCallId()
         rec.contactName = ContactNames.nameFor(appContext, sipUri)
-        rec.company = com.solutions5060.aria.directory.CompanyDirectory.match(appContext, sipUri)
+        if (lineId == null) rec.company = com.solutions5060.aria.directory.CompanyDirectory.match(appContext, sipUri)
         records[rec.key] = rec
         _error.value = null
         publishAll()
@@ -821,7 +843,10 @@ object CallManager {
             putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, TelecomAccount.handle(context))
             putBundle(
                 TelecomManager.EXTRA_OUTGOING_CALL_EXTRAS,
-                Bundle().apply { putString(EXTRA_RECORD_KEY, rec.key) },
+                Bundle().apply {
+                    putString(EXTRA_RECORD_KEY, rec.key)
+                    putString(EXTRA_LINE, rec.lineId)
+                },
             )
         }
         try {
@@ -930,8 +955,8 @@ object CallManager {
 
     private fun startOutgoing(rec: CallRecord) {
         val uri = rec.dialUri ?: return
-        val credentials = EngineManager.savedCredentials(appContext)
-        val engine = SipEngineHolder.engine
+        val credentials = PhoneLines.credentials(appContext, rec.lineId)
+        val engine = PhoneLines.engine(rec.lineId)
         if (credentials == null || engine == null) {
             if (rec.pullId != null) {
                 endPull(rec, com.solutions5060.aria.move.PullResult.NothingToPull)
@@ -951,17 +976,10 @@ object CallManager {
         val requestVideo = rec.videoRequested && liveRecords().size == 1 && VideoOptions.enabled(appContext)
         val toHold = liveRecords()
             .filter { it !== rec && it.connectedAtElapsed != null && !it.onHold }
-            .mapNotNull { it.callId }
+            .mapNotNull { other -> other.callId?.let { other.lineId to it } }
         engineExecutor.execute {
-            for (heldId in toHold) {
-                try {
-                    // Local only (no request to the gateway); emits OnHold.
-                    engine.setHold(heldId, true)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Could not hold the other call: ${e.javaClass.simpleName}")
-                }
-            }
             try {
+                for ((line, heldId) in toHold) holdOther(line, heldId, true)
                 // The dialled number is not logged.
                 Log.d(TAG, "Placing call")
                 // An empty codec list defers to the engine's preferences.
@@ -987,7 +1005,7 @@ object CallManager {
                     // A refused pull also reports Ended/Failed; it is not a failed call, and the
                     // move coordinator says what happened (or falls back to the move API).
                     Log.i(TAG, "pullCall refused: ${e.javaClass.simpleName}")
-                    if (e is MobileException.AuthenticationException) EngineManager.onAuthRequired(appContext)
+                    if (e is MobileException.AuthenticationException) PhoneLines.authRequired(appContext, rec.lineId)
                     mainHandler.post {
                         rec.dialInFlight = false
                         endPull(rec, com.solutions5060.aria.move.MoveHereFlow.classify(e))
@@ -1003,7 +1021,7 @@ object CallManager {
                 if (e is MobileException.AuthenticationException) {
                     // Renew in the background and let the user redial: retrying
                     // here could ring the callee twice.
-                    EngineManager.onAuthRequired(appContext)
+                    PhoneLines.authRequired(appContext, rec.lineId)
                 }
                 mainHandler.post {
                     rec.dialInFlight = false
@@ -1042,6 +1060,7 @@ object CallManager {
         originateTo: String? = null,
         originateId: String? = null,
         returning: Boolean = false,
+        lineId: String? = null,
     ): Boolean {
         // FCM can deliver the same push twice. A repeat for the ringing (or
         // answered, or just-ended) call would otherwise reach Telecom as a
@@ -1052,6 +1071,7 @@ object CallManager {
         }
         val extras = Bundle().apply {
             putString(EXTRA_CALL_TOKEN, callToken)
+            putString(EXTRA_LINE, lineId)
             putString(EXTRA_CALLER_URI, callerUri)
             putString(EXTRA_CALLER_NAME, callerName)
             putString(EXTRA_HOLD_RETURN_ID, holdReturnId)
@@ -1092,7 +1112,7 @@ object CallManager {
             return true
         }
         val token = rec.callToken.orEmpty()
-        if (com.solutions5060.aria.move.CallMoveCoordinator.mayWaitForMove(rec.remoteUri)) {
+        if (rec.lineId == null && com.solutions5060.aria.move.CallMoveCoordinator.mayWaitForMove(rec.remoteUri)) {
             // A move to this device is on its way and this call is from the
             // far party being moved: do not ring until the offer says whether
             // it is the move. If the offer is slow, ring. Any other call rings now.
@@ -1127,9 +1147,10 @@ object CallManager {
                 durationSeconds = 0,
                 reason = EndReason.MISSED,
                 onAnotherCall = true,
+                lineId = extras.getString(EXTRA_LINE),
             )
         }
-        rejectToken(token)
+        rejectToken(token, extras.getString(EXTRA_LINE))
     }
 
     /**
@@ -1164,9 +1185,10 @@ object CallManager {
                 recordHistory(
                     callerUri, callerName, CallDirection.INBOUND, System.currentTimeMillis(), 0, EndReason.MISSED,
                     onAnotherCall = CallWaiting.busyOnAnotherCall(uiStates()),
+                    lineId = extras.getString(EXTRA_LINE),
                 )
             }
-            if (token.isNotEmpty()) rejectToken(token)
+            if (token.isNotEmpty()) rejectToken(token, extras.getString(EXTRA_LINE))
             return null
         }
         val rec = CallRecord(
@@ -1175,9 +1197,10 @@ object CallManager {
             remoteUri = callerUri,
             remoteName = callerName,
             callToken = token,
+            lineId = extras.getString(EXTRA_LINE),
         )
-        rec.holdReturnId = extras.getString(EXTRA_HOLD_RETURN_ID)?.takeIf { it.isNotEmpty() }
-        rec.holdReturnName = extras.getString(EXTRA_HOLD_RETURN_NAME)?.takeIf { it.isNotBlank() }
+        rec.holdReturnId = extras.getString(EXTRA_HOLD_RETURN_ID)?.takeIf { rec.lineId == null && it.isNotEmpty() }
+        rec.holdReturnName = extras.getString(EXTRA_HOLD_RETURN_NAME)?.takeIf { rec.lineId == null && it.isNotBlank() }
         rec.callerVerification = CallerVerification.of(
             extras.getString(EXTRA_VERIFICATION_RESULT), extras.getString(EXTRA_VERIFICATION_ATTEST),
         )
@@ -1199,7 +1222,7 @@ object CallManager {
         // Before the incoming-call notification is posted, so it shows the name.
         rec.contactName = ContactNames.nameFor(appContext, callerUri)
         // The originate ring comes from the PBX, not from a colleague.
-        if (rec.originateTo == null) rec.company = com.solutions5060.aria.directory.CompanyDirectory.match(appContext, callerUri)
+        if (rec.originateTo == null && rec.lineId == null) rec.company = com.solutions5060.aria.directory.CompanyDirectory.match(appContext, callerUri)
         // The PBX's own display text for this ring is not the far party's name: the far party is the number
         // being called, which the title shows as "Your call to …".
         rec.originateTo?.let { rec.remoteName = com.solutions5060.aria.originate.OriginateCall.shownNumber(it) }
@@ -1251,7 +1274,7 @@ object CallManager {
             appContext, rec.key, label ?: rec.displayName(), rec.callToken ?: "", waiting,
             verification = badge?.let { CallerBadges.label(it) },
             photo = photo,
-            text = comingBack,
+            text = listOfNotNull(comingBack, PhoneLines.accounts.value.label(rec.lineId)).joinToString(" · ").ifEmpty { null },
         )
     }
 
@@ -1296,12 +1319,16 @@ object CallManager {
         // IncomingCallService for why the microphone type depends on it. The originate leg has no audio.
         val usesAudio = OriginateCall.usesAudio(rec.originateTo != null)
         if (usesAudio) startActiveCallService(rec)
+        // The native core holds a second call within one engine. Coordinate different lines here.
+        val other = liveRecords().firstOrNull {
+            it.lineId != rec.lineId && it.connectedAtElapsed != null && !it.onHold && usesAudio
+        }?.let { active -> active.callId?.let { active.lineId to it } }
 
         engineExecutor.execute {
             try {
                 // A push can start this process with no engine; build it from
                 // the saved account before accepting.
-                val engine = SipEngineHolder.engine ?: EngineManager.ensureEngine(appContext)
+                val engine = PhoneLines.ensure(appContext, rec.lineId)
                     ?: throw IllegalStateException("Not connected")
                 // Let audio start for this call, unless it was hung up while
                 // the engine was being built. Checked on the main thread, where
@@ -1315,11 +1342,12 @@ object CallManager {
                 }
                 if (!stillWanted) {
                     // Nothing was accepted yet: decline rather than answer and hang up.
-                    EngineManager.withAuthRetry(appContext) { engine.rejectIncomingCall(token) }
+                    PhoneLines.withAuthRetry(appContext, rec.lineId) { engine.rejectIncomingCall(token) }
                     return@execute
                 }
                 // An empty codec list defers to the engine's preferences.
-                val info = EngineManager.withAuthRetry(appContext) {
+                other?.let { holdOther(it.first, it.second, true) }
+                val info = PhoneLines.withAuthRetry(appContext, rec.lineId) {
                     if (codecs.isEmpty()) engine.acceptIncomingCall(token, emptyList())
                     else engine.acceptVideoCall(token, emptyList(), codecs)
                 }
@@ -1333,19 +1361,20 @@ object CallManager {
                     if (rec.finished) {
                         // Hung up while the accept was in flight: the engine
                         // only holds the call now, so end it now.
-                        engineExecutor.execute { hangupLate(info.callId) }
+                        engineExecutor.execute { hangupLate(info.callId, rec.lineId) }
                     } else if (rec.endedDuringAnswer) {
                         // Connected and hung up before the accept returned.
                         finish(rec, rec.deferredEndReason ?: EndReason.REMOTE_HANGUP)
                     }
                 }
             } catch (e: Exception) {
+                other?.let { runCatching { holdOther(it.first, it.second, false) } }
                 Log.e(TAG, "Failed to accept call: ${e.javaClass.simpleName}")
                 if (CallStateMapping.acceptFailureNeedsReject(e)) {
                     // Refused: the call is still offered and the caller still
                     // hears it ring. Timeout/NetworkError are resolved by the core.
                     try {
-                        SipEngineHolder.engine?.rejectIncomingCall(token)
+                        PhoneLines.engine(rec.lineId)?.rejectIncomingCall(token)
                     } catch (r: Exception) {
                         Log.w(TAG, "Could not decline after a failed answer: ${r.javaClass.simpleName}")
                     }
@@ -1380,7 +1409,7 @@ object CallManager {
             return
         }
         val watcher = com.solutions5060.aria.originate.OriginateReferWatcher(
-            fetch = { fetchOriginateRefer(callToken) },
+            fetch = { fetchOriginateRefer(callToken, rec.lineId) },
             handled = handledOriginateIds,
             pause = { kotlinx.coroutines.delay(it) },
             isEmergency = EmergencyRouting::isEmergency,
@@ -1395,10 +1424,10 @@ object CallManager {
                 // The PBX hangs up its leg right after the REFER, so the leg may already be over; end it if not.
                 if (!rec.finished) {
                     finish(rec, EndReason.REMOTE_HANGUP)
-                    rec.callId?.let { id2 -> engineExecutor.execute { safeHangup(id2) } }
+                    rec.callId?.let { id2 -> engineExecutor.execute { safeHangup(id2, rec.lineId) } }
                 }
                 if (outcome is com.solutions5060.aria.originate.ReferOutcome.Dial) {
-                    placeCall(appContext, outcome.to)?.let { _error.value = it }
+                    placeCall(appContext, outcome.to, lineId = rec.lineId)?.let { _error.value = it }
                 } else {
                     Log.w(TAG, "Originate: nothing dialed ($outcome)")
                     _error.value = Txt.get(R.string.originate_err_not_placed, "Could not place the call")
@@ -1412,8 +1441,8 @@ object CallManager {
      * against the accepted offer. Run apart from the caller so the watcher's elapsed-time deadline still
      * holds while the blocking request is in flight; a result that arrives late is dropped with it.
      */
-    private suspend fun fetchOriginateRefer(callToken: String): com.solutions5060.aria.originate.OriginatePush? {
-        val engine = SipEngineHolder.engine ?: throw IllegalStateException("Not connected")
+    private suspend fun fetchOriginateRefer(callToken: String, lineId: String?): com.solutions5060.aria.originate.OriginatePush? {
+        val engine = PhoneLines.engine(lineId) ?: throw IllegalStateException("Not connected")
         val request = AppScope.scope.async(kotlinx.coroutines.Dispatchers.IO) { engine.fetchOriginateRefer(callToken) }
         val refer = request.await() ?: return null
         return com.solutions5060.aria.originate.OriginatePush.from(
@@ -1442,14 +1471,14 @@ object CallManager {
     private fun reject(rec: CallRecord) {
         if (rec.phase != CallPhase.INCOMING || rec.finished) return
         finish(rec, EndReason.REJECTED)
-        rec.callToken?.let { rejectToken(it) }
+        rec.callToken?.let { rejectToken(it, rec.lineId) }
     }
 
-    private fun rejectToken(token: String) {
+    private fun rejectToken(token: String, lineId: String?) {
         engineExecutor.execute {
             try {
-                val engine = SipEngineHolder.engine ?: EngineManager.ensureEngine(appContext)
-                if (engine != null) EngineManager.withAuthRetry(appContext) { engine.rejectIncomingCall(token) }
+                val engine = PhoneLines.ensure(appContext, lineId)
+                if (engine != null) PhoneLines.withAuthRetry(appContext, lineId) { engine.rejectIncomingCall(token) }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to reject call: ${e.message}")
             }
@@ -1494,7 +1523,7 @@ object CallManager {
         }
         // Valid at any point for an outgoing call, even before makeCallWithId
         // runs: the core then never dials, and cancels a ringing call.
-        engineExecutor.execute { safeHangup(callId) }
+        engineExecutor.execute { safeHangup(callId, rec.lineId) }
     }
 
     fun setMuted(muted: Boolean) {
@@ -1513,7 +1542,7 @@ object CallManager {
         publishAll()
         engineExecutor.execute {
             try {
-                SipEngineHolder.engine?.let { engine -> EngineManager.withAuthRetry(appContext) { engine.setMute(callId, muted) } }
+                PhoneLines.engine(rec.lineId)?.let { engine -> PhoneLines.withAuthRetry(appContext, rec.lineId) { engine.setMute(callId, muted) } }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to set mute: $e")
             }
@@ -1542,6 +1571,11 @@ object CallManager {
         records[key]?.let { setHold(it, false) }
     }
 
+    private fun holdOther(lineId: String?, id: String, held: Boolean) {
+        val engine = checkNotNull(PhoneLines.engine(lineId))
+        PhoneLines.withAuthRetry(appContext, lineId) { engine.setHold(id, held) }
+    }
+
     private fun setHold(rec: CallRecord, onHold: Boolean) {
         val callId = rec.callId ?: return
         if (rec.finished || rec.connectedAtElapsed == null) return
@@ -1552,7 +1586,18 @@ object CallManager {
             val target = states.firstOrNull { it.key == rec.key } ?: return
             val active = states.firstOrNull { it.key != rec.key && it.phase == CallPhase.ACTIVE }
             when (val resume = CallWaiting.resumeAction(target, active) ?: return) {
-                is CallWaiting.ResumeAction.Swap -> { engine -> engine.swapCalls(resume.activeCallId, resume.heldCallId) }
+                is CallWaiting.ResumeAction.Swap -> { engine ->
+                    if (active?.lineId == rec.lineId) engine.swapCalls(resume.activeCallId, resume.heldCallId)
+                    else {
+                        holdOther(active?.lineId, resume.activeCallId, true)
+                        try {
+                            engine.setHold(resume.heldCallId, false)
+                        } catch (e: Exception) {
+                            runCatching { holdOther(active?.lineId, resume.activeCallId, false) }
+                            throw e
+                        }
+                    }
+                }
                 is CallWaiting.ResumeAction.Resume -> { engine -> engine.setHold(resume.callId, false) }
             }
         }
@@ -1560,7 +1605,7 @@ object CallManager {
             try {
                 // Emits OnHold / Connected for each call whose hold changed,
                 // which updates Telecom and the UI.
-                SipEngineHolder.engine?.let { engine -> EngineManager.withAuthRetry(appContext) { action(engine) } }
+                PhoneLines.engine(rec.lineId)?.let { engine -> PhoneLines.withAuthRetry(appContext, rec.lineId) { action(engine) } }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to set hold: ${e.javaClass.simpleName}")
             }
@@ -1586,7 +1631,7 @@ object CallManager {
         val callId = rec.callId ?: return
         engineExecutor.execute {
             try {
-                SipEngineHolder.engine?.let { engine -> EngineManager.withAuthRetry(appContext) { engine.sendDtmf(callId, digit) } }
+                PhoneLines.engine(rec.lineId)?.let { engine -> PhoneLines.withAuthRetry(appContext, rec.lineId) { engine.sendDtmf(callId, digit) } }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to send DTMF: $e")
             }
@@ -1625,8 +1670,8 @@ object CallManager {
 
         engineExecutor.execute {
             val failure = try {
-                val engine = SipEngineHolder.engine ?: throw IllegalStateException("Not connected")
-                EngineManager.withAuthRetry(appContext) { engine.transferCall(callId, dial) }
+                val engine = PhoneLines.engine(rec.lineId) ?: throw IllegalStateException("Not connected")
+                PhoneLines.withAuthRetry(appContext, rec.lineId) { engine.transferCall(callId, dial) }
                 null
             } catch (e: Exception) {
                 Log.w(TAG, "Transfer failed: ${e.javaClass.simpleName}: ${e.message}")
@@ -1676,7 +1721,7 @@ object CallManager {
         val ui = states.firstOrNull { it.key == rec.key } ?: return
         if (!CallWaiting.canConsult(ui, states)) return
         val dial = CallStateMapping.normalizeTransferTarget(target)
-        rec.transferError = if (dial.isEmpty()) Txt.get(R.string.call_err_enter_number, "Enter a number to call.") else placeCall(appContext, dial)
+        rec.transferError = if (dial.isEmpty()) Txt.get(R.string.call_err_enter_number, "Enter a number to call.") else placeCall(appContext, dial, lineId = rec.lineId)
         publishAll()
     }
 
@@ -1702,8 +1747,8 @@ object CallManager {
 
         engineExecutor.execute {
             val failure = try {
-                val engine = SipEngineHolder.engine ?: throw IllegalStateException("Not connected")
-                EngineManager.withAuthRetry(appContext) { engine.transferAttended(callId, consultId) }
+                val engine = PhoneLines.engine(transferred.lineId) ?: throw IllegalStateException("Not connected")
+                PhoneLines.withAuthRetry(appContext, transferred.lineId) { engine.transferAttended(callId, consultId) }
                 null
             } catch (e: Exception) {
                 Log.w(TAG, "Attended transfer failed: ${e.javaClass.simpleName}")
@@ -1747,7 +1792,7 @@ object CallManager {
         _actionError.value = null
         engineExecutor.execute {
             try {
-                val engine = SipEngineHolder.engine ?: throw IllegalStateException("Not connected")
+                val engine = PhoneLines.engine(pair.first.lineId) ?: throw IllegalStateException("Not connected")
                 // Local mixing only (no gateway request); events update both calls.
                 engine.conferenceMerge(a, b)
             } catch (e: Exception) {
@@ -1766,10 +1811,11 @@ object CallManager {
     fun splitConference(): String? {
         if (com.solutions5060.aria.fixtures.Fixtures.active) return fixtureSplit()
         if (!Conference.canSplit(uiStates())) return Txt.get(R.string.call_err_no_conference, "There is no conference to split.")
+        val lineId = liveRecords().firstOrNull { it.inConference }?.lineId
         _actionError.value = null
         engineExecutor.execute {
             try {
-                val engine = SipEngineHolder.engine ?: throw IllegalStateException("Not connected")
+                val engine = PhoneLines.engine(lineId) ?: throw IllegalStateException("Not connected")
                 engine.conferenceSplit()
             } catch (e: Exception) {
                 Log.w(TAG, "Split failed: ${e.javaClass.simpleName}")
@@ -1803,7 +1849,7 @@ object CallManager {
         _actionError.value = null
         engineExecutor.execute {
             try {
-                val engine = SipEngineHolder.engine ?: throw IllegalStateException("Not connected")
+                val engine = PhoneLines.engine(rec.lineId) ?: throw IllegalStateException("Not connected")
                 // Reports the call with recording = true.
                 engine.startRecording(callId, file.absolutePath)
             } catch (e: Exception) {
@@ -1827,7 +1873,7 @@ object CallManager {
         val callId = rec.callId ?: return
         engineExecutor.execute {
             try {
-                SipEngineHolder.engine?.stopRecording(callId)
+                PhoneLines.engine(rec.lineId)?.stopRecording(callId)
                 // The core has finished the file: encrypt it now.
                 rec.recordingFile?.let { sealRecording(it) }
                 rec.recordingFile = null
@@ -1901,23 +1947,23 @@ object CallManager {
      * Hangs up a call that was already finished here before the engine took it
      * on, and closes the audio its media may have opened in the meantime.
      */
-    private fun hangupLate(callId: String) {
-        safeHangup(callId)
+    private fun hangupLate(callId: String, lineId: String?) {
+        safeHangup(callId, lineId)
         mainHandler.post {
             // Unless another call is up, which still needs the audio.
             if (liveRecords().isEmpty()) SipEngineHolder.audioBridge?.stop()
         }
     }
 
-    private fun safeHangup(callId: String) {
+    private fun safeHangup(callId: String, lineId: String?) {
         try {
-            SipEngineHolder.engine?.hangup(callId)
+            PhoneLines.engine(lineId)?.hangup(callId)
         } catch (e: MobileException.AuthenticationException) {
             // Only when there is no gateway token at all: the call has ended
             // here and nothing was sent. A rejected token is reported through
             // on_auth_required instead.
             Log.w(TAG, "Hangup without a gateway token; renewing")
-            EngineManager.onAuthRequired(appContext)
+            PhoneLines.authRequired(appContext, lineId)
         } catch (e: Exception) {
             Log.w(TAG, "Hangup failed: ${e.message}")
         }
@@ -1944,7 +1990,7 @@ object CallManager {
 
         cancelRingTimeout(rec)
         syncIncomingNotifier()
-        if (rec.holdReturnId != null) com.solutions5060.aria.hold.HoldForMeCoordinator.releasePushListener(appContext)
+        if (rec.lineId == null && rec.holdReturnId != null) com.solutions5060.aria.hold.HoldForMeCoordinator.releasePushListener(appContext)
         val remaining = liveRecords()
         // Only a call still ringing here is left: nothing needs the audio.
         val onlyRinging = CallWaiting.onlyRingingLeft(remaining.map { it.toUiState() })
@@ -1988,6 +2034,7 @@ object CallManager {
             recordHistory(
                 rec.remoteUri, rec.contactName ?: rec.company?.displayName ?: rec.remoteName, rec.historyDirection ?: rec.direction,
                 rec.startedAtMillis, durationSeconds, CallStateMapping.historyReason(reason, rec.movedTo), rec.callerVerification,
+                lineId = rec.lineId,
             )
         }
         // A caller sent to voicemail leaves the message after this.
@@ -2006,7 +2053,7 @@ object CallManager {
         if (!quiet && callId != null && connectedAt != null && OriginateCall.runsPostCallWork(rec.originateTo != null)) {
             // Transcribing takes longer than the teardown around it.
             scope.launch {
-                val insight = CallTranscription.onCallEnded(appContext, callId)
+                val insight = CallTranscription.onCallEnded(appContext, callId, rec.lineId)
                 if (insight != null) {
                     Log.i(TAG, "Transcript ready: ${insight.segments.size} segments (${insight.status})")
                 }
@@ -2034,14 +2081,14 @@ object CallManager {
                 mainHandler.postDelayed({
                     if (records[rec.key] === rec) {
                         records.remove(rec.key)
-                        com.solutions5060.aria.move.CallMoveCoordinator.onLocalCallRemoved(rec.remoteUri)
+                        if (rec.lineId == null) com.solutions5060.aria.move.CallMoveCoordinator.onLocalCallRemoved(rec.remoteUri)
                         publishAll()
                     }
                 }, MOVED_LINGER_MS)
                 return@postDelayed
             }
             records.remove(rec.key)
-            com.solutions5060.aria.move.CallMoveCoordinator.onLocalCallRemoved(rec.remoteUri)
+            if (rec.lineId == null) com.solutions5060.aria.move.CallMoveCoordinator.onLocalCallRemoved(rec.remoteUri)
             publishAll()
         }, ENDED_LINGER_MS)
     }
@@ -2055,13 +2102,14 @@ object CallManager {
         reason: EndReason,
         callerVerification: CallerVerification? = null,
         onAnotherCall: Boolean = false,
+        lineId: String? = null,
     ) {
         val entry = CallHistoryRecorder.entryFor(
             remoteUri, remoteName, direction, startedAtMillis, durationSeconds, reason,
             callerVerification = callerVerification, onAnotherCall = onAnotherCall,
         ) ?: return
         try {
-            CallHistoryStore.add(appContext, entry)
+            CallHistoryStore.add(appContext, entry.copy(lineId = lineId))
         } catch (e: Exception) {
             Log.w(TAG, "Failed to save call history: ${e.message}")
         }
@@ -2111,6 +2159,8 @@ object CallManager {
 
     private fun CallRecord.toUiState() = CallUiState(
         key = key,
+        lineId = lineId,
+        lineLabel = PhoneLines.accounts.value.label(lineId),
         callId = callId,
         remoteUri = remoteUri,
         remoteName = remoteName,

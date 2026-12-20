@@ -95,6 +95,7 @@ fun StatusChip(
     modifier: Modifier = Modifier,
     dnd: Boolean = false,
     forwarding: Boolean = false,
+    canChooseLine: Boolean = false,
 ) {
     val statusLabel = stringResource(status.label)
     val dndLabel = stringResource(R.string.ui_dnd_on)
@@ -142,11 +143,12 @@ fun StatusChip(
                 )
             }
         },
-        trailingIcon = if (dnd || forwarding) {
+        trailingIcon = if (dnd || forwarding || canChooseLine) {
             {
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
                     if (dnd) AriaIcon(AriaIcons.Dnd, null, size = Sizes.iconSmall, tint = MaterialTheme.colorScheme.error)
                     if (forwarding) AriaIcon(AriaIcons.Forwarding, null, size = Sizes.iconSmall)
+                    if (canChooseLine) AriaIcon(AriaIcons.ExpandMore, null, size = Sizes.iconSmall)
                 }
             }
         } else {

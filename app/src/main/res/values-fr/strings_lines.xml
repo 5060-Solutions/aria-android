@@ -1,0 +1,23 @@
+<resources>
+    <string name="line_add">Ajouter un compte</string>
+    <string name="line_accounts">Comptes</string>
+    <string name="line_from">Depuis %1$s</string>
+    <string name="line_outgoing">Appels sortants</string>
+    <string name="line_incoming">Sur %1$s</string>
+    <string name="line_primary">Compte principal</string>
+    <string name="line_explainer">Toutes les lignes connectées peuvent sonner. Choisissez la ligne à utiliser pour vos appels.</string>
+    <string name="line_secondary">Ajoutez une ligne pour vos appels. La messagerie vocale, les messages et la montre restent associés au compte principal.</string>
+    <string name="line_remove">Retirer le compte</string>
+    <string name="line_remove_body">Retirer %1$s de ce téléphone ? Cette ligne ne sonnera plus ici. Les autres lignes resteront connectées.</string>
+    <string name="line_sign_out_all">Déconnecter tous les comptes</string>
+    <string name="line_sign_out_body">Toutes les lignes cesseront de sonner sur ce téléphone. La déconnexion effacera aussi l’historique des appels de ce téléphone.</string>
+    <string name="line_duplicate">Ce compte est déjà sur ce téléphone.</string>
+    <string name="line_failed">Impossible d’ajouter le compte. Vérifiez vos identifiants et votre connexion. Vos lignes restent inchangées.</string>
+    <string name="line_offline_primary">Connectez votre compte principal avant d’en ajouter un autre.</string>
+    <string name="line_wait_push">La configuration des notifications d’appel n’est pas terminée. Réessayez dans un instant.</string>
+    <string name="line_unsupported">Ce serveur a refusé la ligne supplémentaire. Demandez à votre administrateur de vérifier la prise en charge de plusieurs comptes.</string>
+    <string name="line_unavailable">Cette ligne est hors ligne. Reconnectez-la ou choisissez une autre ligne.</string>
+    <string name="line_in_use">Terminez l’appel avant de retirer ce compte.</string>
+    <string name="line_connecting">Ajout du compte…</string>
+    <string name="line_primary_connection">Connexion du compte principal</string>
+</resources>

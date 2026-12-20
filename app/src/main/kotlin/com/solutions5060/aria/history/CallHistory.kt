@@ -42,6 +42,8 @@ data class CallHistoryEntry(
     val onAnotherCall: Boolean = false,
     /** What the PBX said about the caller ID of an incoming carrier call; null when it said nothing. */
     val callerVerification: CallerVerification? = null,
+    /** Null for the signed-in account, including entries saved before multiple accounts. */
+    val lineId: String? = null,
 ) {
     val displayName: String get() = remoteName ?: remoteUri
 
@@ -61,6 +63,7 @@ data class CallHistoryEntry(
         put("answeredElsewhere", answeredElsewhere)
         put("onAnotherCall", onAnotherCall)
         callerVerification?.let { put("callerVerification", it.toJson()) }
+        lineId?.let { put("lineId", it) }
     }
 
     companion object {
@@ -78,6 +81,7 @@ data class CallHistoryEntry(
             answeredElsewhere = json.optBoolean("answeredElsewhere", false),
             onAnotherCall = json.optBoolean("onAnotherCall", false),
             callerVerification = CallerVerification.fromJson(json.optJSONObject("callerVerification")),
+            lineId = json.optString("lineId").takeIf { !json.isNull("lineId") && it.isNotBlank() },
         )
     }
 }

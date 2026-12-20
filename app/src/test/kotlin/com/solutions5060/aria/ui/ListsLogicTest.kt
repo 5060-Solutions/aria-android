@@ -58,7 +58,10 @@ class ListsLogicTest {
         val a = entry("a", 1, uri = "sip:1017@x")
         val b = entry("b", 3, uri = "sip:1017@y")
         val c = entry("c", 2, uri = "sip:1000@x")
-        assertEquals(listOf("b", "a"), HistoryGrouping.callsWith(a, listOf(a, b, c)).map { it.id })
+        val other = b.copy(id = "d", lineId = "other")
+        val calls = listOf(a, b, c, other)
+        assertEquals(listOf("b", "a"), HistoryGrouping.callsWith(a, calls).map { it.id })
+        assertEquals(listOf(other), HistoryGrouping.callsWith(other, calls))
     }
 
     private val contacts = listOf(

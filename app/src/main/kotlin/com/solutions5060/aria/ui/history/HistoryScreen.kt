@@ -43,6 +43,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.solutions5060.aria.R
+import com.solutions5060.aria.service.PhoneLines
+import com.solutions5060.aria.ui.components.shortLabel
 import com.solutions5060.aria.ui.adaptive.ListDetail
 import com.solutions5060.aria.ui.adaptive.isTwoPaneWindow
 import com.solutions5060.aria.ui.adaptive.selectedOrFirst
@@ -191,8 +193,10 @@ fun HistoryScreen(onCall: (String) -> Unit) {
                             DayHeader(day.date, today)
                         }
                         items(day.entries, key = { it.id }) { entry ->
-                            val company = remember(entry.remoteUri, directory) {
-                                com.solutions5060.aria.directory.CompanyDirectory.match(context, entry.remoteUri)
+                            val company = remember(entry.lineId, entry.remoteUri, directory) {
+                                if (entry.lineId == null) {
+                                    com.solutions5060.aria.directory.CompanyDirectory.match(context, entry.remoteUri)
+                                } else null
                             }
                             val contactName = remember(entry.dialNumber, contacts) {
                                 com.solutions5060.aria.ui.contacts.ContactsSource.match(entry.dialNumber, contacts)?.name
@@ -372,6 +376,8 @@ private fun HistoryRow(
     val context = LocalContext.current
     val (icon, tint) = directionIcon(entry)
     val missed = entry.missed || entry.rejected
+    val accounts by PhoneLines.displayedAccounts.collectAsState()
+    val line = accounts.lines.firstOrNull { accounts.multiple && it.route == entry.lineId }?.let { accounts.shortLabel(it) }
     val time = remember(entry.timestamp) { DateFormat.getTimeFormat(context).format(Date(entry.timestamp)) }
     // Only for those who asked to see what the network says about a caller ID.
     val callerBadge = CallerVerificationSetting.badgeToShow(
@@ -389,7 +395,7 @@ private fun HistoryRow(
             headline = name,
             headlineColor = if (missed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             supporting = historySupporting(
-                listOfNotNull(CallHistoryRecorder.summary(entry), callerBadge?.let { stringResource(CallerBadges.stringRes(it)) })
+                listOfNotNull(CallHistoryRecorder.summary(entry), line, callerBadge?.let { stringResource(CallerBadges.stringRes(it)) })
                     .joinToString(" · "),
                 time,
                 maxWidth,

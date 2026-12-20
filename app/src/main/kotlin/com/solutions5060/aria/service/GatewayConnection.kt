@@ -240,6 +240,7 @@ object GatewayConnection {
      * changed while the app was in the background) and reports the outcome.
      */
     fun onForeground(context: Context) {
+        PhoneLines.refresh()
         val engine = SipEngineHolder.engine
         DiagLog.log("gateway", "foreground, engine ${if (engine == null) "absent" else "present"}")
         if (engine == null) connect(context) else notifyCore(context, engine)
@@ -247,6 +248,7 @@ object GatewayConnection {
 
     /** The default network changed (reported at once by [NetworkChangeDetector], the first change of a burst included). */
     fun onNetworkChanged(context: Context) {
+        PhoneLines.refresh()
         val engine = SipEngineHolder.engine
         DiagLog.log("gateway", "network changed, engine ${if (engine == null) "absent" else "present"}")
         // Started offline, or the last attempt failed: try now.
@@ -259,6 +261,7 @@ object GatewayConnection {
      * Android may have reported only after that change.
      */
     fun onNetworkSettled(context: Context) {
+        PhoneLines.engines().forEach { runCatching { DnsServers.apply(context, it) } }
         val engine = SipEngineHolder.engine ?: return
         try {
             DnsServers.apply(context, engine)
@@ -284,6 +287,7 @@ object GatewayConnection {
 
     fun onConnectivity(context: Context, online: Boolean) {
         dispatch(ConnectionEvent.Online(online))
+        if (online) PhoneLines.retryOffline()
         if (online && SipEngineHolder.engine == null) connect(context)
     }
 

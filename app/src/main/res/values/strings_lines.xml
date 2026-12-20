@@ -1,0 +1,23 @@
+<resources>
+    <string name="line_add">Add account</string>
+    <string name="line_accounts">Accounts</string>
+    <string name="line_from">From %1$s</string>
+    <string name="line_outgoing">Outgoing calls</string>
+    <string name="line_incoming">On %1$s</string>
+    <string name="line_primary">Primary account</string>
+    <string name="line_explainer">All connected lines can ring. Choose which line to use for new calls.</string>
+    <string name="line_secondary">Add another line for calls. Voicemail, messages and watch pairing stay with your primary account.</string>
+    <string name="line_remove">Remove account</string>
+    <string name="line_remove_body">Remove %1$s from this phone? Calls to this line will stop ringing here. Your other lines will stay connected.</string>
+    <string name="line_sign_out_all">Sign out of all accounts</string>
+    <string name="line_sign_out_body">All lines will stop ringing on this phone. Signing out also clears call history on this phone.</string>
+    <string name="line_duplicate">This account is already on this phone.</string>
+    <string name="line_failed">Couldn’t add this account. Check the sign-in details and your connection. Your existing lines haven’t changed.</string>
+    <string name="line_offline_primary">Connect your primary account before adding another one.</string>
+    <string name="line_wait_push">This phone hasn’t finished setting up call notifications. Try again in a moment.</string>
+    <string name="line_unsupported">This server didn’t accept an additional line. Ask your administrator to check support for multiple accounts.</string>
+    <string name="line_unavailable">This line is offline. Reconnect or choose another line.</string>
+    <string name="line_in_use">Finish the call before removing this account.</string>
+    <string name="line_connecting">Adding account…</string>
+    <string name="line_primary_connection">Primary account connection</string>
+</resources>

@@ -49,14 +49,18 @@ class AriaFirebaseMessagingService : FirebaseMessagingService() {
         Log.i(TAG, "FCM message received (${message.data.size} data keys)")
 
         val data = message.data
+        val recipient = PhoneLines.accounts.value.recipient(data["lineId"]) ?: return
+        val lineId = recipient.route
+        // The message and hold inboxes belong to the signed-in account.
+        if (!recipient.primary && data["callToken"] == null && data["call_token"] == null) return
 
         // A text message (`type: sms`): a notification that opens the thread.
-        if (com.solutions5060.aria.messaging.MessagingNotifier.handlePush(applicationContext, data)) return
+        if (recipient.primary && com.solutions5060.aria.messaging.MessagingNotifier.handlePush(applicationContext, data)) return
 
         // A Hold for me alert (missed pickup and the like): a banner with Call again while the app is open,
         // carrying the push's own title and body since the system shows no notification in the foreground.
         // In the background the system's notification shows it and a tap delivers `data` to MainActivity.
-        if (data["type"] == "hold_wait") {
+        if (recipient.primary && data["type"] == "hold_wait") {
             com.solutions5060.aria.hold.HoldForMeCoordinator.onForegroundPush(
                 data,
                 message.notification?.title,
@@ -72,7 +76,7 @@ class AriaFirebaseMessagingService : FirebaseMessagingService() {
         val callerName = data["callerName"] ?: data["caller_name"]
         val gatewayUrl = data["gatewayUrl"] ?: data["gateway_url"] ?: "https://push.ariaroute.com"
 
-        val holdReturn = HoldReturnPush.from(data)
+        val holdReturn = HoldReturnPush.from(data).takeIf { recipient.primary }
         // The PBX's verdict on the caller ID, and whether this ring is the PBX starting a call placed from this phone.
         val verification = com.solutions5060.aria.call.CallerVerification.fromPush(data)
         val originate = com.solutions5060.aria.originate.OriginatePush.from(data)
@@ -95,13 +99,13 @@ class AriaFirebaseMessagingService : FirebaseMessagingService() {
             )
         } ?: callerName
         if (!CallManager.reportIncomingCall(
-                applicationContext, callToken, shownUri, shownName, holdReturn.id, holdReturn.name,
+                applicationContext, callToken, shownUri, shownName, holdReturn?.id, holdReturn?.name,
                 callerVerification = verification, originateTo = originate?.to, originateId = originate?.id,
-                returning = com.solutions5060.aria.call.ReturningCall.fromPush(data),
+                returning = com.solutions5060.aria.call.ReturningCall.fromPush(data), lineId = lineId,
             )
         ) return
         // The far party is back: the wait's transcript and state come from the socket and REST, which may not be running.
-        if (holdReturn.id != null) {
+        if (holdReturn?.id != null) {
             com.solutions5060.aria.AppScope.scope.launch {
                 com.solutions5060.aria.hold.HoldForMeCoordinator.ensureListening(applicationContext)
             }
@@ -111,14 +115,14 @@ class AriaFirebaseMessagingService : FirebaseMessagingService() {
         // engine report a caller who hangs up before we answer. This runs on
         // Firebase's background thread, so blocking here is fine.
         try {
-            val engine = EngineManager.ensureEngine(applicationContext) ?: return
+            val engine = PhoneLines.ensure(applicationContext, lineId) ?: return
             val payload = PushCallPayload(
                 callToken = callToken,
                 callerUri = callerUri,
                 callerName = callerName,
                 gatewayUrl = gatewayUrl,
             )
-            EngineManager.withAuthRetry(applicationContext) { engine.handlePushNotification(payload) }
+            PhoneLines.withAuthRetry(applicationContext, lineId) { engine.handlePushNotification(payload) }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to handle push notification: $e")
         }

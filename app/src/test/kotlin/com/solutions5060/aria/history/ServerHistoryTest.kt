@@ -24,6 +24,19 @@ class ServerHistoryTest {
         CallHistoryEntry(id, "sip:$remote@pbx", name, direction, at, 0, missed)
 
     @Test
+    fun sameCallerAtTheSameTimeOnAnotherAccountIsNotThePrimaryPbxCall() {
+        val original = local("L1", "103", "inbound", t0)
+        assertEquals(original, CallHistoryEntry.fromJson(original.toJson()))
+        val other = original.copy(lineId = "other")
+        val restored = CallHistoryEntry.fromJson(other.toJson())
+        assertEquals(other, restored)
+        val remote = server("1", "inbound", "103", "101", "answered", fromName = "Primary caller")
+        val merged = ServerHistory.merge(listOf(restored), listOf(remote), "101")
+        assertEquals(2, merged.size)
+        assertEquals(other, merged.single { it.lineId != null })
+    }
+
+    @Test
     fun inboundMissedAndOutboundAnswered() {
         val missed = ServerHistory.entryFor(server("1", "inbound", "+15550100", "101", "no_answer"), "101")!!
         assertEquals("inbound", missed.direction)

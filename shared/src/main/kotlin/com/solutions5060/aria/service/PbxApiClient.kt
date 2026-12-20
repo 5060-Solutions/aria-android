@@ -123,9 +123,12 @@ class PbxApiClient(private val baseUrl: String) {
         deviceName: String? = null,
         /** The app's version (at most 20 characters); omitted from the request when null. */
         appVersion: String? = null,
+        additionalLine: Boolean = false,
     ): DeviceRegisterResult {
         val body = JSONObject().apply {
-            put("push_token", pushToken)
+            // Older PBXs require push_token and will safely refuse this request.
+            // Never retry a second line as a primary token takeover.
+            put(if (additionalLine) "line_push_token" else "push_token", pushToken)
             put("platform", platform)
             if (deviceName != null) put("device_name", deviceName)
             if (appVersion != null) put("app_version", appVersion)
