@@ -55,6 +55,14 @@ class SettingsLayoutTest {
     }
 
     @Test
+    fun callingAccountsAreTogetherBeforePrimaryOnlySettings() {
+        val rows = SettingsLayout.rows(SettingsGroup.ACCOUNT, signedIn.copy(hasError = false, multipleAccounts = true))
+        assertEquals(listOf(SettingsRow.PROFILE, SettingsRow.CONNECT_OR_SCAN), rows.take(2))
+        assertEquals(1, rows.count { it == SettingsRow.YOUR_PHOTO })
+        assertEquals(SettingsRow.SIGN_OUT, rows.last())
+    }
+
+    @Test
     fun watchGroupShowsOutsideFixtureMode() {
         // Shown even signed out or with no watch: the row says so instead of hiding.
         assertTrue(SettingsGroup.WATCH in order(signedOut.copy(watchShown = true)))

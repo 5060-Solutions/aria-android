@@ -22,6 +22,15 @@ class EngineRegistrationTest {
     }
 
     @Test
+    fun onlyThePrimaryRegistrationReceivesInboxAlerts() {
+        val primary = EngineManager.registration(creds, "fcm", identity)
+        val other = EngineManager.registration(creds, "fcm", identity, additionalLine = true)
+        assertEquals(primary.pushToken, other.pushToken)
+        assertNull(primary.alertToken)
+        assertEquals("", other.alertToken)
+    }
+
+    @Test
     fun registrationCarriesTheDeviceModelAndAppVersion() {
         val reg = EngineManager.registration(creds, "fcm-token", identity)
         assertEquals("Google Pixel 8", reg.deviceModel)

@@ -3,6 +3,7 @@ package com.solutions5060.aria.watch
 import com.solutions5060.aria.history.CallHistoryEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** What the phone tells the watch about its History's incoming calls, for the watch's Recents. */
@@ -24,6 +25,10 @@ class WatchRecentCallsTest {
     )
 
     private fun build(history: List<CallHistoryEntry>) = WatchRecentCalls.from(history, "acme.example.com", "101")
+
+    @Test fun secondaryCallsAreNotPublishedToThePrimaryWatch() {
+        assertTrue(build(listOf(entry("a").copy(lineId = "other"))).calls.isEmpty())
+    }
 
     @Test fun historysLabelsAreCarried() {
         val calls = build(

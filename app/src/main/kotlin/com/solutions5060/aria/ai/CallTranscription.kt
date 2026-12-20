@@ -3,7 +3,7 @@ package com.solutions5060.aria.ai
 import android.content.Context
 import android.util.Log
 import com.solutions5060.aria.security.SecurePrefs
-import com.solutions5060.aria.service.SipEngineHolder
+import com.solutions5060.aria.service.PhoneLines
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.aria_mobile.AiCallInsight
@@ -66,19 +66,19 @@ object CallTranscription {
      * Safe to call repeatedly: the engine replaces its state each time, and
      * both the model screen and the call path need it initialised.
      */
-    suspend fun init(context: Context) = withContext(Dispatchers.IO) {
-        SipEngineHolder.engine?.aiInit(
+    suspend fun init(context: Context, lineId: String? = null) = withContext(Dispatchers.IO) {
+        PhoneLines.engine(lineId)?.aiInit(
             context.filesDir.resolve("ai").absolutePath,
             insightKey(context).toUByteArray().toList(),
         )
     }
 
     /** True when this build has the models compiled in and a speech model is installed. */
-    suspend fun isReady(context: Context): Boolean = withContext(Dispatchers.IO) {
-        val engine = SipEngineHolder.engine ?: return@withContext false
+    suspend fun isReady(context: Context, lineId: String? = null): Boolean = withContext(Dispatchers.IO) {
+        val engine = PhoneLines.engine(lineId) ?: return@withContext false
         if (!engine.aiAvailable()) return@withContext false
         try {
-            init(context)
+            init(context, lineId)
             engine.aiModels().any { it.kind == "stt" && it.installed }
         } catch (e: Exception) {
             Log.w(TAG, "AI readiness probe failed: ${e.message}")
@@ -91,15 +91,15 @@ object CallTranscription {
      * Every failure path here is non-fatal: a call must connect whether or not
      * transcription can run.
      */
-    suspend fun onCallStarted(context: Context, callId: String) {
+    suspend fun onCallStarted(context: Context, callId: String, lineId: String? = null) {
         if (!isEnabled(context)) return
         if (capturing.contains(callId)) return
-        if (!isReady(context)) {
+        if (!isReady(context, lineId)) {
             Log.i(TAG, "Transcription on but no speech model installed; skipping")
             return
         }
         try {
-            withContext(Dispatchers.IO) { SipEngineHolder.engine?.aiStartCapture(callId) }
+            withContext(Dispatchers.IO) { PhoneLines.engine(lineId)?.aiStartCapture(callId) }
             capturing.add(callId)
             Log.i(TAG, "Capturing call audio")
         } catch (e: Exception) {
@@ -114,9 +114,9 @@ object CallTranscription {
      * Transcription is slower than the call teardown it follows, so this is a
      * suspending call the UI runs off the main thread.
      */
-    suspend fun onCallEnded(context: Context, callId: String): AiCallInsight? {
+    suspend fun onCallEnded(context: Context, callId: String, lineId: String? = null): AiCallInsight? {
         if (!capturing.remove(callId)) return null
-        val engine = SipEngineHolder.engine ?: return null
+        val engine = PhoneLines.engine(lineId) ?: return null
         return try {
             withContext(Dispatchers.IO) {
                 engine.aiStopCapture(callId)
@@ -133,10 +133,10 @@ object CallTranscription {
     }
 
     /** Throw away captured audio without transcribing it. */
-    suspend fun discard(callId: String) {
+    suspend fun discard(callId: String, lineId: String? = null) {
         if (!capturing.remove(callId)) return
         try {
-            withContext(Dispatchers.IO) { SipEngineHolder.engine?.aiDiscardCapture(callId) }
+            withContext(Dispatchers.IO) { PhoneLines.engine(lineId)?.aiDiscardCapture(callId) }
         } catch (e: Exception) {
             Log.w(TAG, "Could not discard capture: ${e.message}")
         }

@@ -541,7 +541,7 @@ fun CallScreen(
                 AnimatedVisibility(showAvatar, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         if (showVideo) {
-                            CallVideoTile(requireNotNull(call.callId), actions.onHangup)
+                            CallVideoTile(requireNotNull(call.callId), actions.onHangup, call.lineId)
                         } else {
                             CallerAvatar(call, animate = incoming, compact = compact && active)
                         }
@@ -564,6 +564,18 @@ fun CallScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { heading(); traversalIndex = -1f },
                 )
+                call.lineLabel?.let { line ->
+                    val label = if (call.direction == uniffi.aria_mobile.CallDirection.INBOUND) {
+                        R.string.line_incoming
+                    } else R.string.line_from
+                    Text(
+                        stringResource(label, line),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 val number = remoteNumber(call)?.takeIf { it != call.displayName }
                 // Keep the elapsed time alongside the number on short screens
                 // with two parties, leaving room for the transfer action.
@@ -1419,7 +1431,7 @@ private fun ControlGrid(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (compact) Spacing.xs else Spacing.md),
     ) {
-        cells.chunked(columns).forEach { row ->
+        (if (call.lineId == null) cells else cells.dropLast(1)).chunked(columns).forEach { row ->
             Row(
                 Modifier.widthIn(max = Sizes.callControlCell * columns + Spacing.xs * (columns - 1)).fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -1699,7 +1711,7 @@ fun ManagedCallScreen(call: CallUiState) {
     val network by com.solutions5060.aria.service.NetworkStatus.state.collectAsState()
     val moving by com.solutions5060.aria.move.CallMoveCoordinator.movingTo.collectAsState()
     // Only the call that was being moved shows it: a later call does not inherit it.
-    val movingTo = moving?.takeIf { it.appliesTo(call.remoteUri) }?.label
+    val movingTo = moving?.takeIf { call.lineId == null && it.appliesTo(call.remoteUri) }?.label
     // "Move to watch" while the paired watch is connected (kept current while the call is on screen).
     DisposableEffect(Unit) { onDispose(com.solutions5060.aria.watch.WatchPresence.listen(context)) }
     val watchName by remember { com.solutions5060.aria.watch.WatchHandoff.watchName(context) }.collectAsState(initial = null)
@@ -1754,12 +1766,12 @@ fun ManagedCallScreen(call: CallUiState) {
             recentMicGaps = recentMicGaps,
             device = device,
             network = network,
-            holdForMeAvailable = holdForMe,
+            holdForMeAvailable = holdForMe && call.lineId == null,
             holdTranscript = holdTranscript,
             holdRingReason = holdWait?.ringReason,
             holdMaxWaitSecs = holdWait?.maxWaitSecs,
             movingTo = movingTo,
-            watchName = watchName,
+            watchName = watchName.takeIf { call.lineId == null },
         ),
         onDismissError = { message ->
             if (message == callError) CallManager.clearError()
@@ -1863,7 +1875,7 @@ private fun rememberCallStats(call: CallUiState): LiveCallStats {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             while (true) {
                 val (stats, device) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching { com.solutions5060.aria.service.SipEngineHolder.engine?.callStats(id) }.getOrNull() to
+                    runCatching { com.solutions5060.aria.service.PhoneLines.engine(call.lineId)?.callStats(id) }.getOrNull() to
                         readDeviceConditions(power)
                 }
                 // A failed read keeps the last figures rather than blanking the bars and the sheet.

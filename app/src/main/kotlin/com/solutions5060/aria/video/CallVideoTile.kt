@@ -59,7 +59,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.solutions5060.aria.R
-import com.solutions5060.aria.service.SipEngineHolder
+import com.solutions5060.aria.service.PhoneLines
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import uniffi.aria_mobile.VideoInfo
@@ -71,7 +71,7 @@ private fun Context.unlocked(): Boolean =
 
 /** The call screen also appears above the lock screen. Never show remote pictures there. */
 @Composable
-internal fun CallVideoTile(callId: String, hangUp: () -> Unit) = key(callId) {
+internal fun CallVideoTile(callId: String, hangUp: () -> Unit, lineId: String? = null) = key(callId) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var track by remember { mutableStateOf<VideoLease?>(null) }
@@ -95,7 +95,7 @@ internal fun CallVideoTile(callId: String, hangUp: () -> Unit) = key(callId) {
     }
     LaunchedEffect(owner) {
         for (attempt in 1..20) {
-            track = SipEngineHolder.engine?.videoSession(callId)?.let { VideoLease(it, it::close) }
+            track = PhoneLines.engine(lineId)?.videoSession(callId)?.let { VideoLease(it, it::close) }
             if (track != null) break
             delay(100)
         }

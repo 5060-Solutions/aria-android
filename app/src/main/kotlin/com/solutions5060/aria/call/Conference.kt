@@ -31,7 +31,7 @@ object Conference {
      */
     fun mergePair(calls: List<CallUiState>): MergePair? {
         val connected = calls.filter(CallWaiting::isConnected)
-        if (connected.size != 2) return null
+        if (connected.size != 2 || connected[0].lineId != connected[1].lineId) return null
         if (connected.any { it.callId == null || it.inConference }) return null
         return MergePair(connected[0], connected[1])
     }

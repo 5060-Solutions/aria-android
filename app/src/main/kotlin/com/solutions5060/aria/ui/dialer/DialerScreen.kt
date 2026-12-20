@@ -47,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboard
@@ -86,7 +87,11 @@ import com.solutions5060.aria.ui.components.CountryFlags
 import com.solutions5060.aria.ui.components.DialKey
 import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.ui.components.LocalSnackbarHostState
+import com.solutions5060.aria.service.PhoneLines
+import com.solutions5060.aria.ui.components.CallingLinePicker
 import com.solutions5060.aria.ui.components.StatusChip
+import com.solutions5060.aria.ui.components.registration
+import com.solutions5060.aria.ui.components.shortLabel
 import com.solutions5060.aria.ui.splash.HeaderMark
 import com.solutions5060.aria.ui.connection.ConnectionSheet
 import com.solutions5060.aria.ui.connection.toRegistrationStatus
@@ -147,6 +152,17 @@ fun DialerScreen(
     var number by rememberSaveable { mutableStateOf(Fixtures.current?.dialNumber ?: "") }
     LaunchedEffect(prefill) { if (prefill != null) number = PhoneFormat.sanitize(prefill) }
     var showConnection by rememberSaveable { mutableStateOf(Fixtures.current?.openSheet == "connection") }
+    val accounts by PhoneLines.displayedAccounts.collectAsState()
+    val outgoing = accounts.outgoing?.takeIf { accounts.multiple }
+    var chooseLine by rememberSaveable { mutableStateOf(false) }
+    if (chooseLine && outgoing != null) {
+        CallingLinePicker(
+            accounts, connection.toRegistrationStatus(),
+            onSelect = { PhoneLines.select(it); chooseLine = false },
+            onDismiss = { chooseLine = false },
+            onConnection = { chooseLine = false; showConnection = true },
+        )
+    }
     var showPaste by remember { mutableStateOf(false) }
     val numberLabel = stringResource(R.string.ui_dialer_number)
     val pasteLabel = stringResource(R.string.ui_dialer_paste)
@@ -278,11 +294,14 @@ fun DialerScreen(
             // beside the account chip on a wide window, where the edge is far from it.
             val statusChip: @Composable () -> Unit = {
                 StatusChip(
-                    accountName = displayName.ifBlank { extensionNumber },
-                    status = connection.toRegistrationStatus(),
-                    dnd = dnd,
-                    forwarding = forwarding,
-                    onClick = { showConnection = true },
+                    accountName = outgoing?.let { stringResource(R.string.line_from, accounts.shortLabel(it)) }
+                        ?: displayName.ifBlank { extensionNumber },
+                    status = outgoing?.registration(connection.toRegistrationStatus()) ?: connection.toRegistrationStatus(),
+                    dnd = dnd && accounts.outboundId == null,
+                    forwarding = forwarding && accounts.outboundId == null,
+                    modifier = if (outgoing != null) Modifier.testTag("outgoing_line_dialer") else Modifier,
+                    canChooseLine = outgoing != null,
+                    onClick = { if (outgoing == null) showConnection = true else chooseLine = true },
                 )
             }
             if (wide && !sideBySide) {
@@ -362,7 +381,7 @@ fun DialerScreen(
                     )
                     // Ask another of the user's devices to place this call; never for an emergency number.
                     // Only once the PBX has named a device that can place calls for this account.
-                    if (OriginateOffer.visible(canOffer, number, EmergencyRouting::isEmergency)) {
+                    if (accounts.outboundId == null && OriginateOffer.visible(canOffer, number, EmergencyRouting::isEmergency)) {
                         TextButton(onClick = { callFromDevice = true }) {
                             Text(stringResource(R.string.originate_from_device))
                         }

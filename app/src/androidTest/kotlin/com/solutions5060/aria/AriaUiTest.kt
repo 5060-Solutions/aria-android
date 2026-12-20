@@ -114,9 +114,10 @@ class AriaUiTest {
     }
 
     /** Launches a fixture scene and checks that no runtime permission dialog came up with it. */
-    private fun launch(scene: String, tab: String? = null, noHoldForMe: Boolean = false) {
+    private fun launch(scene: String, tab: String? = null, noHoldForMe: Boolean = false, lines: Boolean = false) {
         val intent = Intent(context, MainActivity::class.java)
             .putExtra(Fixtures.EXTRA_SCENE, scene)
+            .putExtra(Fixtures.EXTRA_LINES, lines)
             .putExtra(Fixtures.EXTRA_NO_HOLD_FOR_ME, noHoldForMe)
         tab?.let { intent.putExtra(Fixtures.EXTRA_TAB, it) }
         scenario = ActivityScenario.launch(intent)
@@ -261,6 +262,51 @@ class AriaUiTest {
     }
 
     // ── Settings order ────────────────────────────────────────────────
+
+    @Test
+    fun onlyAddingAnAccountIsOfferedForOneLine() {
+        launch("main")
+        compose.onNodeWithTag("outgoing_line_dialer").assertDoesNotExist()
+        tab(R.string.ui_tab_settings).performClick()
+        openSettingsPage(SettingsGroup.ACCOUNT)
+        compose.onNodeWithTag("outgoing_line_settings").assertDoesNotExist()
+        compose.onNodeWithTag("add_calling_account").performScrollTo().performClick()
+        compose.onNodeWithText(str(R.string.ui_settings_scan_qr)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.ui_onboarding_open_link)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.ui_onboarding_manual)).performClick()
+        compose.onNodeWithTag(ManualSetupTags.SERVER).assertIsDisplayed()
+    }
+
+    @Test
+    fun chooseFromTheDialerThenRemoveThatLineInSettings() {
+        launch("main", lines = true)
+        val other = Fixtures.phoneLines.value.lines.last()
+        compose.onNodeWithTag("outgoing_line_dialer").assertIsDisplayed().performClick()
+        compose.onNodeWithText(str(R.string.line_explainer)).assertIsDisplayed()
+        compose.onNodeWithTag("outgoing_line_" + other.id).performClick()
+        compose.onNodeWithText(str(R.string.line_from, other.number)).assertIsDisplayed()
+        compose.onNodeWithTag("outgoing_line_dialer").performClick()
+        compose.onNodeWithTag("outgoing_line_" + other.id).assertIsSelected()
+        device.pressBack()
+        compose.waitForIdle()
+        tab(R.string.ui_tab_settings).performClick()
+        openSettingsPage(SettingsGroup.ACCOUNT)
+        compose.onNodeWithTag("outgoing_line_settings").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("remove_line_" + other.id).performScrollTo().performClick()
+        compose.onNodeWithText(str(R.string.line_remove_body, other.address)).assertIsDisplayed()
+        compose.onNode(hasText(str(R.string.line_remove)) and hasClickAction()).performClick()
+        compose.onNodeWithTag("outgoing_line_settings").assertDoesNotExist()
+        compose.onNodeWithTag("add_calling_account").assertExists()
+        assertNull(Fixtures.phoneLines.value.outboundId)
+    }
+
+    @Test
+    fun incomingCallIdentifiesTheReceivingLineEvenIfItIsNotSelected() {
+        launch("incoming", lines = true)
+        val other = Fixtures.phoneLines.value.lines.last()
+        compose.onNodeWithText(str(R.string.line_incoming, other.address)).assertIsDisplayed()
+        assertNull(Fixtures.phoneLines.value.outboundId)
+    }
 
     private fun openSettingsPage(group: SettingsGroup) {
         compose.onNodeWithTag(SettingsTags.group(group)).performScrollTo().performClick()

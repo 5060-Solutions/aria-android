@@ -38,5 +38,5 @@ object HistoryGrouping {
 
     /** Every call with the same dialable number as [entry], newest first (the info sheet). */
     fun callsWith(entry: CallHistoryEntry, entries: List<CallHistoryEntry>): List<CallHistoryEntry> =
-        entries.filter { it.dialNumber == entry.dialNumber }.sortedByDescending { it.timestamp }
+        entries.filter { it.lineId == entry.lineId && it.dialNumber == entry.dialNumber }.sortedByDescending { it.timestamp }
 }

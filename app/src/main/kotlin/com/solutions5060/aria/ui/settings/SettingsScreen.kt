@@ -32,7 +32,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.core.content.edit
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.firebase.messaging.FirebaseMessaging
 import com.solutions5060.aria.AppLanguage
@@ -106,20 +105,19 @@ fun SettingsScreen(
     val fixture = com.solutions5060.aria.fixtures.Fixtures.current?.account
 
     // Core SIP fields (read-only after QR scan)
-    var sipUsername by rememberSaveable { mutableStateOf(fixture?.extension ?: prefs.getString("sip_username", "") ?: "") }
-    var sipDomain by rememberSaveable { mutableStateOf(fixture?.domain ?: prefs.getString("sip_domain", "") ?: "") }
-    var sipRegistrar by rememberSaveable { mutableStateOf(fixture?.server ?: prefs.getString("sip_registrar", "") ?: "") }
-    var sipDisplayName by rememberSaveable {
+    val sipUsername by rememberSaveable { mutableStateOf(fixture?.extension ?: prefs.getString("sip_username", "") ?: "") }
+    val sipDomain by rememberSaveable { mutableStateOf(fixture?.domain ?: prefs.getString("sip_domain", "") ?: "") }
+    val sipRegistrar by rememberSaveable { mutableStateOf(fixture?.server ?: prefs.getString("sip_registrar", "") ?: "") }
+    val sipDisplayName by rememberSaveable {
         mutableStateOf(fixture?.displayName ?: prefs.getString("sip_display_name", "") ?: "")
     }
-    var sipTransport by rememberSaveable {
+    val sipTransport by rememberSaveable {
         mutableStateOf(fixture?.transport ?: prefs.getString("sip_transport", null) ?: DEFAULT_SIP_TRANSPORT)
     }
-    var sipPort by rememberSaveable {
+    val sipPort by rememberSaveable {
         mutableStateOf(fixture?.port?.toString() ?: prefs.getString("sip_port", null) ?: defaultSipPort(sipTransport).toString())
     }
-    var apiUrl by rememberSaveable { mutableStateOf(prefs.getString("api_url", "") ?: "") }
-    var tenantDomain by rememberSaveable { mutableStateOf(prefs.getString("tenant_domain", "") ?: "") }
+    val apiUrl by rememberSaveable { mutableStateOf(prefs.getString("api_url", "") ?: "") }
 
     // PBX auth state
     var jwt by remember { mutableStateOf(SecurePrefs.getString(context, "jwt", null)) }
@@ -133,7 +131,8 @@ fun SettingsScreen(
     var isRegistered by remember { mutableStateOf(fixture?.registered ?: (jwt != null && deviceId != null)) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var fcmToken by remember { mutableStateOf<String?>(null) }
-    var showQRScanner by remember { mutableStateOf(false) }
+    val accounts by com.solutions5060.aria.service.PhoneLines.displayedAccounts.collectAsState()
+    var addingAccount by remember { mutableStateOf(false) }
     var showSignOutDialog by remember { mutableStateOf(false) }
 
 
@@ -178,48 +177,18 @@ fun SettingsScreen(
         }.start()
     }
 
-    if (showQRScanner) {
-        QRScannerScreen(
-            onCredentialsScanned = { creds ->
-                sipDomain = creds.tenantDomain.ifEmpty { creds.server }
-                sipRegistrar = creds.server
-                sipPort = creds.port.toString()
-                sipUsername = creds.username
-                sipDisplayName = creds.displayName
-                sipTransport = creds.transport.lowercase()
-                apiUrl = creds.apiUrl
-                tenantDomain = creds.tenantDomain
-                showQRScanner = false
-
-                prefs.edit {
-                    putString("sip_username", creds.username)
-                    putString("sip_domain", creds.tenantDomain.ifEmpty { creds.server })
-                    putString("sip_registrar", creds.server)
-                    putString("sip_display_name", creds.displayName)
-                    putString("sip_transport", creds.transport.lowercase())
-                    putString("sip_port", creds.port.toString())
-                    putString("api_url", creds.apiUrl)
-                    putString("tenant_domain", creds.tenantDomain)
-                    putString("voicemail_access", creds.voicemail)
-                }
-                // SIP password is sensitive — store encrypted.
-                SecurePrefs.putString(context, "sip_password", creds.password)
-
-                performLogin()
-            },
-            onDismiss = { showQRScanner = false },
-        )
-        return
+    if (addingAccount) {
+        AddCallingAccount { addingAccount = false }
     }
 
     if (showSignOutDialog) {
         AlertDialog(
             onDismissRequest = { showSignOutDialog = false },
             icon = { AriaIcon(AriaIcons.Logout, null) },
-            title = { Text(stringResource(R.string.ui_settings_sign_out_title)) },
+            title = { Text(stringResource(if (accounts.multiple) R.string.line_sign_out_all else R.string.ui_settings_sign_out_title)) },
             shape = AriaShapes.card,
             text = {
-                Text(stringResource(R.string.ui_settings_sign_out_body))
+                Text(stringResource(if (accounts.multiple) R.string.line_sign_out_body else R.string.ui_settings_sign_out_body))
             },
             confirmButton = {
                 TextButton(
@@ -243,7 +212,7 @@ fun SettingsScreen(
                         contentColor = MaterialTheme.colorScheme.error,
                     ),
                 ) {
-                    Text(stringResource(R.string.ui_settings_sign_out))
+                    Text(stringResource(if (accounts.multiple) R.string.line_sign_out_all else R.string.ui_settings_sign_out))
                 }
             },
             dismissButton = {
@@ -283,6 +252,7 @@ fun SettingsScreen(
             hasDeviceId = deviceId != null,
             hasExtensionId = extensionId != null,
             directoryAvailable = photoSupported,
+            multipleAccounts = accounts.multiple,
         ),
     )
 
@@ -320,7 +290,8 @@ fun SettingsScreen(
                         ) {
                             StatusDot(status)
                             Text(
-                                stringResource(status.label),
+                                if (accounts.multiple) stringResource(status.label) + " · " + stringResource(R.string.line_primary)
+                                else stringResource(status.label),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -341,12 +312,13 @@ fun SettingsScreen(
                 },
             )
             SettingsRow.SERVER -> AriaListItem(
-                headline = stringResource(R.string.ui_settings_server),
+                headline = if (accounts.multiple) stringResource(R.string.line_primary_connection)
+                    else stringResource(R.string.ui_settings_server),
                 supporting = sipRegistrar.ifEmpty { sipDomain },
                 leading = { RowIcon(AriaIcons.Server) },
             )
-            SettingsRow.CONNECT_OR_SCAN -> Row(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            SettingsRow.CONNECT_OR_SCAN -> Column(
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 modifier = Modifier.padding(top = Spacing.xs),
             ) {
                 if (!isRegistered || errorMessage != null) {
@@ -357,16 +329,10 @@ fun SettingsScreen(
                         icon = AriaIcons.Sync,
                         loading = isConnecting,
                         enabled = sipUsername.isNotEmpty() && sipDomain.isNotEmpty(),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                AriaButton(
-                    text = stringResource(if (sipUsername.isEmpty()) R.string.ui_settings_scan_qr else R.string.ui_settings_rescan_qr),
-                    onClick = { showQRScanner = true },
-                    style = AriaButtonStyle.Standard,
-                    icon = AriaIcons.QrScan,
-                    modifier = Modifier.weight(1f),
-                )
+                CallingAccountsSection(accounts, status, onAdd = { addingAccount = true })
             }
             SettingsRow.DO_NOT_DISTURB -> DoNotDisturbRow(selfService)
             SettingsRow.FORWARDING -> ForwardingRow(selfService, onOpenForwarding)
@@ -464,19 +430,21 @@ fun SettingsScreen(
                     )
                 },
             )
-            SettingsRow.SIGN_OUT -> AriaButton(
-                text = stringResource(R.string.ui_settings_sign_out),
+            SettingsRow.SIGN_OUT -> TextButton(
                 onClick = { showSignOutDialog = true },
-                style = AriaButtonStyle.Destructive,
-                icon = AriaIcons.Logout,
                 modifier = Modifier.fillMaxWidth(),
-            )
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) {
+                Text(stringResource(if (accounts.multiple) R.string.line_sign_out_all else R.string.ui_settings_sign_out))
+            }
         }
     }
 
     SettingsMenu(
         groups = groups,
+        multipleAccounts = accounts.multiple,
         accountSummary = when {
+            accounts.multiple -> stringResource(R.string.line_from, accounts.outgoing?.address.orEmpty())
             sipUsername.isBlank() -> stringResource(R.string.ui_settings_no_account)
             else -> "${sipDisplayName.ifBlank { sipUsername }} · ${stringResource(status.label)}"
         },

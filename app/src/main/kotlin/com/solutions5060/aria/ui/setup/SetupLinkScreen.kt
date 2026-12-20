@@ -62,13 +62,13 @@ private fun SetupLinkError.message(): Int = when (this) {
  * Confirms an `aria://provision` link before it is used: previews it (v=1
  * links do not use up the token on preview), shows the organisation,
  * extension and setup server, and only redeems it when the user confirms.
- * [replacingAccount] adds a warning that the current account is signed out.
+ * Signed-in users keep their existing accounts.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SetupLinkScreen(
     link: String,
-    replacingAccount: Boolean,
+    addingAccount: Boolean,
     onAccount: (ProvisioningCredentials) -> Unit,
     onDismiss: () -> Unit,
     flow: SetupLinkFlow = remember { SetupLinkFlow() },
@@ -139,15 +139,15 @@ fun SetupLinkScreen(
                         SummaryRow(R.string.setup_link_server, s.serverHost, Modifier.testTag(SetupLinkTags.SERVER_HOST))
                     }
                 }
-                if (replacingAccount) {
+                if (addingAccount) {
                     Text(
-                        stringResource(R.string.setup_link_replace_warning),
-                        color = MaterialTheme.colorScheme.error,
+                        stringResource(R.string.line_secondary),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
                 AriaButton(
-                    text = stringResource(if (redeeming) R.string.setup_link_redeeming else R.string.setup_link_confirm),
+                    text = stringResource(if (redeeming) R.string.setup_link_redeeming else if (addingAccount) R.string.line_add else R.string.setup_link_confirm),
                     onClick = {
                         redeeming = true
                         error = null

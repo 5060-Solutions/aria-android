@@ -45,6 +45,8 @@ import com.solutions5060.aria.history.CallHistoryStore
 import com.solutions5060.aria.provisioning.DeepLink
 import com.solutions5060.aria.provisioning.DeepLinks
 import com.solutions5060.aria.provisioning.ProvisioningCredentials
+import com.solutions5060.aria.service.PhoneLines
+import com.solutions5060.aria.ui.settings.AddAccountProgress
 import com.solutions5060.aria.ui.setup.ManualSetupScreen
 import com.solutions5060.aria.ui.setup.SetupLinkScreen
 import com.solutions5060.aria.security.SecurePrefs
@@ -128,11 +130,13 @@ fun AriaApp() {
             .apply()
         // SIP password is sensitive — store it encrypted.
         SecurePrefs.putString(context, KEY_SIP_PASSWORD, creds.password)
+        PhoneLines.primaryChanged(context)
     }
 
     fun clearAccount() {
         // First, while the JWT is still here: the watch goes with the account,
-        // whether it is signed out or replaced through a setup link.
+        // along with any extra calling lines.
+        PhoneLines.signOut()
         com.solutions5060.aria.watch.WatchPairing.signOut(context)
         prefs.edit().clear().apply()
         SecurePrefs.clear(context)
@@ -159,36 +163,53 @@ fun AriaApp() {
     }
 
     var manualSetup by rememberSaveable { mutableStateOf(false) }
-    // A new value starts MainApp afresh, so a replaced account gets a new engine.
-    var session by remember { mutableIntStateOf(0) }
     val pendingLink by DeepLinks.pending.collectAsState()
+    val callNow by CallManager.state.collectAsState()
+    var adding by remember { mutableStateOf<ProvisioningCredentials?>(null) }
 
-    // A setup link (opened from another app, a web page or a QR code) is
-    // confirmed before anything else, signed in or not.
-    (pendingLink as? DeepLink.Provision)?.let { link ->
-        SetupLinkScreen(
-            link = link.link,
-            replacingAccount = phase == AppPhase.MAIN,
-            onAccount = { creds ->
-                if (fixture == null) {
-                    if (phase == AppPhase.MAIN) clearAccount()
-                    saveCredentials(creds)
-                }
-                manualSetup = false
-                session++
-                phase = AppPhase.MAIN
+    // Keep MainApp and its current call alive. A signed-in setup link always adds a line.
+    if (callNow == null) (pendingLink as? DeepLink.Provision)?.let { link ->
+        val signedIn = phase == AppPhase.MAIN
+        val pending = adding
+        if (pending != null) {
+            AddAccountProgress(pending) {
+                adding = null
                 DeepLinks.consume(link)
-            },
-            onDismiss = { DeepLinks.consume(link) },
-        )
-        return
+            }
+        } else {
+            val confirm: @Composable () -> Unit = {
+                SetupLinkScreen(
+                    link = link.link,
+                    addingAccount = signedIn,
+                    onAccount = { creds ->
+                        if (signedIn && fixture == null) {
+                            adding = creds
+                        } else {
+                            if (fixture == null) saveCredentials(creds)
+                            manualSetup = false
+                            phase = AppPhase.MAIN
+                            DeepLinks.consume(link)
+                        }
+                    },
+                    onDismiss = { DeepLinks.consume(link) },
+                )
+            }
+            if (signedIn) {
+                androidx.compose.ui.window.Dialog(
+                    onDismissRequest = { DeepLinks.consume(link) },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+                ) { confirm() }
+            } else {
+                confirm()
+                return
+            }
+        }
     }
 
     // Signed out, there is no call to protect: a version below the minimum
     // updates before setting up (signed in, MainApp keeps calls working first).
     val setupUpdates = com.solutions5060.aria.ui.updates.collectUpdateState()
     val startSetupUpdate = com.solutions5060.aria.ui.updates.rememberStoreUpdate()
-    val callNow by CallManager.state.collectAsState()
     if (phase == AppPhase.SETUP && com.solutions5060.aria.updates.UpdatePolicy.showRequiredScreen(
             com.solutions5060.aria.updates.StoreUpdates.installedVersionCode,
             setupUpdates,
@@ -222,7 +243,7 @@ fun AriaApp() {
             }
         }
 
-        AppPhase.MAIN -> key(session) {
+        AppPhase.MAIN -> {
             MainApp(
                 prefs = prefs,
                 onSignOut = {
@@ -463,8 +484,9 @@ private fun MainApp(
 
     // Calls go through Telecom; CallManager reports any setup failure. The
     // microphone is requested before the first call, with the reason first.
-    var micRationaleFor by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    var pendingCall by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    data class DialRequest(val number: String, val video: Boolean, val line: String?)
+    var micRationaleFor by remember { mutableStateOf<DialRequest?>(null) }
+    var pendingCall by remember { mutableStateOf<DialRequest?>(null) }
     val micDenied = stringResource(R.string.mic_denied)
     val micLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -473,19 +495,19 @@ private fun MainApp(
         pendingCall = null
         callError = when {
             !granted -> micDenied
-            request != null -> CallManager.placeCall(context, request.first, request.second)
+            request != null -> CallManager.placeCall(context, request.number, request.video, request.line)
             else -> null
         }
     }
-    fun placeCall(number: String, video: Boolean = false) {
+    fun placeCall(number: String, video: Boolean = false, line: String? = PhoneLines.accounts.value.outboundId) {
         // Fixture mode never places a call; the emergency hand-off to the
         // native dialer is not a call and still runs, so it can be tested.
         if (fixture != null && !EmergencyRouting.isEmergency(number)) return
         // Emergency numbers go to the native dialer, so no microphone prompt.
         if (Permissions.hasMicrophone(context) || EmergencyRouting.isEmergency(number)) {
-            callError = CallManager.placeCall(context, number, video)
+            callError = CallManager.placeCall(context, number, video, line)
         } else {
-            micRationaleFor = number to video
+            micRationaleFor = DialRequest(number, video, line)
         }
     }
     micRationaleFor?.let { request ->
@@ -579,7 +601,7 @@ private fun MainApp(
             ) {
                 com.solutions5060.aria.ui.move.CallMoveBanner()
                 com.solutions5060.aria.ui.hold.HoldWaitCards()
-                com.solutions5060.aria.ui.hold.HoldNoticeBanner(onCallAgain = { placeCall(it) })
+                com.solutions5060.aria.ui.hold.HoldNoticeBanner(onCallAgain = { placeCall(it, line = null) })
                 watchCard?.let { com.solutions5060.aria.ui.settings.WatchSetupCardBanner(it) }
                 if (updateBanner) {
                     com.solutions5060.aria.ui.updates.UpdateBanner(
@@ -662,7 +684,7 @@ private fun MainApp(
                     HistoryScreen(onCall = { number -> placeCall(number) })
                 }
                 composable("voicemail") {
-                    VoicemailScreen(onCall = { number -> placeCall(number) })
+                    VoicemailScreen(onCall = { number -> placeCall(number) }, onAccess = { placeCall(it, line = null) })
                 }
                 composable("messages") {
                     MessagesScreen(

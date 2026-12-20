@@ -71,8 +71,10 @@ private fun Resources.entry(row: SettingsRow): SettingsEntry {
         SettingsRow.YOUR_PHOTO -> label(R.string.directory_your_photo)
         SettingsRow.LAST_ERROR -> label(R.string.ui_connection_last_error)
         SettingsRow.SERVER -> label(R.string.ui_settings_server, "SIP")
-        SettingsRow.CONNECT_OR_SCAN -> label(R.string.ui_settings_scan_qr, getString(R.string.ui_settings_connect),
-            getString(R.string.ui_connection_reconnect), getString(R.string.ui_settings_rescan_qr))
+        SettingsRow.CONNECT_OR_SCAN -> label(R.string.line_add, getString(R.string.ui_settings_connect),
+            getString(R.string.ui_connection_reconnect), getString(R.string.ui_settings_scan_qr),
+            getString(R.string.line_accounts), getString(R.string.ui_onboarding_manual),
+            getString(R.string.ui_onboarding_open_link), getString(R.string.line_outgoing))
         SettingsRow.DO_NOT_DISTURB -> label(R.string.settings_dnd, "DND")
         SettingsRow.FORWARDING -> label(R.string.forwarding_title)
         SettingsRow.CALL_HANDOFF -> label(R.string.handoff_title, getString(R.string.handoff_ble), getString(R.string.handoff_auto_leave))
@@ -109,16 +111,17 @@ private fun Resources.entry(row: SettingsRow): SettingsEntry {
 internal fun SettingsMenu(
     groups: List<Pair<SettingsGroup, List<SettingsRow>>>,
     accountSummary: String,
+    multipleAccounts: Boolean,
     avatar: @Composable () -> Unit,
     destinations: Map<SettingsRow, () -> Unit>,
     content: @Composable (SettingsRow) -> Unit,
 ) {
     val resources = LocalResources.current
-    val pages = remember(groups, LocalConfiguration.current) {
+    val pages = remember(groups, multipleAccounts, LocalConfiguration.current) {
         groups.map { (group, rows) ->
             val title = if (group == SettingsGroup.CALLING && SettingsRow.VIDEO_CALLS !in rows) {
                 R.string.settings_calling
-            } else group.title
+            } else if (group == SettingsGroup.ACCOUNT && multipleAccounts) R.string.line_accounts else group.title
             SettingsPage(group, resources.getString(title), rows.map { resources.entry(it) })
         }
     }

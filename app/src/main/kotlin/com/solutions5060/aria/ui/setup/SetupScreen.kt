@@ -346,8 +346,8 @@ private fun PagerDots(count: Int, current: Int) {
 
 /** Paste an `aria://provision` link from the admin's email or chat. */
 @Composable
-private fun SetupLinkEntrySheet(onOpen: (String) -> Unit, onDismiss: () -> Unit) {
-    var link by rememberSaveable { mutableStateOf("") }
+internal fun SetupLinkEntrySheet(onOpen: (String) -> Unit, onDismiss: () -> Unit) {
+    var link by remember { mutableStateOf("") }
     CallSheet(title = stringResource(R.string.ui_onboarding_open_link), onDismiss = onDismiss) {
         Text(
             stringResource(R.string.ui_onboarding_link_body),

@@ -57,6 +57,9 @@ object Fixtures {
 
     /** `--es aria.fixture <scene>`: see [FixtureScene.id]. */
     const val EXTRA_SCENE = "aria.fixture"
+    const val EXTRA_LINES = "aria.fixture.lines"
+
+    val phoneLines = kotlinx.coroutines.flow.MutableStateFlow(com.solutions5060.aria.service.CallingAccounts())
 
     /** `--es aria.fixture.tab <route>`: dialer, history, contacts, voicemail, settings. */
     const val EXTRA_TAB = "aria.fixture.tab"
@@ -84,7 +87,11 @@ object Fixtures {
     fun install(set: FixtureSet) {
         if (!BuildConfig.DEBUG) return
         current = set
-        CallManager.showFixtureCalls(set.calls)
+        phoneLines.value = if (set.multipleLines) FixtureData.phoneLines else com.solutions5060.aria.service.CallingAccounts()
+        CallManager.showFixtureCalls(if (set.multipleLines) set.calls.map {
+            val second = FixtureData.phoneLines.lines.last()
+            it.copy(lineId = second.id, lineLabel = second.address)
+        } else set.calls)
         FakeHoldApi.reset()
         HoldForMeCoordinator.installFixture(
             FakeHoldApi,
@@ -109,6 +116,7 @@ object Fixtures {
     fun clear() {
         if (!BuildConfig.DEBUG) return
         current = null
+        phoneLines.value = com.solutions5060.aria.service.CallingAccounts()
         CallManager.showFixtureCalls(emptyList())
         HoldForMeCoordinator.clearFixture()
         FakeHoldApi.reset()
@@ -135,6 +143,7 @@ object Fixtures {
             FixtureSet.standard(
                 scene = scene,
                 startTab = intent.getStringExtra(EXTRA_TAB),
+                multipleLines = intent.getBooleanExtra(EXTRA_LINES, false),
                 dialNumber = intent.getStringExtra(EXTRA_NUMBER),
                 voicemailPlaying = intent.getBooleanExtra(EXTRA_PLAYING, false),
                 sheet = intent.getStringExtra(EXTRA_SHEET),
@@ -221,6 +230,7 @@ data class FixtureSet(
     val messages: FixtureMessages? = null,
     /** The seat's other devices, as the Move call sheet lists them. */
     val moveTargets: List<MoveDevice> = emptyList(),
+    val multipleLines: Boolean = false,
 ) {
     /** The sheet open over the scene: an explicit `aria.fixture.sheet`, else the one the scene is about. */
     val openSheet: String?
@@ -245,6 +255,7 @@ data class FixtureSet(
                 scene == FixtureScene.INCOMING_HOLD_RETURN,
             nowMillis: Long = System.currentTimeMillis(),
             nowElapsed: Long = SystemClock.elapsedRealtime(),
+            multipleLines: Boolean = false,
         ): FixtureSet {
             val voicemail = FixtureData.voicemail(nowMillis)
             return FixtureSet(
@@ -261,6 +272,7 @@ data class FixtureSet(
                 holdForMe = holdForMe,
                 messages = FixtureData.messages(nowMillis),
                 moveTargets = FixtureData.moveTargets,
+                multipleLines = multipleLines,
             )
         }
     }
@@ -293,6 +305,18 @@ object FixtureData {
         deviceId = "c0ffee42-5060-4a1e-9b7d-2f8e61d0a9b3",
         extensionId = "6f1d2c3b-aria-1042-8e7f-0a1b2c3d4e5f",
         gatewayUrl = "https://push.ariaroute.com",
+    )
+
+    val phoneLines = com.solutions5060.aria.service.CallingAccounts(
+        listOf(
+            com.solutions5060.aria.service.CallingAccount(
+                "a50d91b9-f9b4-4975-b432-2b95661244ea", account.displayName, account.extension, account.domain, true,
+            ),
+            com.solutions5060.aria.service.CallingAccount(
+                "179c75bb-4170-4a35-b6d2-af89b904fc47", "Support", "2085", "support.example.com", false,
+                com.solutions5060.aria.service.LineStatus.CONNECTED,
+            ),
+        ),
     )
 
     val contacts: List<Contact> = listOf(
