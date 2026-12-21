@@ -171,7 +171,7 @@ dependencies {
     implementation("com.google.firebase:firebase-messaging")
 
     // Telecom (ConnectionService)
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.core:core-telecom:1.1.0")
 
     // Splash Screen API (single system splash on every API level)
