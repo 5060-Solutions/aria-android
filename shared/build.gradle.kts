@@ -34,7 +34,7 @@ dependencies {
 
     implementation("org.json:json:20260814")
     implementation("androidx.security:security-crypto:1.1.0")
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.core:core-ktx:1.20.0")
 
     testImplementation("junit:junit:4.13.2")
     // The android.jar stubs throw for org.json; tests need the real thing.
