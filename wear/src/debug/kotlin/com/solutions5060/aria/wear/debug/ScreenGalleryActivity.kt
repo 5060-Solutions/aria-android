@@ -1,6 +1,11 @@
 package com.solutions5060.aria.wear.debug
 
+import android.content.res.Configuration
 import android.os.Bundle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import java.util.Locale
 import androidx.compose.ui.res.stringResource
 import com.solutions5060.aria.wear.R
 import android.os.SystemClock
@@ -87,13 +92,23 @@ class ScreenGalleryActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val screen = intent?.getStringExtra(EXTRA_SCREEN) ?: "home"
+        // Render a translated gallery without changing the watch's language or the app's settings.
+        val language = intent?.getStringExtra("language")?.takeIf { it in setOf("en", "de", "es", "fr") }
+        val localized = if (language == null) this else createConfigurationContext(
+            Configuration(resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) },
+        )
         setContent {
-            WearTheme {
-                // The call screens are drawn by the call activity, outside the app scaffold.
-                when (screen) {
-                    in CALL_SCREENS -> CallScreen(screen)
-                    in TILE_SCREENS -> Tile(screen)
-                    else -> AppScaffold { Screen(screen) }
+            CompositionLocalProvider(
+                LocalContext provides localized,
+                LocalConfiguration provides localized.resources.configuration,
+            ) {
+                WearTheme {
+                    // The call screens are drawn by the call activity, outside the app scaffold.
+                    when (screen) {
+                        in CALL_SCREENS -> CallScreen(screen)
+                        in TILE_SCREENS -> Tile(screen)
+                        else -> AppScaffold { Screen(screen) }
+                    }
                 }
             }
         }
@@ -361,6 +376,11 @@ class ScreenGalleryActivity : ComponentActivity() {
             "setup_no_phone" -> PairFromPhoneContent(ask = SetupAsk.NO_PHONE, onSetUp = {})
             "setup_check_phone" -> PairFromPhoneContent(ask = SetupAsk.CHECK_PHONE, onSetUp = {})
             "setup_open_phone" -> PairFromPhoneContent(ask = SetupAsk.OPEN_PHONE, onSetUp = {})
+            "setup_needs_app" -> PairFromPhoneContent(ask = SetupAsk.NEEDS_APP, onSetUp = {})
+            "setup_opening_play" -> PairFromPhoneContent(ask = SetupAsk.OPENING_PLAY, onSetUp = {})
+            "setup_play_opened" -> PairFromPhoneContent(ask = SetupAsk.PLAY_OPENED, onSetUp = {})
+            "setup_play_failed" -> PairFromPhoneContent(ask = SetupAsk.PLAY_FAILED, onSetUp = {})
+            "setup_link_error" -> PairFromPhoneContent(ask = SetupAsk.LINK_ERROR, onSetUp = {})
             else -> HomeScreen(state = HOME, onOpen = {}, onMoveHere = {})
         }
     }

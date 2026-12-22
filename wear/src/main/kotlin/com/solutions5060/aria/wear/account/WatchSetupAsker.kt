@@ -13,115 +13,185 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Where the watch's "Set up" request stands, for the "Set up on your phone" screen. */
 enum class SetupAsk {
-    IDLE,
-    SENDING,
-
-    /** The phone shows "Set up Aria on your watch?". */
-    CHECK_PHONE,
-
-    /** The phone could not show it (signed out, notifications off, or an older app): open Aria there. */
-    OPEN_PHONE,
-
-    /** No phone with Aria is in reach. */
-    NO_PHONE,
+    IDLE, SENDING, CHECK_PHONE, OPEN_PHONE, NO_PHONE,
+    NEEDS_APP, OPENING_PLAY, PLAY_OPENED, PLAY_FAILED, LINK_ERROR,
 }
 
+/** A connected phone can have an old Aria release without the watch capability. */
+data class SetupPhone(val id: String, val supportsSetup: Boolean)
+
 /**
- * Asks the phone to offer setup. The phone only posts a notification; the
- * watch is paired when the user taps it there, never from here.
+ * Looking for a phone has no side effects. The watch only sends an empty setup
+ * request on a tap. Only the phone can authorize and send an account.
  */
 class WatchSetupAsker(
-    private val phoneNode: suspend () -> String?,
+    private val findPhone: suspend () -> SetupPhone?,
     private val send: suspend (nodeId: String, path: String, bytes: ByteArray) -> Unit,
+    private val openPlay: suspend (nodeId: String) -> Unit,
     private val answerTimeoutMillis: Long = 10_000L,
 ) {
     private val _state = MutableStateFlow(SetupAsk.IDLE)
     val state: StateFlow<SetupAsk> = _state.asStateFlow()
+    private class Request(val node: String, val reply: CompletableDeferred<Unit> = CompletableDeferred())
+    private var request: Request? = null
+    private var revision = 0L
+    private var busy = false
+    private var refreshPending = false
+    private var currentNode: String? = null
 
-    @Volatile
-    private var waiting: CompletableDeferred<WatchSetupAnswer>? = null
-
-    @Volatile
-    private var asked = false
-
-    suspend fun ask() {
-        if (_state.value == SetupAsk.SENDING) return
-        _state.value = SetupAsk.SENDING
-        try {
-            askOnce()
-        } finally {
-            // Canceled mid-wait (the screen went away): leave the button usable again.
-            if (_state.value == SetupAsk.SENDING) {
-                waiting = null
-                _state.value = SetupAsk.IDLE
+    /** A slow discovery from a previous resume must not replace a newer result or a phone answer. */
+    suspend fun refresh() {
+        val check = synchronized(this) {
+            if (busy) {
+                refreshPending = true
+                return
+            }
+            ++revision
+        }
+        val phone = try {
+            findPhone()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            synchronized(this) {
+                if (revision == check) {
+                    request = null
+                    currentNode = null
+                    _state.value = SetupAsk.LINK_ERROR
+                }
+            }
+            return
+        }
+        synchronized(this) {
+            if (revision != check) return
+            val same = phone != null && phone.id == currentNode
+            currentNode = phone?.id
+            if (!same) request = null
+            val old = _state.value
+            _state.value = when {
+                phone == null -> SetupAsk.NO_PHONE
+                same && old in setOf(SetupAsk.OPEN_PHONE, SetupAsk.CHECK_PHONE) -> old
+                phone.supportsSetup -> SetupAsk.IDLE
+                same && old in setOf(SetupAsk.PLAY_OPENED, SetupAsk.PLAY_FAILED) -> old
+                else -> SetupAsk.NEEDS_APP
             }
         }
     }
 
-    private suspend fun askOnce() {
-        val node = try {
-            phoneNode()
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            null
+    /** A discovery can complete between drawing the button and handling a tap.
+     * A tap on Set up must never open Play, or vice versa. */
+    suspend fun ask(displayed: SetupAsk) {
+        val store = synchronized(this) {
+            if (busy || _state.value != displayed) return
+            busy = true
+            revision++
+            request = null
+            val install = displayed == SetupAsk.NEEDS_APP
+            _state.value = if (install) SetupAsk.OPENING_PLAY else SetupAsk.SENDING
+            install
         }
-        if (node == null) {
-            _state.value = SetupAsk.NO_PHONE
-            return
-        }
-        val answer = CompletableDeferred<WatchSetupAnswer>()
-        waiting = answer
-        asked = true
         try {
-            send(node, WatchPaths.SETUP_REQUEST, ByteArray(0))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            waiting = null
-            _state.value = SetupAsk.NO_PHONE
-            return
+            val phone = try {
+                findPhone()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _state.value = SetupAsk.LINK_ERROR
+                return
+            }
+            if (phone == null) {
+                _state.value = SetupAsk.NO_PHONE
+                return
+            }
+            if (store && (phone.supportsSetup || currentNode != phone.id)) {
+                _state.value = if (phone.supportsSetup) SetupAsk.IDLE else SetupAsk.NEEDS_APP
+                currentNode = phone.id
+                return
+            }
+            currentNode = phone.id
+            if (store) {
+                _state.value = try {
+                    openPlay(phone.id)
+                    SetupAsk.PLAY_OPENED
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    SetupAsk.PLAY_FAILED
+                }
+                return
+            }
+            // A newly installed app may receive messages before its capability propagates.
+            // Never send settings, credentials or an account to an unconfirmed node.
+            val pending = Request(phone.id)
+            synchronized(this) { request = pending }
+            try {
+                send(phone.id, WatchPaths.SETUP_REQUEST, ByteArray(0))
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                synchronized(this) {
+                    if (request === pending) {
+                        request = null
+                        _state.value = if (phone.supportsSetup) SetupAsk.NO_PHONE else SetupAsk.NEEDS_APP
+                    }
+                }
+                return
+            }
+            val timeout = if (phone.supportsSetup) answerTimeoutMillis else minOf(3_000L, answerTimeoutMillis)
+            withTimeoutOrNull(timeout) { pending.reply.await() }
+            synchronized(this) {
+                if (request === pending) {
+                    // A confirmed phone can always use Settings. A missing or old app needs Play.
+                    _state.value = if (phone.supportsSetup) SetupAsk.OPEN_PHONE else SetupAsk.NEEDS_APP
+                }
+            }
+        } catch (e: CancellationException) {
+            synchronized(this) {
+                request = null
+                _state.value = if (store) SetupAsk.NEEDS_APP else SetupAsk.IDLE
+            }
+            throw e
+        } finally {
+            val checkAgain = synchronized(this) {
+                busy = false
+                refreshPending.also { refreshPending = false }
+            }
+            // The phone may have installed Aria while its Play listing was opening.
+            if (checkAgain) refresh()
         }
-        val got = withTimeoutOrNull(answerTimeoutMillis) { answer.await() }
-        if (waiting === answer) waiting = null
-        _state.value = stateFor(got ?: WatchSetupAnswer.OPEN_PHONE)
     }
 
-    /** The phone's answer; one that comes after the timeout still updates the screen. */
-    fun onAnswer(answer: WatchSetupAnswer) {
-        val pending = waiting
-        if (pending != null) {
-            pending.complete(answer)
-        } else if (asked) {
-            _state.value = stateFor(answer)
+    /** Accept one answer from the requested phone, including one that arrives after a timeout. */
+    @Synchronized
+    fun onAnswer(nodeId: String, answer: WatchSetupAnswer) {
+        val pending = request?.takeIf { it.node == nodeId } ?: return
+        revision++
+        request = null
+        _state.value = when (answer) {
+            WatchSetupAnswer.NOTIFIED -> SetupAsk.CHECK_PHONE
+            WatchSetupAnswer.OPEN_PHONE -> SetupAsk.OPEN_PHONE
         }
-    }
-
-    private fun stateFor(answer: WatchSetupAnswer) = when (answer) {
-        WatchSetupAnswer.NOTIFIED -> SetupAsk.CHECK_PHONE
-        WatchSetupAnswer.OPEN_PHONE -> SetupAsk.OPEN_PHONE
+        pending.reply.complete(Unit)
     }
 }
 
-/** The process-wide [WatchSetupAsker], over the Data Layer to the phone app (capability `aria_phone_app`). */
+/** One coordinator shared by the visible screen and the Data Layer service. */
 object WatchSetup {
     @Volatile
     private var instance: WatchSetupAsker? = null
 
+    /** A later sign-out starts a fresh setup, even if an old phone answers late. */
+    @Synchronized
+    fun paired() {
+        instance = null
+    }
+
     fun asker(context: Context): WatchSetupAsker {
-        val appContext = context.applicationContext
+        val app = context.applicationContext
         return instance ?: synchronized(this) {
             instance ?: WatchSetupAsker(
-                phoneNode = {
-                    withContext(Dispatchers.IO) {
-                        WatchPhoneLink.phoneNodeId(appContext)
-                    }
-                },
+                findPhone = { withContext(Dispatchers.IO) { WatchPhoneLink.findSetupPhone(app) } },
                 send = { node, path, bytes ->
-                    withContext(Dispatchers.IO) {
-                        WatchPhoneLink.send(appContext, node, path, bytes)
-                    }
+                    withContext(Dispatchers.IO) { WatchPhoneLink.send(app, node, path, bytes) }
                 },
+                openPlay = { node -> withContext(Dispatchers.IO) { WatchPhoneLink.openPhoneListing(app, node) } },
             ).also { instance = it }
         }
     }

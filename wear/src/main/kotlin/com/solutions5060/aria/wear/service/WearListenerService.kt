@@ -33,11 +33,14 @@ class WearListenerService : WearableListenerService() {
             return
         }
         if (event.path == WatchPaths.SETUP_REQUEST_RESULT) {
-            WatchSetupAnswer.fromBytes(event.data)?.let { WatchSetup.asker(this).onAnswer(it) }
+            WatchSetupAnswer.fromBytes(event.data)?.let { WatchSetup.asker(this).onAnswer(event.sourceNodeId, it) }
             return
         }
         if (event.path != WatchPaths.PAIR) return
-        handler { result -> reply(event.sourceNodeId, result) }.onPair(event.data)
+        handler { result ->
+            if (result.error == null) WatchSetup.paired()
+            reply(event.sourceNodeId, result)
+        }.onPair(event.data)
         WatchStatus.refresh(this)
     }
 

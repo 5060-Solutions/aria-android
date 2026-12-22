@@ -166,6 +166,7 @@ dependencies {
 
     // Data Layer (phone pairing), telecom, voice input, ongoing activity
     implementation(libs.play.services.wearable)
+    implementation(libs.wear.remote.interactions)
     implementation(libs.core.telecom)
     implementation(libs.wear.input)
     implementation(libs.wear.ongoing)
