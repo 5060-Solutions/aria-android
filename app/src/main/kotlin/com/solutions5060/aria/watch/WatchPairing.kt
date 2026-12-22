@@ -161,7 +161,13 @@ object WatchPairing {
     }
 
     @Volatile
-    private var autoSetupSettingInstance: WatchAutoSetupSetting? = null
+    private var autoSetupSettingInstance: PrefsWatchAutoSetupSetting? = null
+
+    /** A Data Layer event may have created the setting before phone restore finished. */
+    @Synchronized
+    internal fun reloadAutoSetupSetting() {
+        autoSetupSettingInstance?.reload()
+    }
 
     /** "Set up watches automatically" in Settings. */
     fun autoSetupSetting(context: Context): WatchAutoSetupSetting {

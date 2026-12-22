@@ -6,6 +6,8 @@ import com.solutions5060.aria.AppLanguage
 import com.solutions5060.aria.call.CodecOrder
 import com.solutions5060.aria.security.AppLock
 import com.solutions5060.aria.ui.theme.ThemeMode
+import com.solutions5060.aria.watch.PrefsWatchAutoSetupSetting
+import com.solutions5060.aria.watch.WatchPairing
 import org.json.JSONObject
 import java.io.File
 
@@ -43,6 +45,13 @@ internal class TransferPreferences private constructor(
         copy(EngineManager.PREFS_NAME, "calling")
         copy("aria_ui_prefs", "appearance")
         copy("voice_quality", "voice")
+        // A transfer can preserve an opt-out but must never enable a new watch
+        // against the user's choice on this phone.
+        if (options.opt(WATCH_AUTO_SETUP) == false) {
+            val prefs = context.getSharedPreferences(PrefsWatchAutoSetupSetting.FILE, Context.MODE_PRIVATE)
+            check(prefs.commitTransfer { putBoolean(PrefsWatchAutoSetupSetting.KEY, false) })
+            WatchPairing.reloadAutoSetupSetting()
+        }
     }
 
     companion object {
@@ -51,6 +60,7 @@ internal class TransferPreferences private constructor(
         private val calling = setOf("video_calls", "app_lock_enabled", "require_encryption")
         private val appearance = setOf("dynamic_color", "show_caller_verification")
         private val voice = setOf("light", "strong")
+        private const val WATCH_AUTO_SETUP = "watch_auto_setup"
 
         private fun filter(input: JSONObject, keys: Set<String>) = JSONObject().apply {
             for (key in keys) (input.opt(key) as? Boolean)?.let { put(key, it) }
@@ -77,6 +87,7 @@ internal class TransferPreferences private constructor(
                     (display.opt("theme_mode") as? String)?.let { put("theme_mode", ThemeMode.fromKey(it).key) }
                 })
                 .put("voice", filter(prefs.getJSONObject("voice"), voice))
+            if (prefs.opt(WATCH_AUTO_SETUP) == false) options.put(WATCH_AUTO_SETUP, false)
             return TransferPreferences(
                 id, lineUUID(root.optString("outbound")),
                 root.optString("language").takeIf { it in AppLanguage.TAGS }, options,
@@ -94,6 +105,9 @@ internal class TransferPreferences private constructor(
                 .put("calling", read(EngineManager.PREFS_NAME, calling + setOf("codec_order", "app_lock_timeout_secs")))
                 .put("appearance", read("aria_ui_prefs", appearance + "theme_mode"))
                 .put("voice", read("voice_quality", voice))
+            // Read one switch. The rest of this file identifies a particular watch.
+            val watch = context.getSharedPreferences(PrefsWatchAutoSetupSetting.FILE, Context.MODE_PRIVATE)
+            if (!watch.getBoolean(PrefsWatchAutoSetupSetting.KEY, true)) raw.put(WATCH_AUTO_SETUP, false)
             return parse(TransferPreferences(
                 id, local.getString("outbound", null), local.getString("language", null), raw,
                 local.getLong("revision", 0L),

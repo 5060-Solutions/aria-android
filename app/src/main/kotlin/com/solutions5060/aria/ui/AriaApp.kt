@@ -160,7 +160,7 @@ fun AriaApp() {
     // A setup link or explicit setup on this phone always wins over automatic transfer.
     var checking by rememberSaveable {
         mutableStateOf(fixture == null && pendingLink !is DeepLink.Provision &&
-            phase == AppPhase.SETUP && !manualSetup && AccountTransfer.canRestore(context))
+            phase == AppPhase.SETUP && !manualSetup && AccountTransfer.shouldCheck(context))
     }
     if (checking && pendingLink is DeepLink.Provision) {
         AccountTransfer.cancelAttempt(context)

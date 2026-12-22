@@ -66,7 +66,11 @@ class PrefsWatchAutoSetupSetting(private val prefs: SharedPreferences) : WatchAu
         _enabled.value = enabled
     }
 
-    private companion object {
+    internal fun reload() {
+        _enabled.value = prefs.getBoolean(KEY, true)
+    }
+
+    internal companion object {
         const val FILE = "aria_watch_pairing"
         const val KEY = "auto_setup"
     }
