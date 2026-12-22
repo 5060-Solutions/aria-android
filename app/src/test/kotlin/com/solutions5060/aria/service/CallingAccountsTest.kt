@@ -43,6 +43,22 @@ class CallingAccountsTest {
     }
 
     @Test
+    fun incomingLabelsAreShortStableAndDistinctAcrossAccounts() {
+        assertNull(CallingAccounts(listOf(primary)).incomingLabel(null))
+        assertNull(both.incomingLabel("removed"))
+        assertEquals("Line 1", both.incomingLabel(null))
+        assertEquals("Line 2", both.selecting(second.id).incomingLabel(second.id))
+        fun other(name: String, number: String = "2085") =
+            CallingAccounts(listOf(primary, second.copy(name = name, number = number)))
+        assertEquals("Support", other("Support").incomingLabel(second.id))
+        assertEquals("Support", other("Support", "1001").incomingLabel(second.id))
+        assertEquals("2085", other(" desk ").incomingLabel(second.id))
+        assertEquals("2085", other("2085@two.example").incomingLabel(second.id))
+        assertEquals("1001", other("Desk").incomingLabel(null))
+        assertEquals("1001@two.example", both.label(second.id))
+    }
+
+    @Test
     fun missingMalformedAndRemovedIdentifiersCannotRingAnotherLine() {
         val single = both.selecting(second.id).without(second.id)
         assertFalse(single.multiple)

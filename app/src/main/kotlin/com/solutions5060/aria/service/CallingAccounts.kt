@@ -1,5 +1,8 @@
 package com.solutions5060.aria.service
 
+import com.solutions5060.aria.R
+import com.solutions5060.aria.Txt
+import com.solutions5060.aria.call.IncomingCaller
 import com.solutions5060.aria.provisioning.ProvisioningCredentials
 import com.solutions5060.aria.provisioning.validateProvisioning
 import org.json.JSONArray
@@ -32,6 +35,19 @@ data class CallingAccounts(
     val multiple get() = lines.size > 1
     val outgoing get() = lines.firstOrNull { it.route == outboundId }
     fun label(route: String?): String? = if (multiple) lines.find { it.route == route }?.address else null
+
+    /** Use the saved order to distinguish otherwise identical lines, regardless of the selected outbound line. */
+    fun incomingLabel(route: String?): String? {
+        if (!multiple) return null
+        val index = lines.indexOfFirst { it.route == route }
+        val line = lines.getOrNull(index) ?: return null
+        val name = IncomingCaller(line.address, null).cleanName(line.name)
+        if (name != null && lines.none { it.id != line.id && it.name.trim().equals(name, true) }) return name
+        if (line.number.isNotBlank() && '@' !in line.number &&
+            lines.none { it.id != line.id && it.number == line.number }
+        ) return line.number
+        return Txt.get(R.string.line_ordinal, "Line %1\$d", index + 1)
+    }
 
     /** A legacy push is unambiguous only while there is just one account on the phone. */
     fun recipient(id: String?): CallingAccount? {

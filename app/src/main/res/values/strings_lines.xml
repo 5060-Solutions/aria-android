@@ -3,6 +3,7 @@
     <string name="line_accounts">Accounts</string>
     <string name="line_from">From %1$s</string>
     <string name="line_outgoing">Outgoing calls</string>
+    <string name="line_ordinal">Line %1$d</string>
     <string name="line_incoming">On %1$s</string>
     <string name="line_primary">Primary account</string>
     <string name="line_explainer">All connected lines can ring. Choose which line to use for new calls.</string>

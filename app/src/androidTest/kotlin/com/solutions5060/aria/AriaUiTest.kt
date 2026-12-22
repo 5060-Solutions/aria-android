@@ -304,7 +304,9 @@ class AriaUiTest {
     fun incomingCallIdentifiesTheReceivingLineEvenIfItIsNotSelected() {
         launch("incoming", lines = true)
         val other = Fixtures.phoneLines.value.lines.last()
-        compose.onNodeWithText(str(R.string.line_incoming, other.address)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.line_incoming, other.name)).assertIsDisplayed()
+        compose.onNodeWithText("1002").assertIsDisplayed()
+        compose.onNodeWithText("@", substring = true).assertDoesNotExist()
         assertNull(Fixtures.phoneLines.value.outboundId)
     }
 

@@ -3,6 +3,7 @@
     <string name="line_accounts">Comptes</string>
     <string name="line_from">Depuis %1$s</string>
     <string name="line_outgoing">Appels sortants</string>
+    <string name="line_ordinal">Ligne %1$d</string>
     <string name="line_incoming">Sur %1$s</string>
     <string name="line_primary">Compte principal</string>
     <string name="line_explainer">Toutes les lignes connectées peuvent sonner. Choisissez la ligne à utiliser pour vos appels.</string>

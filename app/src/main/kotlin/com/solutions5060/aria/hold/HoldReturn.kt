@@ -2,6 +2,7 @@ package com.solutions5060.aria.hold
 
 import com.solutions5060.aria.call.CallPhase
 import com.solutions5060.aria.call.CallUiState
+import com.solutions5060.aria.call.IncomingCaller
 
 /** The window after joining a hold-return call in which "Still on hold" is accepted (contract C2). */
 const val STILL_ON_HOLD_WINDOW_MS = 10_000L
@@ -9,7 +10,8 @@ const val STILL_ON_HOLD_WINDOW_MS = 10_000L
 /** What a hold-return call (the far party is back) shows, from the push alone: no socket or REST needed. */
 object HoldReturn {
     /** Who is back: the PBX's name for them, else the call's own display name. */
-    private fun who(call: CallUiState) = call.holdReturnName?.takeIf { it.isNotBlank() } ?: call.displayName
+    private fun who(call: CallUiState) =
+        IncomingCaller(call.remoteUri, call.remoteName).cleanName(call.holdReturnName) ?: call.displayName
 
     /**
      * Whether this ring is "They're back": a person answered (`human`), or the

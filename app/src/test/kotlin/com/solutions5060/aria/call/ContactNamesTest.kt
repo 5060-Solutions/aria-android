@@ -22,6 +22,37 @@ class ContactNamesTest {
     }
 
     @Test
+    fun aSipAddressIsNeverTheRingingOrOngoingLabel() {
+        val uri = "SIPS:1002@office.example:5061;transport=tls"
+        val base = CallUiState("k", "id", uri, null, CallDirection.INBOUND, CallPhase.INCOMING)
+        for (name in listOf(null, "", "1002", "sip:1002@office.example", "1002@office.example",
+            "<sip:1002@office.example>", "office.example:5061", "OFFICE.EXAMPLE")) {
+            val call = base.copy(remoteName = name)
+            assertEquals("1002", call.displayName)
+            assertEquals("1002", call.copy(phase = CallPhase.ACTIVE).displayName)
+            assertEquals("Ana", call.copy(contactName = "Ana").displayName)
+            assertEquals(uri, call.remoteUri)
+        }
+        assertEquals("Zoë", base.copy(remoteName = "\"Zoë\" <sip:1002@office.example>").displayName)
+        assertEquals("Marcus", IncomingCaller(uri, "1002@office.example").title(company = "Marcus"))
+        assertEquals("1002", IncomingCaller("tel:1002;phone-context=office.example", null).title())
+        assertEquals("1002", IncomingCaller("\"Ann\" <sip:1002@office.example>;tag=a", null).title())
+    }
+
+    @Test
+    fun withheldNumbersStayHiddenAndNamedCallersKeepTheDisplayNumber() {
+        for (caller in listOf(IncomingCaller("sip:anonymous@anonymous.invalid", null),
+            IncomingCaller("sip:101@office.example", "Private"), IncomingCaller("@office.example", null))) {
+            assertEquals("Unknown", caller.title("This contact should not show"))
+            assertNull(caller.formattedNumber)
+        }
+        val known = IncomingCaller("sip:+14155550142@office.example", "Ann")
+        assertEquals("Ann", known.title())
+        assertEquals("(415) 555-0142", known.formattedNumber)
+        assertEquals(known.formattedNumber, IncomingCaller("+14155550142@office.example", "+1 415 555 0142").title())
+    }
+
+    @Test
     fun theContactNameWinsOnScreen() {
         val base = CallUiState("k", "id", "sip:+15550100@pbx", "CALLER ID", CallDirection.INBOUND, CallPhase.INCOMING)
         assertEquals("CALLER ID", base.displayName)

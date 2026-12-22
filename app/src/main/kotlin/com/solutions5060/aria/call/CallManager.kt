@@ -145,7 +145,9 @@ data class CallUiState(
 ) {
     /** The contact's name, else the company directory's, else the name the network sent, else the user part of the URI. */
     val displayName: String
-        get() = contactName?.takeIf { it.isNotBlank() }
+        get() = if (direction == CallDirection.INBOUND) {
+            IncomingCaller(remoteUri, remoteName).title(contactName, company?.displayName)
+        } else contactName?.takeIf { it.isNotBlank() }
             ?: company?.displayName?.takeIf { it.isNotBlank() }
             ?: remoteName?.takeIf { it.isNotBlank() }
             ?: remoteUri.removePrefix("sip:").substringBefore("@")
@@ -1270,11 +1272,16 @@ object CallManager {
         } else {
             null
         }
+        val call = rec.toUiState()
+        val title = label ?: call.displayName
+        val number = IncomingCaller(call.remoteUri, call.remoteName).formattedNumber
+            ?.takeIf { label == null && it != title }
         IncomingCallNotifier.show(
-            appContext, rec.key, label ?: rec.displayName(), rec.callToken ?: "", waiting,
+            appContext, rec.key, title, rec.callToken ?: "", waiting,
             verification = badge?.let { CallerBadges.label(it) },
             photo = photo,
-            text = listOfNotNull(comingBack, PhoneLines.accounts.value.label(rec.lineId)).joinToString(" · ").ifEmpty { null },
+            text = listOfNotNull(comingBack ?: number, IncomingCaller.receiving(call.lineLabel))
+                .joinToString(" · ").ifEmpty { null },
         )
     }
 
@@ -2160,7 +2167,8 @@ object CallManager {
     private fun CallRecord.toUiState() = CallUiState(
         key = key,
         lineId = lineId,
-        lineLabel = PhoneLines.accounts.value.label(lineId),
+        lineLabel = if (direction == CallDirection.INBOUND) PhoneLines.accounts.value.incomingLabel(lineId)
+            else PhoneLines.accounts.value.label(lineId),
         callId = callId,
         remoteUri = remoteUri,
         remoteName = remoteName,

@@ -90,7 +90,10 @@ object Fixtures {
         phoneLines.value = if (set.multipleLines) FixtureData.phoneLines else com.solutions5060.aria.service.CallingAccounts()
         CallManager.showFixtureCalls(if (set.multipleLines) set.calls.map {
             val second = FixtureData.phoneLines.lines.last()
-            it.copy(lineId = second.id, lineLabel = second.address)
+            if (it.direction == CallDirection.INBOUND) {
+                it.copy(lineId = second.id, lineLabel = phoneLines.value.incomingLabel(second.id),
+                    remoteUri = "sip:1002@office.example:5061;transport=tls", remoteName = "1002@office.example")
+            } else it.copy(lineId = second.id, lineLabel = second.address)
         } else set.calls)
         FakeHoldApi.reset()
         HoldForMeCoordinator.installFixture(
