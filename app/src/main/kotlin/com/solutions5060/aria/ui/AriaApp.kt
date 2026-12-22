@@ -55,9 +55,13 @@ import com.solutions5060.aria.ui.setup.SetupLinkScreen
 import com.solutions5060.aria.security.SecurePrefs
 import com.solutions5060.aria.service.AccountSetup
 import com.solutions5060.aria.service.AccountTransfer
+import com.solutions5060.aria.service.NetworkSnapshot
+import com.solutions5060.aria.service.NetworkStatus
 import com.solutions5060.aria.service.RestoreOutcome
 import com.solutions5060.aria.service.EngineManager
 import com.solutions5060.aria.messaging.from
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.solutions5060.aria.service.SipEngineHolder
 import com.solutions5060.aria.service.ConnectionStatus
@@ -304,8 +308,20 @@ fun AriaApp() {
 
 @Composable
 internal fun RestoringAccounts(
-    onRetry: (() -> Unit)? = null, needsLock: Boolean = false, onManual: () -> Unit,
+    onRetry: (() -> Unit)? = null,
+    needsLock: Boolean = false,
+    network: StateFlow<NetworkSnapshot> = NetworkStatus.state,
+    onManual: () -> Unit,
 ) {
+    if (onRetry != null && !needsLock) {
+        // Only a real reconnect triggers a retry. A rejected or busy server
+        // on a healthy connection must never leave the user in a retry loop.
+        LaunchedEffect(network) {
+            network.first { !it.online || it.validated == false }
+            network.first { it.online && it.validated != false }
+            onRetry()
+        }
+    }
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

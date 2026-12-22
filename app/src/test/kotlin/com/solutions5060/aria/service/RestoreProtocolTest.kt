@@ -214,6 +214,9 @@ class RestoreProtocolTest {
         val result = runCatching { RestoreProtocol(keys, offline).retrieve(keyId) }
         assertTrue(result.exceptionOrNull() is java.io.IOException)
         assertTrue(keys.signatures.isEmpty())
+        var keyFound = false
+        val keyOnly = runCatching { RestoreProtocol(keys, offline).retrieve(null) { keyFound = true } }
+        assertTrue(keyFound && keyOnly.isFailure)
         assertEquals(2, RestoreProtocol(keys, working).retrieve(keyId).lines.size)
     }
 
@@ -259,7 +262,9 @@ class RestoreProtocolTest {
     @Test fun missingKeyDoesNotContactTheServiceOnAnEmptyInstall() = runTest {
         val server = Server()
         val keys = Keys().also { it.absent = true }
-        assertTrue(runCatching { RestoreProtocol(keys, server).retrieve(null) }.isFailure)
+        var keyFound = false
+        assertTrue(runCatching { RestoreProtocol(keys, server).retrieve(null) { keyFound = true } }.isFailure)
+        assertFalse(keyFound)
         assertTrue(server.bodies.isEmpty())
     }
 

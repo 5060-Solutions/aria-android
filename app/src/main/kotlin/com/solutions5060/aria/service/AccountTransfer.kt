@@ -43,6 +43,7 @@ internal object AccountTransfer {
     private val serial = Mutex()
     private val scheduled = AtomicBoolean(false)
     @Volatile private var epoch = 0L
+    @Volatile private var discoveredAt = -1L
     @Volatile private var supported: Boolean? = null
     private var preferencesChanged: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
@@ -69,7 +70,7 @@ internal object AccountTransfer {
     }
 
     fun allowOneNetworkRetry(context: Context): Boolean = synchronized(AccountSetup) {
-        canRestore(context) && TransferPreferences.read(context) != null &&
+        canRestore(context) && previousSetup(context) &&
             local(context).commitTransfer { putBoolean(RETRY, true) }
     }
 
@@ -84,9 +85,14 @@ internal object AccountTransfer {
         !local(context).getBoolean("signedOut", false) && !local(context).getBoolean("manual", false) &&
         !needsClear(context) && !AccountSetup.provisioned(context)
 
-    /** A normal clean install has no marker and goes straight to ordinary setup. */
+    // Google can transfer just the key. Once it has been found locally,
+    // a network outage should offer the same recovery as an app-data restore.
+    // The marker alone never authenticates a user. A fresh install has neither.
+    private fun previousSetup(context: Context) =
+        discoveredAt == epoch || TransferPreferences.read(context) != null
+
     suspend fun hasPreviousSetup(context: Context) = withContext(Dispatchers.IO) {
-        canRestore(context) && TransferPreferences.read(context) != null
+        canRestore(context) && previousSetup(context)
     }
 
     /** Successful background restore persists the language choice for the first real activity. */
@@ -110,7 +116,7 @@ internal object AccountTransfer {
                 if (retry && !awaitingNetwork(context)) return@withLock RestoreOutcome.NOT_RESTORED
                 val marker = TransferPreferences.read(context)
                 val accounts = try {
-                    protocol(context).retrieve(marker?.keyId)
+                    protocol(context).retrieve(marker?.keyId) { discoveredAt = first }
                 } catch (_: UnknownRestoreKey) {
                     currentCoroutineContext().ensureActive()
                     synchronized(AccountSetup) {

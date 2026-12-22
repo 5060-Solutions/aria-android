@@ -14,7 +14,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.solutions5060.aria.service.NetworkSnapshot
 import com.solutions5060.aria.service.TransferStatus
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.solutions5060.aria.ui.RestoringAccounts
 import com.solutions5060.aria.ui.settings.TransferSetting
 import com.solutions5060.aria.ui.theme.AriaTheme
@@ -38,6 +40,23 @@ class PhoneTransferTest {
         rule.onNodeWithText(context.getString(R.string.transfer_security_settings)).performClick()
         rule.onNodeWithTag("transfer_manual").performClick()
         rule.runOnIdle { assertTrue(security && manual) }
+    }
+
+    @Test fun restoreRetriesOnceWhenTheNewPhoneGetsOnline() {
+        val network = MutableStateFlow(NetworkSnapshot(online = false))
+        val attempts = java.util.concurrent.atomic.AtomicInteger()
+        rule.setContent { AriaTheme {
+            RestoringAccounts(onRetry = { attempts.incrementAndGet() }, network = network) {}
+        } }
+        rule.runOnIdle { assertTrue(attempts.get() == 0) }
+        network.value = NetworkSnapshot(online = true, validated = false)
+        rule.runOnIdle { assertTrue(attempts.get() == 0) }
+        network.value = NetworkSnapshot(online = true, validated = true)
+        rule.waitUntil(5_000) { attempts.get() == 1 }
+        network.value = NetworkSnapshot(online = false)
+        rule.waitForIdle()
+        network.value = NetworkSnapshot(online = true, validated = true)
+        rule.runOnIdle { assertTrue(attempts.get() == 1) }
     }
 
     @Test fun slowRestoreCanBeSkippedForManualSetup() {

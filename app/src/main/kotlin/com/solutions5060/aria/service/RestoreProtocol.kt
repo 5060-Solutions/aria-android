@@ -126,8 +126,13 @@ internal class RestoreProtocol(private val keys: RestoreKeys, private val server
         }.getOrNull()
     }
 
-    suspend fun retrieve(hint: String?): RestoredAccounts {
-        val id = hint?.takeIf(::validRestoreId) ?: return retrieveOnce(discover())
+    suspend fun retrieve(hint: String?, onKeyFound: () -> Unit = {}): RestoredAccounts {
+        val id = hint?.takeIf(::validRestoreId)
+        if (id == null) {
+            val current = discover()
+            onKeyFound()
+            return retrieveOnce(current)
+        }
         return try {
             retrieveOnce(id, allowNewerKey = true)
         } catch (e: UnknownRestoreKey) {
