@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transfer_title">Auf neuem Smartphone wiederherstellen</string>
+    <string name="transfer_checking">Aria-Konten werden gesucht…</string>
+    <string name="transfer_retry">Aria konnte deine Konten nicht wiederherstellen. Prüfe deine Verbindung und versuche es erneut oder melde dich manuell an.</string>
+    <string name="transfer_lock_needed">Die App-Sperre war aktiviert. Richte auf diesem Telefon eine Displaysperre ein, um deine Aria-Konten wiederherzustellen.</string>
+    <string name="transfer_security_settings">Sicherheitseinstellungen öffnen</string>
+    <string name="transfer_manual">Manuell einrichten</string>
+    <string name="transfer_removing">Auf diesem Telefon deaktiviert. Stelle eine Internetverbindung her, um den Schlüssel zu entfernen.</string>
+    <string name="transfer_off">Bei einem Gerätewechsel erneut anmelden.</string>
+    <string name="transfer_waiting">Die Leitungen werden für die Android-Übertragung vorbereitet.</string>
+    <string name="transfer_cloud">Leitungen per verschlüsselter Google-Sicherung oder direkt von einem Smartphone übertragen.</string>
+    <string name="transfer_nearby">Nur die direkte Übertragung ist möglich. Die verschlüsselte Google-Sicherung ist nicht verfügbar.</string>
+    <string name="transfer_partial">Nur unterstützte Aria-Leitungen werden übertragen. Für andere Konten ist eine erneute Anmeldung nötig.</string>
+    <string name="transfer_unavailable">Die Übertragung ist noch nicht bereit. Aria versucht es beim nächsten Öffnen der App erneut.</string>
+    <string name="transfer_search">Sicherung Übertragung Konten neues Telefon wiederherstellen</string>
+</resources>

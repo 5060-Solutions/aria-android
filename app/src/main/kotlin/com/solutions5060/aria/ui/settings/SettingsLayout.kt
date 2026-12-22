@@ -22,6 +22,7 @@ enum class SettingsRow {
     LAST_ERROR,
     SERVER,
     CONNECT_OR_SCAN,
+    ACCOUNT_TRANSFER,
     DO_NOT_DISTURB,
     FORWARDING,
     CALL_HANDOFF,
@@ -61,6 +62,7 @@ data class SettingsInputs(
     /** The PBX serves the company directory, so the user's photo can be set. */
     val directoryAvailable: Boolean = false,
     val multipleAccounts: Boolean = false,
+    val transferAvailable: Boolean = false,
 )
 
 object SettingsLayout {
@@ -74,6 +76,7 @@ object SettingsLayout {
                 if (photo && !inputs.multipleAccounts) add(SettingsRow.YOUR_PHOTO)
                 if (inputs.hasError) add(SettingsRow.LAST_ERROR)
                 add(SettingsRow.CONNECT_OR_SCAN)
+                if (inputs.signedIn && inputs.transferAvailable) add(SettingsRow.ACCOUNT_TRANSFER)
                 if (photo && inputs.multipleAccounts) add(SettingsRow.YOUR_PHOTO)
                 if (inputs.signedIn) add(SettingsRow.SERVER)
                 if (inputs.signedIn) add(SettingsRow.SIGN_OUT)

@@ -25,7 +25,12 @@ import kotlinx.coroutines.launch
 import uniffi.aria_mobile.initRuntime
 import uniffi.aria_mobile.shutdownRuntime
 
-class AriaApplication : Application() {
+class AriaApplication : Application(), androidx.work.Configuration.Provider {
+    override val workManagerConfiguration: androidx.work.Configuration
+        get() = androidx.work.Configuration.Builder()
+            .setJobSchedulerJobIdRange(0, com.solutions5060.aria.service.RestoreRegistrationJob.JOB_ID - 1)
+            .build()
+
 
     companion object {
         /**

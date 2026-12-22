@@ -1,22 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    Android 12+ ignores allowBackup="false" for device-to-device transfer.
-    Credentials are bound to this device's keystore and its push registration,
-    so nothing is copied to the cloud or to a new phone; the user signs in again.
--->
+<!-- An include makes the list exclusive. Credentials stay in Credential Manager
+     and the local keystore. The marker alone cannot sign into any account. -->
 <data-extraction-rules>
-    <cloud-backup>
-        <exclude domain="root" />
-        <exclude domain="file" />
-        <exclude domain="database" />
-        <exclude domain="sharedpref" />
-        <exclude domain="external" />
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include domain="file" path="aria-transfer.json" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="root" />
-        <exclude domain="file" />
-        <exclude domain="database" />
-        <exclude domain="sharedpref" />
-        <exclude domain="external" />
+        <include domain="file" path="aria-transfer.json" />
     </device-transfer>
 </data-extraction-rules>

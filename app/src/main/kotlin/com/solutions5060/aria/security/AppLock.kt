@@ -71,6 +71,11 @@ class AppLock(
 
     val isLocked: Boolean get() = _locked.value
 
+    /** Foreground transfer may load the setting after the activity attached. */
+    internal fun lockIfEnabled() {
+        if (settings.enabled) _locked.value = true
+    }
+
     val isEnabled: Boolean get() = settings.enabled
 
     /** Whether [route] is hidden right now. */

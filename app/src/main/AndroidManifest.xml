@@ -40,7 +40,10 @@
 
     <application
         android:name=".AriaApplication"
-        android:allowBackup="false"
+        android:allowBackup="true"
+        android:backupAgent=".service.PhoneBackupAgent"
+        android:fullBackupOnly="true"
+        android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -51,6 +54,24 @@
         android:theme="@style/Theme.Aria"
         android:resizeableActivity="true"
         android:usesCleartextTraffic="false">
+
+        <!-- Keep the restore job separate from WorkManager's removal jobs.
+             The system may run the backup agent before app providers exist. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
+        <service
+            android:name=".service.RestoreRegistrationJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- Stores the in-app language choice below Android 13 (AppCompat per-app locales). -->
         <service

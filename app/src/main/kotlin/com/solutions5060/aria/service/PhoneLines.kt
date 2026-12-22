@@ -22,7 +22,7 @@ enum class AddLineResult { ADDED, ALREADY_ADDED, SIGN_IN_REQUIRED, PUSH_REQUIRED
  * A null route represents the signed-in account, including on existing single-line installations.
  */
 object PhoneLines {
-    private const val KEY = "additional_calling_accounts_v1"
+    internal const val KEY = "additional_calling_accounts_v1"
     private val state = MutableStateFlow(CallingAccounts())
     val accounts = state.asStateFlow()
     val displayedAccounts: kotlinx.coroutines.flow.StateFlow<CallingAccounts>
@@ -47,8 +47,12 @@ object PhoneLines {
     @Synchronized
     fun restore(context: Application) {
         app = context
-        primary = readPrimary(app)
-        val owner = primary?.id ?: return
+        val account = readPrimary(app) ?: return
+        // Foreground setup can win a race with the post-backup registration job.
+        // Never create a second engine for an already loaded account.
+        if (primary?.id == account.id) return
+        primary = account
+        val owner = account.id
         val saved = SavedCallingAccounts.load(owner, SecurePrefs.getString(app, KEY))
         selected = saved.selected
         saved.extra.forEach { extra[it.id] = AdditionalLine(app, it, ::changed) }
@@ -78,6 +82,7 @@ object PhoneLines {
         val owner = primary?.id ?: return
         if (extra.isEmpty()) SecurePrefs.remove(app, KEY)
         else SecurePrefs.putString(app, KEY, SavedCallingAccounts(extra.values.map { it.saved }, selected).encode(owner))
+        AccountTransfer.changed(app)
     }
 
     @Synchronized
@@ -190,6 +195,11 @@ object PhoneLines {
         SecurePrefs.remove(app, KEY)
         publish()
     }
+
+    /** Read one owner and all of its additional lines in a single snapshot. */
+    @Synchronized
+    internal fun forTransfer(owner: String): List<LineCredentials>? =
+        if (primary?.id == owner) extra.values.map { it.saved } else null
 
     @Synchronized private fun sessions() = extra.values.toList()
     @Synchronized internal fun session(id: String) = extra[id]

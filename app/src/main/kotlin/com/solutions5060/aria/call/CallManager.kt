@@ -145,7 +145,9 @@ data class CallUiState(
 ) {
     /** The contact's name, else the company directory's, else the name the network sent, else the user part of the URI. */
     val displayName: String
-        get() = contactName?.takeIf { it.isNotBlank() }
+        get() = if (direction == CallDirection.INBOUND) {
+            IncomingCaller(remoteUri, remoteName).title(contactName, company?.displayName)
+        } else contactName?.takeIf { it.isNotBlank() }
             ?: company?.displayName?.takeIf { it.isNotBlank() }
             ?: remoteName?.takeIf { it.isNotBlank() }
             ?: remoteUri.removePrefix("sip:").substringBefore("@")
@@ -1219,10 +1221,13 @@ object CallManager {
         // The engine names an offered call after its token, so a caller who
         // hangs up before we answer can be matched before accept.
         if (token.isNotEmpty()) rec.callId = "incoming-$token"
-        // Before the incoming-call notification is posted, so it shows the name.
-        rec.contactName = ContactNames.nameFor(appContext, callerUri)
-        // The originate ring comes from the PBX, not from a colleague.
-        if (rec.originateTo == null && rec.lineId == null) rec.company = com.solutions5060.aria.directory.CompanyDirectory.match(appContext, callerUri)
+        // Respect withheld numbers before a directory match can reveal a name or photo.
+        IncomingCaller(callerUri, callerName).number?.let { number ->
+            rec.contactName = ContactNames.nameFor(appContext, number)
+            if (rec.originateTo == null && rec.lineId == null) {
+                rec.company = com.solutions5060.aria.directory.CompanyDirectory.match(appContext, number)
+            }
+        }
         // The PBX's own display text for this ring is not the far party's name: the far party is the number
         // being called, which the title shows as "Your call to …".
         rec.originateTo?.let { rec.remoteName = com.solutions5060.aria.originate.OriginateCall.shownNumber(it) }
@@ -1270,11 +1275,16 @@ object CallManager {
         } else {
             null
         }
+        val call = rec.toUiState()
+        val title = label ?: call.displayName
+        val number = IncomingCaller(call.remoteUri, call.remoteName).formattedNumber
+            ?.takeIf { label == null && it != title }
         IncomingCallNotifier.show(
-            appContext, rec.key, label ?: rec.displayName(), rec.callToken ?: "", waiting,
+            appContext, rec.key, title, rec.callToken ?: "", waiting,
             verification = badge?.let { CallerBadges.label(it) },
             photo = photo,
-            text = listOfNotNull(comingBack, PhoneLines.accounts.value.label(rec.lineId)).joinToString(" · ").ifEmpty { null },
+            text = listOfNotNull(comingBack ?: number, IncomingCaller.receiving(call.lineLabel))
+                .joinToString(" · ").ifEmpty { null },
         )
     }
 
@@ -2160,7 +2170,8 @@ object CallManager {
     private fun CallRecord.toUiState() = CallUiState(
         key = key,
         lineId = lineId,
-        lineLabel = PhoneLines.accounts.value.label(lineId),
+        lineLabel = if (direction == CallDirection.INBOUND) PhoneLines.accounts.value.incomingLabel(lineId)
+            else PhoneLines.accounts.value.label(lineId),
         callId = callId,
         remoteUri = remoteUri,
         remoteName = remoteName,

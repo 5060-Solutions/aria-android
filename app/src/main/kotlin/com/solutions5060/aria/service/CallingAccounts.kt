@@ -1,5 +1,8 @@
 package com.solutions5060.aria.service
 
+import com.solutions5060.aria.R
+import com.solutions5060.aria.Txt
+import com.solutions5060.aria.call.IncomingCaller
 import com.solutions5060.aria.provisioning.ProvisioningCredentials
 import com.solutions5060.aria.provisioning.validateProvisioning
 import org.json.JSONArray
@@ -33,6 +36,19 @@ data class CallingAccounts(
     val outgoing get() = lines.firstOrNull { it.route == outboundId }
     fun label(route: String?): String? = if (multiple) lines.find { it.route == route }?.address else null
 
+    /** Use the saved order to distinguish otherwise identical lines, regardless of the selected outbound line. */
+    fun incomingLabel(route: String?): String? {
+        if (!multiple) return null
+        val index = lines.indexOfFirst { it.route == route }
+        val line = lines.getOrNull(index) ?: return null
+        val name = IncomingCaller(line.address, null).cleanName(line.name)
+        if (name != null && lines.none { it.id != line.id && it.name.trim().equals(name, true) }) return name
+        if (line.number.isNotBlank() && '@' !in line.number &&
+            lines.none { it.id != line.id && it.number == line.number }
+        ) return line.number
+        return Txt.get(R.string.line_ordinal, "Line %1\$d", index + 1)
+    }
+
     /** A legacy push is unambiguous only while there is just one account on the phone. */
     fun recipient(id: String?): CallingAccount? {
         if (id == null) return lines.singleOrNull()?.takeIf { it.primary }
@@ -63,6 +79,8 @@ internal data class LineCredentials(
     val gatewayDeviceId: String = "",
     val push: String = "",
     val tenantId: String,
+    /** Freshly restored on this phone, waiting for its own PBX and gateway registrations. */
+    val restoring: Boolean = false,
 ) {
     override fun toString() = "LineCredentials(redacted)"
 
@@ -93,6 +111,7 @@ internal data class LineCredentials(
         put("token", token)
         put("gatewayDevice", gatewayDeviceId)
         put("push", push)
+        if (restoring) put("restoring", true)
     }
 
     companion object {
@@ -103,12 +122,19 @@ internal data class LineCredentials(
                 getString("api"), getString("tenant"),
             )
             require(validateProvisioning(config) == null && config.password.isNotEmpty())
-            require(getString("tenantId").isNotBlank() && getString("device").isNotBlank() && getString("token").isNotBlank())
+            val restoring = optBoolean("restoring", false)
+            require(getString("tenantId").isNotBlank())
+            if (restoring) {
+                require(config.apiUrl == com.solutions5060.aria.provisioning.DEFAULT_API_URL)
+                require(lineUUID(getString("tenantId")) != null && getString("gatewayDevice").isEmpty())
+            } else {
+                require(getString("device").isNotBlank() && getString("token").isNotBlank())
+            }
             callingGateway(getString("gateway"))
             LineCredentials(
                 requireNotNull(lineUUID(getString("id"))), config, getString("jwt"),
                 getString("device"), getString("gateway"), getString("token"),
-                getString("gatewayDevice"), getString("push"), getString("tenantId"),
+                getString("gatewayDevice"), getString("push"), getString("tenantId"), restoring,
             )
         }
     }

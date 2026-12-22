@@ -46,7 +46,8 @@ import com.solutions5060.aria.provisioning.defaultSipPort
 import com.solutions5060.aria.security.SecurePrefs
 import com.solutions5060.aria.security.SensitiveClipboard
 import com.solutions5060.aria.service.EngineManager
-import com.solutions5060.aria.service.PbxApiClient
+import com.solutions5060.aria.service.AccountTransfer
+import com.solutions5060.aria.service.TransferStatus
 import com.solutions5060.aria.ui.SecureWindow
 import com.solutions5060.aria.ui.components.AriaButton
 import com.solutions5060.aria.ui.components.AriaButtonStyle
@@ -194,16 +195,7 @@ fun SettingsScreen(
                 TextButton(
                     onClick = {
                         showSignOutDialog = false
-                        val savedJwt = jwt
-                        val savedDeviceId = deviceId
-                        val savedApiUrl = apiUrl
-                        if (savedJwt != null && savedDeviceId != null && savedApiUrl.isNotEmpty()) {
-                            Thread {
-                                try {
-                                    PbxApiClient(savedApiUrl).unregisterDevice(savedJwt, savedDeviceId)
-                                } catch (_: Exception) { }
-                            }.start()
-                        }
+                        if (fixture == null) EngineManager.retirePrimary(context)
                         // By the gateway's own id for this device, off the main thread.
                         com.solutions5060.aria.service.EngineManager.unregisterFromGateway(context)
                         onSignOut()
@@ -253,6 +245,8 @@ fun SettingsScreen(
             hasExtensionId = extensionId != null,
             directoryAvailable = photoSupported,
             multipleAccounts = accounts.multiple,
+            transferAvailable = if (fixture == null) AccountTransfer.showInSettings(context)
+                else com.solutions5060.aria.fixtures.Fixtures.current?.transfer == true,
         ),
     )
 
@@ -333,6 +327,15 @@ fun SettingsScreen(
                     )
                 }
                 CallingAccountsSection(accounts, status, onAdd = { addingAccount = true })
+            }
+            SettingsRow.ACCOUNT_TRANSFER -> {
+                if (fixture != null) {
+                    var example by remember { mutableStateOf(true) }
+                    TransferSetting(if (example) TransferStatus.CLOUD else TransferStatus.OFF) { example = it }
+                } else {
+                    val transfer by AccountTransfer.status.collectAsState()
+                    TransferSetting(transfer) { AccountTransfer.setEnabled(context, it) }
+                }
             }
             SettingsRow.DO_NOT_DISTURB -> DoNotDisturbRow(selfService)
             SettingsRow.FORWARDING -> ForwardingRow(selfService, onOpenForwarding)

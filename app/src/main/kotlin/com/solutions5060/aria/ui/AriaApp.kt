@@ -1,5 +1,8 @@
 package com.solutions5060.aria.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -50,8 +53,15 @@ import com.solutions5060.aria.ui.settings.AddAccountProgress
 import com.solutions5060.aria.ui.setup.ManualSetupScreen
 import com.solutions5060.aria.ui.setup.SetupLinkScreen
 import com.solutions5060.aria.security.SecurePrefs
+import com.solutions5060.aria.service.AccountSetup
+import com.solutions5060.aria.service.AccountTransfer
+import com.solutions5060.aria.service.NetworkSnapshot
+import com.solutions5060.aria.service.NetworkStatus
+import com.solutions5060.aria.service.RestoreOutcome
 import com.solutions5060.aria.service.EngineManager
 import com.solutions5060.aria.messaging.from
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.solutions5060.aria.service.SipEngineHolder
 import com.solutions5060.aria.service.ConnectionStatus
@@ -81,13 +91,8 @@ private const val TAG = "AriaApp"
 const val DIAL_LINK_CONFIRM_TAG = "dial_link_confirm"
 private const val PREFS_NAME = "aria_prefs"
 private const val KEY_SIP_USERNAME = "sip_username"
-private const val KEY_SIP_PASSWORD = "sip_password"
 private const val KEY_SIP_DOMAIN = "sip_domain"
-private const val KEY_SIP_REGISTRAR = "sip_registrar"
 private const val KEY_SIP_DISPLAY_NAME = "sip_display_name"
-private const val KEY_SIP_TRANSPORT = "sip_transport"
-private const val KEY_SIP_PORT = "sip_port"
-private const val KEY_API_URL = "api_url"
 
 private enum class AppPhase {
     SETUP,
@@ -115,27 +120,13 @@ fun AriaApp() {
 
     // Saves an account from any setup path (QR, setup link, manual) the same way.
     fun saveCredentials(creds: ProvisioningCredentials) {
-        // SIP domain = tenant domain (used in From/To headers for auth)
-        // SIP registrar = server address (where to send REGISTER)
-        prefs.edit()
-            .putString(KEY_SIP_USERNAME, creds.username)
-            .putString(KEY_SIP_DOMAIN, creds.tenantDomain.ifEmpty { creds.server })
-            .putString(KEY_SIP_REGISTRAR, creds.server)
-            .putString(KEY_SIP_DISPLAY_NAME, creds.displayName)
-            .putString(KEY_SIP_TRANSPORT, creds.transport)
-            .putString(KEY_SIP_PORT, creds.port.toString())
-            .putString(KEY_API_URL, creds.apiUrl)
-            .putString("tenant_domain", creds.tenantDomain)
-            .putString("voicemail_access", creds.voicemail)
-            .apply()
-        // SIP password is sensitive — store it encrypted.
-        SecurePrefs.putString(context, KEY_SIP_PASSWORD, creds.password)
-        PhoneLines.primaryChanged(context)
+        AccountSetup.manual(context, creds)
     }
 
     fun clearAccount() {
         // First, while the JWT is still here: the watch goes with the account,
         // along with any extra calling lines.
+        AccountTransfer.signOut(context)
         PhoneLines.signOut()
         com.solutions5060.aria.watch.WatchPairing.signOut(context)
         prefs.edit().clear().apply()
@@ -166,6 +157,15 @@ fun AriaApp() {
     val pendingLink by DeepLinks.pending.collectAsState()
     val callNow by CallManager.state.collectAsState()
     var adding by remember { mutableStateOf<ProvisioningCredentials?>(null) }
+    // A setup link or explicit setup on this phone always wins over automatic transfer.
+    var checking by rememberSaveable {
+        mutableStateOf(fixture == null && pendingLink !is DeepLink.Provision &&
+            phase == AppPhase.SETUP && !manualSetup && AccountTransfer.canRestore(context))
+    }
+    if (checking && pendingLink is DeepLink.Provision) {
+        AccountTransfer.cancelAttempt(context)
+        checking = false
+    }
 
     // Keep MainApp and its current call alive. A signed-in setup link always adds a line.
     if (callNow == null) (pendingLink as? DeepLink.Provision)?.let { link ->
@@ -220,6 +220,51 @@ fun AriaApp() {
         return
     }
 
+    if (checking) {
+        fun finishCheck() {
+            checking = false
+            if (AccountSetup.provisioned(context)) {
+                com.solutions5060.aria.security.AppLock.get(context).lockIfEnabled()
+                com.solutions5060.aria.ui.theme.UiPreferences.reload(context)
+                PhoneLines.restore(context.applicationContext as android.app.Application)
+                phase = AppPhase.MAIN
+                AccountTransfer.applyLanguage(context)
+            }
+        }
+        var retry by rememberSaveable { mutableStateOf(false) }
+        var needsLock by rememberSaveable { mutableStateOf(false) }
+        if (retry) {
+            val security = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+                retry = false
+            }
+            RestoringAccounts(needsLock = needsLock, onRetry = {
+                if (needsLock) {
+                    try {
+                        security.launch(android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        retry = false
+                    }
+                } else retry = false
+            }) {
+                AccountTransfer.cancelAttempt(context)
+                finishCheck()
+            }
+        } else {
+            LaunchedEffect(Unit) {
+                val app = context.applicationContext
+                val saved = kotlinx.coroutines.withTimeoutOrNull(12_000) { AccountTransfer.restore(app) }
+                needsLock = saved == RestoreOutcome.NEEDS_LOCK
+                if (needsLock || (saved != RestoreOutcome.SAVED && AccountTransfer.hasPreviousSetup(app))) retry = true
+                else finishCheck()
+            }
+            RestoringAccounts {
+                AccountTransfer.cancelAttempt(context)
+                finishCheck()
+            }
+        }
+        return
+    }
+
     when (phase) {
         AppPhase.SETUP -> {
             if (manualSetup) {
@@ -257,6 +302,46 @@ fun AriaApp() {
                     phase = AppPhase.SETUP
                 },
             )
+        }
+    }
+}
+
+@Composable
+internal fun RestoringAccounts(
+    onRetry: (() -> Unit)? = null,
+    needsLock: Boolean = false,
+    network: StateFlow<NetworkSnapshot> = NetworkStatus.state,
+    onManual: () -> Unit,
+) {
+    if (onRetry != null && !needsLock) {
+        // Only a real reconnect triggers a retry. A rejected or busy server
+        // on a healthy connection must never leave the user in a retry loop.
+        LaunchedEffect(network) {
+            network.first { !it.online || it.validated == false }
+            network.first { it.online && it.validated != false }
+            onRetry()
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    ) {
+        if (onRetry == null) {
+            CircularProgressIndicator()
+            Text(stringResource(R.string.transfer_checking), style = MaterialTheme.typography.titleMedium)
+        } else {
+            Text(
+                stringResource(if (needsLock) R.string.transfer_lock_needed else R.string.transfer_retry),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Button(onClick = onRetry, modifier = Modifier.testTag("transfer_retry")) {
+                Text(stringResource(if (needsLock) R.string.transfer_security_settings else R.string.action_retry))
+            }
+        }
+        TextButton(onClick = onManual, modifier = Modifier.testTag("transfer_manual")) {
+            Text(stringResource(R.string.transfer_manual))
         }
     }
 }

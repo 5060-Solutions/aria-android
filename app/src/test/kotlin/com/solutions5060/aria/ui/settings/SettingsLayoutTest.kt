@@ -40,11 +40,20 @@ class SettingsLayoutTest {
     }
 
     @Test
+    fun accountTransferIsSearchableOnlyForSupportedSignedInAccounts() {
+        fun shown(inputs: SettingsInputs) =
+            SettingsRow.ACCOUNT_TRANSFER in SettingsLayout.rows(SettingsGroup.ACCOUNT, inputs)
+        assertTrue(shown(signedIn.copy(transferAvailable = true)))
+        assertFalse(shown(signedIn))
+        assertFalse(shown(signedOut.copy(transferAvailable = true)))
+    }
+
+    @Test
     fun noGroupIsEverShownWithoutRows() {
         // Every combination of the inputs.
-        for (bits in 0 until (1 shl 8)) {
+        for (bits in 0 until (1 shl 10)) {
             fun b(i: Int) = bits and (1 shl i) != 0
-            val inputs = SettingsInputs(b(0), b(1), b(2), b(3), b(4), b(5), b(6), b(7))
+            val inputs = SettingsInputs(b(0), b(1), b(2), b(3), b(4), b(5), b(6), b(7), b(8), b(9))
             val groups = SettingsLayout.groups(inputs)
             groups.forEach { (group, rows) -> assertTrue("$group empty for $inputs", rows.isNotEmpty()) }
             // A group left out is one with nothing to show.
@@ -116,7 +125,7 @@ class SettingsLayoutTest {
 
     @Test
     fun everyRowAppearsExactlyOnce() {
-        val all = SettingsGroup.entries.flatMap { SettingsLayout.rows(it, signedIn) }
+        val all = SettingsGroup.entries.flatMap { SettingsLayout.rows(it, signedIn.copy(transferAvailable = true)) }
         assertEquals(SettingsRow.entries.toSet(), all.toSet())
         assertEquals(all.size, all.toSet().size)
     }

@@ -3,6 +3,7 @@
     <string name="line_accounts">Cuentas</string>
     <string name="line_from">Desde %1$s</string>
     <string name="line_outgoing">Llamadas salientes</string>
+    <string name="line_ordinal">Línea %1$d</string>
     <string name="line_incoming">En %1$s</string>
     <string name="line_primary">Cuenta principal</string>
     <string name="line_explainer">Todas las líneas conectadas pueden recibir llamadas. Elige la línea para las llamadas salientes.</string>

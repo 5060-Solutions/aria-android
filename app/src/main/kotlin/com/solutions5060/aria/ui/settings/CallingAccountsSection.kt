@@ -22,6 +22,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.solutions5060.aria.service.TransferStatus
+import com.solutions5060.aria.ui.components.AriaSwitchRow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -237,5 +239,26 @@ internal fun AddAccountProgress(config: ProvisioningCredentials, onDone: () -> U
         confirmButton = {
             if (problem != null) TextButton(onClick = onDone) { Text(stringResource(android.R.string.ok)) }
         },
+    )
+}
+
+@Composable
+internal fun TransferSetting(status: TransferStatus, onChange: (Boolean) -> Unit) {
+    val detail = when (status) {
+        TransferStatus.OFF -> R.string.transfer_off
+        TransferStatus.REMOVING -> R.string.transfer_removing
+        TransferStatus.WAITING -> R.string.transfer_waiting
+        TransferStatus.CLOUD -> R.string.transfer_cloud
+        TransferStatus.NEARBY -> R.string.transfer_nearby
+        TransferStatus.PARTIAL -> R.string.transfer_partial
+        TransferStatus.UNAVAILABLE -> R.string.transfer_unavailable
+    }
+    AriaSwitchRow(
+        headline = stringResource(R.string.transfer_title),
+        supporting = stringResource(detail),
+        checked = status != TransferStatus.OFF && status != TransferStatus.REMOVING,
+        onCheckedChange = onChange,
+        leading = { RowIcon(AriaIcons.Sync) },
+        modifier = Modifier.testTag("automatic_account_transfer"),
     )
 }

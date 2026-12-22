@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transfer_title">Restaurer sur un nouveau téléphone</string>
+    <string name="transfer_checking">Recherche de vos comptes Aria…</string>
+    <string name="transfer_retry">Aria n’a pas pu restaurer vos comptes. Vérifiez votre connexion et réessayez, ou connectez-vous manuellement.</string>
+    <string name="transfer_lock_needed">Le verrouillage de l’application était activé. Configurez le verrouillage de l’écran sur ce téléphone pour restaurer vos comptes Aria.</string>
+    <string name="transfer_security_settings">Ouvrir les paramètres de sécurité</string>
+    <string name="transfer_manual">Configurer manuellement</string>
+    <string name="transfer_removing">Désactivé sur ce téléphone. Connectez-vous à Internet pour terminer la suppression de la clé de restauration.</string>
+    <string name="transfer_off">Reconnectez-vous si vous changez de téléphone.</string>
+    <string name="transfer_waiting">Préparation des lignes pour le transfert Android.</string>
+    <string name="transfer_cloud">Récupérez vos lignes avec la sauvegarde chiffrée de Google ou par transfert direct.</string>
+    <string name="transfer_nearby">Utilisez un transfert direct. La sauvegarde chiffrée de Google est indisponible.</string>
+    <string name="transfer_partial">Seules les lignes Aria compatibles sont transférées. Reconnectez-vous aux autres comptes.</string>
+    <string name="transfer_unavailable">Le transfert n’est pas encore prêt. Aria réessaiera à la prochaine ouverture de l’application.</string>
+    <string name="transfer_search">sauvegarde transfert restaurer comptes nouveau téléphone</string>
+</resources>

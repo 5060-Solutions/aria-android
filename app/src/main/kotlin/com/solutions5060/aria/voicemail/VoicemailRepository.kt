@@ -3,6 +3,7 @@ package com.solutions5060.aria.voicemail
 import android.content.Context
 import android.util.Log
 import com.solutions5060.aria.security.SecurePrefs
+import com.solutions5060.aria.service.AccountSetup
 import com.solutions5060.aria.service.EngineManager
 import com.solutions5060.aria.service.PbxApiClient
 
@@ -111,6 +112,7 @@ class VoicemailRepository(context: Context) {
             prefs.getString("tenant_domain", "") ?: "",
         )
         // The JWT is a bearer credential — store encrypted.
+        check(AccountSetup.acceptsLogin(prefs, login)) { "The restored account has changed." }
         SecurePrefs.putString(appContext, "jwt", login.jwt)
         prefs.edit().putString("extension_id", login.extensionId).apply()
         return login.jwt

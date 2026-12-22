@@ -58,6 +58,7 @@ object Fixtures {
     /** `--es aria.fixture <scene>`: see [FixtureScene.id]. */
     const val EXTRA_SCENE = "aria.fixture"
     const val EXTRA_LINES = "aria.fixture.lines"
+    const val EXTRA_TRANSFER = "aria.fixture.transfer"
 
     val phoneLines = kotlinx.coroutines.flow.MutableStateFlow(com.solutions5060.aria.service.CallingAccounts())
 
@@ -90,7 +91,10 @@ object Fixtures {
         phoneLines.value = if (set.multipleLines) FixtureData.phoneLines else com.solutions5060.aria.service.CallingAccounts()
         CallManager.showFixtureCalls(if (set.multipleLines) set.calls.map {
             val second = FixtureData.phoneLines.lines.last()
-            it.copy(lineId = second.id, lineLabel = second.address)
+            if (it.direction == CallDirection.INBOUND) {
+                it.copy(lineId = second.id, lineLabel = phoneLines.value.incomingLabel(second.id),
+                    remoteUri = "sip:1002@office.example:5061;transport=tls", remoteName = "1002@office.example")
+            } else it.copy(lineId = second.id, lineLabel = second.address)
         } else set.calls)
         FakeHoldApi.reset()
         HoldForMeCoordinator.installFixture(
@@ -149,7 +153,7 @@ object Fixtures {
                 sheet = intent.getStringExtra(EXTRA_SHEET),
                 holdForMe = !intent.getBooleanExtra(EXTRA_NO_HOLD_FOR_ME, false) &&
                     (scene == FixtureScene.IN_CALL_HOLD_FOR_ME || scene == FixtureScene.HOLD_WAITING || scene == FixtureScene.INCOMING_HOLD_RETURN),
-            ),
+            ).copy(transfer = intent.getBooleanExtra(EXTRA_TRANSFER, false)),
         )
         return true
     }
@@ -231,6 +235,7 @@ data class FixtureSet(
     /** The seat's other devices, as the Move call sheet lists them. */
     val moveTargets: List<MoveDevice> = emptyList(),
     val multipleLines: Boolean = false,
+    val transfer: Boolean = false,
 ) {
     /** The sheet open over the scene: an explicit `aria.fixture.sheet`, else the one the scene is about. */
     val openSheet: String?

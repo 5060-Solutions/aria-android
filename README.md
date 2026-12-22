@@ -56,6 +56,8 @@ To add a second line, open **Settings → Account → Add account** and sign in 
 
 With two or more accounts, tap **From** above the keypad to choose the line for new calls. Aria remembers your choice after restarting. With one account, the picker disappears automatically.
 
+When a call comes in, Aria shows the caller’s name or number. With several accounts, a short label such as **On Support** tells you which line is ringing. Aria keeps the full SIP address for callbacks, so returning a call to the same extension on another system still reaches the right person.
+
 <table>
   <tr>
     <td align="center"><img src="docs/images/outgoing-lines.png" width="212" alt="Two connected lines in the outgoing call picker on Android" /><br/><strong>Choose before you call</strong></td>
@@ -64,6 +66,20 @@ With two or more accounts, tap **From** above the keypad to choose the line for 
 </table>
 
 You can hold one call and answer another across lines. To merge calls or complete an attended transfer, use the same account for both calls. Voicemail, messages and the paired watch stay with the primary account. Adding a line requires a PBX and push gateway with multiple-account support.
+
+## Move to a new Android phone
+
+<img src="docs/images/restore-on-a-new-phone.png" align="right" width="172" alt="Restore on a new phone enabled in Android Account settings" />
+
+On the old phone, open Aria while signed in. In **Settings → Account** (or **Accounts**), look for **Restore on a new phone**. When you see that your lines are ready, use Android’s device setup to copy your apps directly or restore an encrypted Google backup. Keep the old phone signed in until you’ve checked the new one.
+
+Aria tries to sign in during setup and tries again the first time you open it. Eligible lines get new registrations so they can all ring. When Android transfers the app settings too, Aria restores your outgoing line, language, appearance, codec order, video and voice preferences. If you used app lock, set a screen lock on the new phone before restoring. Android may ask for microphone, notifications or other permissions again.
+
+This requires a Google Play build on Android 9 or later, compatible Google Play services and an AriaRoute account with server support. Cloud transfer needs Android backup and a screen lock. A direct phone transfer also works when encrypted cloud backup is unavailable. Sign in manually for accounts on other servers, or if Android could not transfer a key. The setting can be switched off at any time.
+
+Android’s [Restore Credentials](https://developer.android.com/identity/sign-in/restore-credentials) supplies one key for the app. The server checks each line again before returning its current configuration. The app backup excludes passwords, login tokens, call history, recordings, messages and watch pairing. Signing out clears the key and requests revocation on the server.
+
+<br clear="both" />
 
 ## For businesses
 

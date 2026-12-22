@@ -896,6 +896,9 @@ private fun announcementFor(call: CallUiState, holdRingReason: String?): String 
 
 /** The dialable part of the remote URI ("+15552014410", "1017"). */
 private fun remoteNumber(call: CallUiState): String? {
+    if (call.direction == uniffi.aria_mobile.CallDirection.INBOUND) {
+        return com.solutions5060.aria.call.IncomingCaller(call.remoteUri, call.remoteName).formattedNumber
+    }
     val user = call.remoteUri.removePrefix("sip:").removePrefix("sips:").substringBefore("@").takeIf { it.isNotBlank() }
         ?: return null
     if (user.length < 7 || user.any { !it.isDigit() && it != '+' }) return user

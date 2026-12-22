@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transfer_title">Restore on a new phone</string>
+    <string name="transfer_checking">Checking for your Aria accounts…</string>
+    <string name="transfer_retry">Aria couldn’t restore your accounts. Check your connection and try again, or sign in manually.</string>
+    <string name="transfer_lock_needed">App lock was on. Set a screen lock on this phone to restore your Aria accounts.</string>
+    <string name="transfer_security_settings">Open security settings</string>
+    <string name="transfer_manual">Set up manually</string>
+    <string name="transfer_removing">Off on this phone. Connect to finish removing the restore key.</string>
+    <string name="transfer_off">Sign in again when you change phones.</string>
+    <string name="transfer_waiting">Preparing your lines for Android transfer.</string>
+    <string name="transfer_cloud">Your lines can follow you through encrypted Google backup or a direct phone transfer.</string>
+    <string name="transfer_nearby">Use a direct phone transfer. Encrypted Google backup is unavailable.</string>
+    <string name="transfer_partial">Only eligible Aria lines can transfer. Other accounts need a new sign-in.</string>
+    <string name="transfer_unavailable">Transfer isn’t ready yet. Aria will try again when you open the app.</string>
+    <string name="transfer_search">backup transfer restore accounts new phone</string>
+</resources>

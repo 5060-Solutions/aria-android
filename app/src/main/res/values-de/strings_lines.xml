@@ -3,6 +3,7 @@
     <string name="line_accounts">Konten</string>
     <string name="line_from">Von %1$s</string>
     <string name="line_outgoing">Ausgehende Anrufe</string>
+    <string name="line_ordinal">Leitung %1$d</string>
     <string name="line_incoming">Auf %1$s</string>
     <string name="line_primary">Hauptkonto</string>
     <string name="line_explainer">Alle verbundenen Leitungen können klingeln. Wähle die Leitung für neue Anrufe.</string>

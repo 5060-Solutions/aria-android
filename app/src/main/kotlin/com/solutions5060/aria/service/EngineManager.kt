@@ -7,6 +7,11 @@ import com.google.android.gms.tasks.Tasks
 import com.google.firebase.messaging.FirebaseMessaging
 import com.solutions5060.aria.AppScope
 import com.solutions5060.aria.call.CallManager
+import com.solutions5060.aria.pbx.AccountId
+import com.solutions5060.aria.pbx.DeviceRemovals
+import com.solutions5060.aria.pbx.PendingRemoval
+import com.solutions5060.aria.pbx.PrefsPendingRemovalStore
+import com.solutions5060.aria.pbx.of
 import com.solutions5060.aria.provisioning.DEFAULT_SIP_TRANSPORT
 import com.solutions5060.aria.provisioning.defaultSipPort
 import com.solutions5060.aria.security.SecurePrefs
@@ -70,6 +75,7 @@ object EngineManager {
     fun rememberPushToken(context: Context, token: String) {
         if (token.isEmpty() || token == knownPushToken(context)) return
         SecurePrefs.putString(context, KEY_FCM_TOKEN, token)
+        AccountTransfer.changed(context)
         PhoneLines.refresh()
     }
 
@@ -201,6 +207,7 @@ object EngineManager {
                 if (e.code != 401) throw e
                 client.updatePushToken(session.login(), deviceId, token)
             }
+            AccountTransfer.changed(context)
             Log.i(TAG, "Push token updated with PBX")
         } catch (e: PbxApiClient.HttpException) {
             if (e.code == 409) {
@@ -280,7 +287,10 @@ object EngineManager {
     }
 
     private fun saveSession(context: Context, login: PbxApiClient.LoginResult) {
-        prefs(context).edit()
+        val preferences = prefs(context)
+        check(AccountSetup.acceptsLogin(preferences, login)) { "The restored account has changed." }
+        preferences.edit()
+            .remove("awaiting_restore_login")
             .putString("extension_id", login.extensionId)
             .putString("tenant_id", login.tenantId)
             .apply()
@@ -301,6 +311,24 @@ object EngineManager {
         val engine = SipEngineHolder.engine ?: return
         val ids = GatewayDeviceIds.of(context)
         AppScope.scope.launch { ids.unregister(engine) }
+    }
+
+    /** Removing this PBX device also revokes its restore grant. Keep offline
+     * removals in the same encrypted retry queue as secondary lines. */
+    fun retirePrimary(context: Context) {
+        val app = context.applicationContext
+        val prefs = prefs(app)
+        val id = lineUUID(prefs.getString("device_id", null)) ?: return
+        val api = prefs.getString("api_url", null)?.takeIf { it.isNotEmpty() } ?: return
+        val jwt = SecurePrefs.getString(app, "jwt")?.takeIf { it.isNotEmpty() } ?: return
+        val sip = savedCredentials(app) ?: return
+        val owner = AccountId.of(api, sip.domain, sip.username)
+        val removal = PendingRemoval(api, id, jwt, owner)
+        AppScope.scope.launch {
+            DeviceRemovals.of(app).request(removal) {
+                PbxApiClient(api).extensionLogin(sip.username, sip.password, sip.domain).jwt
+            }
+        }
     }
 
     /** Drops the running engine (sign-out). */
@@ -390,6 +418,8 @@ object EngineManager {
             .putString("device_id", deviceId)
             .putString("gateway_url", gatewayUrl)
             .apply()
+        PrefsPendingRemovalStore { SecurePrefs.removals(context) }.clear(deviceId)
+        AccountTransfer.changed(context)
         return GatewayTokenRenewal.Registration(deviceId, gatewayToken)
     }
 

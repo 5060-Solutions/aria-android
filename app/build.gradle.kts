@@ -139,6 +139,7 @@ tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.co
 dependencies {
     // PBX client, auth and models shared with the watch app
     implementation(project(":shared"))
+    implementation(libs.work.runtime.ktx)
 
     // Compose BOM (versions pinned in gradle/libs.versions.toml)
     val composeBom = platform(libs.compose.bom)
@@ -199,6 +200,10 @@ dependencies {
 
     // Encrypted storage for sensitive credentials (SIP password, JWT, gateway token)
     implementation("androidx.security:security-crypto:1.1.0")
+
+    // Silent, Play-signed transfer to a user's new Android phone.
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
 
     // HTTP client for PBX API
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
