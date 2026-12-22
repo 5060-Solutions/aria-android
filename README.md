@@ -270,6 +270,23 @@ The command exits with 3 when a complete check finds the version, 0 when
 it is absent and 1 when the inspection is incomplete. Check any `UNKNOWN`
 result in Play Console. The audit never uploads a bundle or commits an edit.
 
+Compare the two Play-generated base APKs offline before a watch rollout.
+Use the **published** phone version from the release summary and the
+candidate watch version. Select the signed base APK for each, with the
+same delivery channel that users will receive. Set `ANDROID_HOME` or pass
+`--sdk` for an Android SDK with Build Tools and Command-line Tools installed.
+
+```sh
+python3 scripts/verify-play-companions.py phone/base.apk watch/base.apk
+```
+
+This checks the [Data Layer requirements](https://developer.android.com/training/wearables/data/overview),
+the companion declaration, capabilities, listener filters and message paths.
+Exit 0 means the static checks passed, 1 flags a mismatch and 2 means the
+check could not finish. The check cannot tell which release is public,
+how Android selects a rotated signing key on a specific device, or whether
+the reviewer can sign in. Test setup and calls on paired hardware too.
+
 Before releasing Wear OS, install the public phone build from Google Play
 and confirm that **Settings → Watch** is available. Check setup on a small
 and a large round watch with notifications both enabled and disabled. After
@@ -278,7 +295,7 @@ reinstalling Aria on a previously paired watch, search phone Settings for
 **Refresh** after reconnecting. Verify incoming and outgoing calls on a
 paired device and keep reviewer sign-in steps in Play Console.
 
-The script asks Play for the next version code. With no explicit track, a
+The release script asks Play for the next version code. With no explicit track, a
 checkout without a release tag goes to internal testing, `v1.2.0-beta.3`
 selects closed testing (`alpha`), and `v1.2.0` creates a production draft.
 A tag sets the version name. The script leaves `gradle.properties` unchanged.

@@ -20,6 +20,7 @@ if [ "$err" != "play-release: the watch is built without AI features; unset AI" 
   echo "unexpected AI refusal: $err"
   exit 1
 fi
+python3 -B scripts/test-play-companions.py
 echo ok
 
 # Exercise the real scripts with disposable paths. A missing service account
