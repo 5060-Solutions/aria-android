@@ -14,9 +14,9 @@ class PhoneWearListenerService : WearableListenerService() {
             WatchPaths.CALL_TAKE_RESULT ->
                 WatchCallTakeResult.fromBytes(event.data)?.let { WatchHandoff.results.tryEmit(it) }
             WatchPaths.PAIR_RESULT ->
-                controller.onPairResult(WatchPairResult.fromBytes(event.data) ?: return)
+                controller.onPairResult(event.sourceNodeId, WatchPairResult.fromBytes(event.data) ?: return)
             WatchPaths.WATCH_SIGNED_OUT -> {
-                val unpaired = controller.onWatchSignedOut(WatchPairingState.fromBytes(event.data) ?: return)
+                val unpaired = controller.onWatchSignedOut(event.sourceNodeId, WatchPairingState.fromBytes(event.data) ?: return)
                 // Signed out on the watch: like Remove, never sign it straight back in automatically.
                 if (unpaired) WatchPairing.setupOffer(this).notNow(event.sourceNodeId)
             }
@@ -25,6 +25,7 @@ class PhoneWearListenerService : WearableListenerService() {
                 val app = applicationContext
                 val nodeId = event.sourceNodeId
                 AppScope.scope.launch { WatchPairing.setupRequests(app).onSetupRequest(nodeId) }
+                AppScope.scope.launch { WatchPresence.refresh(app, allowAutomaticSetup = false) }
             }
         }
     }

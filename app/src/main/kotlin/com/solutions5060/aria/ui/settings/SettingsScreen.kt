@@ -342,7 +342,7 @@ fun SettingsScreen(
             SettingsRow.CALL_HANDOFF -> CallHandoffRow(onOpen = onOpenCallHandoff)
             SettingsRow.HOLD_GREETING -> HoldForMeRow()
             SettingsRow.CALLER_VERIFICATION -> CallerVerificationRow()
-            SettingsRow.WATCH_STATUS -> watch?.let { WatchSettingsRow(it.status) }
+            SettingsRow.WATCH_STATUS -> watch?.let { WatchSettingsRow(it) }
             SettingsRow.WATCH_AUTO_SETUP -> watch?.let { WatchAutoSetupRow(it.autoSetup) }
             SettingsRow.APP_LOCK -> AppLockRow()
             SettingsRow.REQUIRE_ENCRYPTION -> RequireEncryptionRow()

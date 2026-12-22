@@ -13,7 +13,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
@@ -28,7 +27,6 @@ import com.solutions5060.aria.AppScope
 import com.solutions5060.aria.R
 import com.solutions5060.aria.ui.theme.Spacing
 import com.solutions5060.aria.watch.WatchPairing
-import com.solutions5060.aria.watch.WatchPresence
 import com.solutions5060.aria.watch.WatchSetupCard
 import kotlinx.coroutines.launch
 
@@ -45,7 +43,7 @@ fun rememberWatchSetupCard(): State<WatchSetupCard?> {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val offer = remember { WatchPairing.setupOffer(context) }
-    DisposableEffect(Unit) { onDispose(WatchPresence.listen(context)) }
+    ListenForWatches()
     val card = remember(offer) { offer.card(scope) }
     return card.collectAsState()
 }
@@ -58,6 +56,7 @@ fun rememberWatchSetupCard(): State<WatchSetupCard?> {
 fun WatchSetupCardBanner(card: WatchSetupCard, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val offer = remember { WatchPairing.setupOffer(context) }
+    val setUp = rememberWatchSetupAction()
     val name = card.watch.displayName
     Column(
         modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.xs),
@@ -106,7 +105,7 @@ fun WatchSetupCardBanner(card: WatchSetupCard, modifier: Modifier = Modifier) {
                         if (card.installed) {
                             TextButton(
                                 // The app scope, so leaving the screen does not abandon the pairing.
-                                onClick = { AppScope.scope.launch { offer.setUp(card.watch.id) } },
+                                onClick = { setUp(card.watch.id) },
                                 modifier = Modifier.testTag(WatchSetupCardTags.SET_UP),
                             ) {
                                 Text(stringResource(if (card.error != null) R.string.watch_setup_try_again else R.string.watch_setup_set_up))

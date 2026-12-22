@@ -23,6 +23,43 @@ private val pixel = WatchNode("node-pixel", "Pixel Watch 3")
 private val galaxy = WatchNode("node-galaxy", "Galaxy Watch7")
 
 class WatchSetupRulesTest {
+    private val paired = WatchPairingStatus.Paired(pixel.displayName)
+
+    @Test fun afterReinstallOnlyTheKnownWatchCanBeSetUpAgain() {
+        val nearby = listOf(galaxy, pixel)
+        assertEquals(
+            WatchSettingsStatus.Paired(pixel.displayName, reconnect = pixel),
+            WatchSetupRules.settings(nearby, nearby, paired, pairedNodeId = pixel.id),
+        )
+        assertEquals(
+            WatchSettingsStatus.Paired(pixel.displayName, install = pixel),
+            WatchSetupRules.settings(listOf(galaxy), nearby, paired, pairedNodeId = pixel.id),
+        )
+    }
+
+    @Test fun aDifferentWatchWithTheSameNameCannotInheritAStoredPairing() {
+        val nearby = listOf(pixel.copy(id = "unrelated"))
+        assertEquals(
+            WatchSettingsStatus.Paired(pixel.displayName),
+            WatchSetupRules.settings(nearby, nearby, paired, pairedNodeId = pixel.id),
+        )
+    }
+
+    @Test fun noReconnectWhileSignedOutOrDuringFailedDiscovery() {
+        val nearby = listOf(pixel)
+        val expected = WatchSettingsStatus.Paired(pixel.displayName)
+        assertEquals(expected, WatchSetupRules.settings(nearby, nearby, paired, signedIn = false, pairedNodeId = pixel.id))
+        assertEquals(expected, WatchSetupRules.settings(emptyList(), nearby, paired, pairedNodeId = pixel.id, unavailable = true))
+        assertEquals(
+            WatchSettingsStatus.Unavailable,
+            WatchSetupRules.settings(emptyList(), nearby, WatchPairingStatus.Off, unavailable = true),
+        )
+        assertEquals(
+            WatchSettingsStatus.SettingUp,
+            WatchSetupRules.settings(emptyList(), emptyList(), WatchPairingStatus.Pairing, unavailable = true),
+        )
+    }
+
     @Test fun aWatchWithTheAppShowsTheCard() {
         assertEquals(WatchSetupCard(pixel, busy = false, error = null), WatchSetupRules.card(listOf(pixel), WatchPairingStatus.Off, emptySet()))
     }

@@ -102,12 +102,31 @@ if [ "$2" = https://example.invalid/token ]; then echo '{"access_token":"fake"}'
 url=${!#}
 echo "$4 $url" >> "$PLAY_LOG"
 case "$4 $url" in
+  'GET '*/edits/one/tracks)
+    case "${CASE:-}" in
+      invalid) echo '{"tracks":[{"track":"wear:production"},{"track":"wear:production"}]}' ;;
+      wrong) echo '{"tracks":[{"track":"alpha"}]}' ;;
+      unavailable) echo '{"tracks":[{"track":"production"}]}' ;;
+      limited) echo '{"tracks":[{"track":"internal"},{"track":"wear:production"}]}' ;;
+      truncated) echo '{"tracks":[{"track":"internal"}]}' ;;
+      *) echo '{"tracks":[
+        {"track":"wear:production","releases":[{"status":"completed","versionCodes":["42"]}]},
+        {"track":"wear:my testers","releases":[{"status":"draft","versionCodes":["47"]}]},
+        {"track":"internal"}
+      ]}' ;;
+    esac ;;
+  'GET '*/tracks/wear%3Amy%20testers/releases) echo '{"releases":[]}' ;;
   'GET '*/tracks/wear%3Aproduction/releases)
     echo '{"releases":[
       {"track":"wear:production","releaseName":"New","activeArtifacts":[{"versionCode":"42"}],"releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_NOT_SENT_FOR_REVIEW"},
       {"track":"wear:production","releaseName":"Current","activeArtifacts":[{"versionCode":"31"}],"releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_PUBLISHED"}
     ]}' ;;
-  'GET '*/tracks/internal/releases) echo '{}' ;;
+  'GET '*/tracks/internal/releases)
+    case "${CASE:-}" in
+      limited) echo '{"error":{"code":403,"message":"Quota exceeded"}}'; exit 22 ;;
+      truncated) jq -nc '{releases:[range(20) | {track:"internal",releaseLifecycleState:"PUBLISHED",activeArtifacts:[{versionCode:.}]}]}' ;;
+      *) echo '{}' ;;
+    esac ;;
   'GET '*/tracks/beta/releases)
     echo '{"releases":[
       {"track":"beta","releaseName":"Next","releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_IN_REVIEW"},
@@ -150,6 +169,37 @@ expect_error 'unexpected release track' scripts/play-upload.sh --release-status 
 expect_error 'could not read release status' scripts/play-upload.sh --release-status --track production
 [ "$(wc -l < "$PLAY_LOG")" -eq 5 ]
 if grep -qv '^GET .*/tracks/.*/releases$' "$PLAY_LOG"; then exit 1; fi
+
+# The audit follows all form factors and custom test tracks. A draft,
+# rejected submission or older published release must all be visible.
+: > "$PLAY_LOG"
+expect_error 'usage:' scripts/play-upload.sh --audit-version 47 "$tmp/valid.aab"
+expect_error 'usage:' scripts/play-upload.sh --audit-version -1
+expect_error 'usage:' scripts/play-upload.sh --audit-version 0
+expect_error 'usage:' scripts/play-upload.sh --audit-version 47 --next-version-code
+expect_error 'usage:' scripts/play-upload.sh --audit-version
+[ ! -s "$PLAY_LOG" ]
+out=$(scripts/play-upload.sh --audit-version 99)
+grep -q $'wear:production\tcompleted=42\tNOT_SENT_FOR_REVIEW=42 PUBLISHED=31$' <<<"$out"
+grep -q $'wear:my testers\tdraft=47\t-$' <<<"$out"
+grep -q $'internal\t-\t-$' <<<"$out"
+grep -q 'version 99 was absent' <<<"$out"
+for code in 31 42 47; do
+  rc=0
+  out=$(scripts/play-upload.sh --audit-version "$code" 2>&1) || rc=$?
+  [ "$rc" -eq 3 ]
+  grep -q "version $code is still listed" <<<"$out"
+done
+CASE=invalid expect_error 'incomplete track inventory' scripts/play-upload.sh --audit-version 47
+CASE=wrong expect_error 'incomplete release summary' scripts/play-upload.sh --audit-version 47
+CASE=unavailable expect_error 'incomplete release summary' scripts/play-upload.sh --audit-version 47
+CASE=truncated expect_error 'incomplete release summary' scripts/play-upload.sh --audit-version 47
+CASE=limited expect_error 'API quota reached' scripts/play-upload.sh --audit-version 47
+[ "$(grep -c '^GET .*/tracks/wear%3Aproduction/releases$' "$PLAY_LOG")" -eq 4 ]
+[ "$(grep -c '^POST .*/edits$' "$PLAY_LOG")" -eq 9 ]
+[ "$(grep -c '^DELETE .*/edits/one$' "$PLAY_LOG")" -eq 9 ]
+if grep -E 'PUT |:commit|/bundles' "$PLAY_LOG"; then exit 1; fi
+: > "$PLAY_LOG"
 
 upload=(scripts/play-upload.sh --track wear:production "$tmp/valid.aab")
 out=$(CASE=manual "${upload[@]}")

@@ -24,7 +24,12 @@ private class FakeWatchLink(var node: WatchNode? = WatchNode("n1", "Pixel Watch"
     val states = mutableListOf<WatchPairingState>()
     var sendFails = false
 
-    override suspend fun watchNode(): WatchNode? = node
+    var discovering: suspend () -> Unit = {}
+
+    override suspend fun watchNode(): WatchNode? {
+        discovering()
+        return node
+    }
 
     /** More reachable watches after [node]. */
     var others = listOf<WatchNode>()
@@ -72,6 +77,7 @@ class WatchPairingControllerTest {
     private val store = MemoryStore()
     private val unregistered = mutableListOf<String>()
     private var account: WatchAccountPayload? = payload()
+    private var unlocked = true
 
     private lateinit var scope: kotlinx.coroutines.CoroutineScope
 
@@ -84,10 +90,68 @@ class WatchPairingControllerTest {
         link = link,
         store = store,
         account = { generation -> account?.copy(generation = generation) },
+        mayShareAccount = { unlocked && account != null },
         unregisterOnPbx = { unregistered += it },
         clock = { 1_000L },
         scope = scope,
     )
+
+    @Test fun discoveryCannotOverwriteAnInProgressPairingOrItsFailure() = runTest {
+        val c = controller()
+        val delayed = kotlinx.coroutines.CompletableDeferred<Unit>()
+        link.discovering = { delayed.await() }
+        val refresh = launch { c.refresh() }
+        runCurrent()
+        val pair = launch { c.pair("n1") }
+        runCurrent()
+        delayed.complete(Unit)
+        refresh.join()
+        assertEquals(WatchPairingStatus.Pairing, c.status.value)
+        c.onPairResult("n1", WatchPairResult(store.generation, null, WatchPairError.NETWORK))
+        pair.join()
+        assertEquals(WatchPairingStatus.Failed(WatchPairError.NETWORK), c.status.value)
+    }
+
+    @Test fun aDifferentWatchCannotConfirmOrClearThePairing() = runTest {
+        val c = controller()
+        val pair = launch { c.pair("n1") }
+        runCurrent()
+        c.onPairResult("n2", WatchPairResult(store.generation, "other", null))
+        runCurrent()
+        assertEquals(WatchPairingStatus.Pairing, c.status.value)
+        c.onPairResult("n1", WatchPairResult(store.generation, "current", null))
+        pair.join()
+        assertEquals("current", store.deviceId)
+        assertFalse(c.onWatchSignedOut("n2", WatchPairingState(store.generation, false)))
+        assertTrue(store.paired)
+        assertTrue(c.onWatchSignedOut("n1", WatchPairingState(store.generation, false)))
+    }
+
+    @Test fun aStaleSetupActionOnALockedPhoneCannotReplaceAnExistingPairing() = runTest {
+        store.paired = true
+        store.nodeId = "n1"
+        store.deviceId = "existing"
+        val c = controller()
+        link.discovering = { unlocked = false }
+        c.pair()
+        assertTrue(store.paired)
+        assertTrue(unregistered.isEmpty())
+        assertTrue(link.sent.isEmpty())
+        assertTrue(link.states.isEmpty())
+    }
+
+    @Test fun disconnectingBeforeConfirmationDoesNotReplaceTheSavedWatchWithAnotherOne() = runTest {
+        store.paired = true
+        store.nodeId = "old"
+        store.watchName = "Pixel Watch"
+        store.deviceId = "previous"
+        val c = controller()
+        c.pair("old")
+        assertEquals(WatchPairingStatus.Paired("Pixel Watch", WatchPairError.NETWORK), c.status.value)
+        assertEquals("old", c.pairedNodeId)
+        assertTrue(unregistered.isEmpty())
+        assertTrue(link.sent.isEmpty())
+    }
 
     @Test fun noWatchNodeShowsNoWatch() = runTest {
         link.node = null
@@ -115,7 +179,7 @@ class WatchPairingControllerTest {
         assertEquals(expected, WatchAccountPayload.fromBytes(sent.bytes)!!.generation)
         assertEquals(expected, store.generation)
         assertEquals(WatchPairingStatus.Pairing, c.status.value)
-        c.onPairResult(WatchPairResult(expected, "dev-w", null))
+        c.onPairResult("n1", WatchPairResult(expected, "dev-w", null))
         job.join()
     }
 
@@ -123,7 +187,7 @@ class WatchPairingControllerTest {
         val c = controller()
         val job = launch { c.pair() }
         runCurrent()
-        c.onPairResult(WatchPairResult(store.generation, "dev-w", null))
+        c.onPairResult("n1", WatchPairResult(store.generation, "dev-w", null))
         job.join()
         assertEquals("dev-w", store.deviceId)
         assertEquals("n1", store.nodeId)
@@ -136,11 +200,11 @@ class WatchPairingControllerTest {
         val c = controller()
         val job = launch { c.pair() }
         runCurrent()
-        c.onPairResult(WatchPairResult(store.generation - 1, "dev-old", null))
+        c.onPairResult("n1", WatchPairResult(store.generation - 1, "dev-old", null))
         runCurrent()
         assertNull(store.deviceId)
         assertEquals(WatchPairingStatus.Pairing, c.status.value)
-        c.onPairResult(WatchPairResult(store.generation, "dev-w", null))
+        c.onPairResult("n1", WatchPairResult(store.generation, "dev-w", null))
         job.join()
         assertEquals("dev-w", store.deviceId)
     }
@@ -149,7 +213,7 @@ class WatchPairingControllerTest {
         val c = controller()
         val job = launch { c.pair() }
         runCurrent()
-        c.onPairResult(WatchPairResult(store.generation, null, WatchPairError.PLATFORM_UNSUPPORTED))
+        c.onPairResult("n1", WatchPairResult(store.generation, null, WatchPairError.PLATFORM_UNSUPPORTED))
         job.join()
         assertEquals(WatchPairingStatus.Failed(WatchPairError.PLATFORM_UNSUPPORTED), c.status.value)
         assertFalse(store.paired)
@@ -184,7 +248,7 @@ class WatchPairingControllerTest {
         advanceTimeBy(60_001)
         job.join()
         link.states.clear()
-        c.onPairResult(WatchPairResult(generation, "dev-w", null))
+        c.onPairResult("n1", WatchPairResult(generation, "dev-w", null))
         runCurrent()
         assertNull(store.deviceId)
         assertFalse(store.paired)
@@ -201,7 +265,7 @@ class WatchPairingControllerTest {
         advanceTimeBy(60_001)
         job.join()
         link.states.clear()
-        c.onPairResult(WatchPairResult(generation, null, WatchPairError.PUSH_UNAVAILABLE))
+        c.onPairResult("n1", WatchPairResult(generation, null, WatchPairError.PUSH_UNAVAILABLE))
         runCurrent()
         assertTrue(unregistered.isEmpty())
         assertTrue(link.states.isEmpty())
@@ -211,7 +275,7 @@ class WatchPairingControllerTest {
         store.deviceId = "dev-w"
         store.paired = true
         val c = controller()
-        c.onPairResult(WatchPairResult(store.generation, "dev-w", null))
+        c.onPairResult("n1", WatchPairResult(store.generation, "dev-w", null))
         runCurrent()
         assertTrue(unregistered.isEmpty())
     }
@@ -344,7 +408,7 @@ class WatchPairingControllerTest {
         c.refresh()
         assertEquals(WatchPairingStatus.Paired("Pixel Watch"), c.status.value)
         // True: the listener then turns automatic setup off for that watch.
-        assertTrue(c.onWatchSignedOut(WatchPairingState(7, false)))
+        assertTrue(c.onWatchSignedOut("n1", WatchPairingState(7, false)))
         assertFalse(store.paired)
         assertNull(store.deviceId)
         assertEquals(WatchPairingStatus.Off, c.status.value)
@@ -356,7 +420,7 @@ class WatchPairingControllerTest {
         store.generation = 9
         store.watchName = "Pixel Watch"
         val c = controller()
-        assertFalse(c.onWatchSignedOut(WatchPairingState(8, false)))
+        assertFalse(c.onWatchSignedOut("n1", WatchPairingState(8, false)))
         assertTrue(store.paired)
     }
 
@@ -366,7 +430,7 @@ class WatchPairingControllerTest {
         val job = launch { c.pair("n2") }
         runCurrent()
         assertEquals("n2", link.sent.single().nodeId)
-        c.onPairResult(WatchPairResult(store.generation, "dev-w", null))
+        c.onPairResult("n2", WatchPairResult(store.generation, "dev-w", null))
         job.join()
         assertEquals("n2", store.nodeId)
         assertEquals("Galaxy Watch7", store.watchName)
@@ -387,7 +451,7 @@ class WatchPairingControllerTest {
         val second = launch { c.pair("n1") }
         runCurrent()
         assertEquals(1, link.sent.size)
-        c.onPairResult(WatchPairResult(store.generation, "dev-w", null))
+        c.onPairResult("n1", WatchPairResult(store.generation, "dev-w", null))
         first.join()
         second.join()
         assertEquals(1, link.sent.size)
@@ -403,7 +467,7 @@ class WatchPairingControllerTest {
         runCurrent()
         assertEquals(listOf("dev-old"), unregistered)
         assertFalse(link.states.first().paired)
-        c.onPairResult(WatchPairResult(store.generation, "dev-new", null))
+        c.onPairResult("n1", WatchPairResult(store.generation, "dev-new", null))
         job.join()
         assertEquals("dev-new", store.deviceId)
         assertEquals(WatchPairingStatus.Paired("Pixel Watch"), c.status.value)
@@ -428,7 +492,7 @@ class WatchPairingControllerTest {
         runCurrent()
         val second = launch { secondRan = c.pair("n1") }
         runCurrent()
-        c.onPairResult(WatchPairResult(store.generation, "dev-w", null))
+        c.onPairResult("n1", WatchPairResult(store.generation, "dev-w", null))
         first.join()
         second.join()
         assertEquals(true, firstRan)

@@ -7,6 +7,7 @@
 #   scripts/play-upload.sh [--track internal] [--status completed|draft] [--notes "text"] [--name "1.0.0 (2)"] path/to/app.aab
 #   scripts/play-upload.sh --next-version-code
 #   scripts/play-upload.sh --release-status --track production
+#   scripts/play-upload.sh --audit-version 47   # inspect all tracks in a discarded edit
 #
 # Environment:
 #   ARIA_MOBILE_STORE_TOOLS   trusted store scripts directory for official
@@ -36,7 +37,15 @@ AAB=""
 if [ "$#" -eq 3 ] && [ "$1" = --track ] && [ "$3" = --release-status ]; then
   set -- --release-status --track "$2"
 fi
-if [ "${1:-}" = --release-status ]; then
+if [ "${1:-}" = --audit-version ]; then
+  if [ "$#" -ne 2 ] || ! [[ "$2" =~ ^[1-9][0-9]{0,9}$ ]] || [ "$2" -gt 2100000000 ]; then
+    echo "usage: scripts/play-upload.sh --audit-version VERSION_CODE" >&2
+    exit 2
+  fi
+  AUDIT_CODE="$2"
+  shift 2
+  MODE="audit"
+elif [ "${1:-}" = --release-status ]; then
   if [ "$#" -ne 3 ] || [ "$2" != --track ] || [ -z "$3" ] || [[ "$3" == */* || "$3" == -* || "$3" == . || "$3" == .. ]]; then
     echo "usage: scripts/play-upload.sh --release-status --track TRACK" >&2
     exit 2
@@ -144,6 +153,77 @@ fi
 EDIT=$(api POST "$API/edits" -H 'Content-Type: application/json' -d '{}' | jq -r .id)
 cleanup() { [ -n "${EDIT:-}" ] && api DELETE "$API/edits/$EDIT" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
+
+if [ "$MODE" = audit ]; then
+  # List every existing track, including custom tests. End the edit before
+  # requesting release summaries, which use the publication API outside edits.
+  tracks=$(api GET "$API/edits/$EDIT/tracks" | jq -ce '
+    .tracks | select(type == "array" and length > 0) |
+    select(all(.[];
+      (.track | type == "string" and length > 0 and (test("[[:cntrl:]/]") | not) and . != "." and . != "..") and
+      ((.releases // []) | type == "array") and
+      all(.releases[]?; (.status | type == "string" and test("^[a-zA-Z]+$")) and
+          ((.versionCodes // []) | type == "array") and
+          all(.versionCodes[]?; tostring | test("^[0-9]+$"))))) |
+    select(length == (map(.track) | unique | length)) | sort_by(.track)') || {
+    echo "play-upload: incomplete track inventory" >&2
+    exit 1
+  }
+  api DELETE "$API/edits/$EDIT" >/dev/null
+  EDIT=""
+  found=0
+  incomplete=0
+  quota=0
+  while IFS= read -r row; do
+    track=$(jq -r .track <<<"$row")
+    path=$(jq -r '.track | @uri' <<<"$row")
+    configured=$(jq -r '[.releases[]? | "\(.status)=\([.versionCodes[]?] | join(","))"] | join(" ")' <<<"$row")
+    if jq -e --arg code "$AUDIT_CODE" 'any(.releases[]?.versionCodes[]?; tostring == $code)' <<<"$row" >/dev/null; then
+      found=1
+    fi
+    # A completed rollout may have been rejected. Conversely an earlier
+    # version can still be published beside the configured replacement.
+    if [ "$quota" -eq 1 ] || ! response=$(api GET "$API/tracks/$path/releases"); then
+      # Avoid spending time and additional requests on a known quota failure.
+      if jq -e '.error.message // "" | test("quota|rate limit"; "i")' <<<"${response:-}" >/dev/null 2>&1; then
+        quota=1
+      fi
+      printf '%s\t%s\tUNKNOWN\n' "$track" "${configured:--}"
+      incomplete=1
+      continue
+    fi
+    # The endpoint returns at most 20 releases. A full page may hide a match.
+    if ! published=$(jq -ce --arg track "$track" '
+      select(type == "object" and (has("error") | not)) |
+      (.releases // []) | select(type == "array" and length < 20) |
+      select(all(.[]; .track == $track and
+        (.releaseLifecycleState | type == "string" and test("^[A-Z_]+$") and (endswith("UNSPECIFIED") | not)) and
+        ((.activeArtifacts // []) | type == "array") and
+        all(.activeArtifacts[]?; .versionCode | tostring | test("^[0-9]+$"))))' <<<"$response"); then
+      printf '%s\t%s\tUNKNOWN\n' "$track" "${configured:--}"
+      incomplete=1
+      continue
+    fi
+    if jq -e --arg code "$AUDIT_CODE" 'any(.[].activeArtifacts[]?; (.versionCode | tostring) == $code)' <<<"$published" >/dev/null; then
+      found=1
+    fi
+    states=$(jq -r '[.[] | "\(.releaseLifecycleState | ltrimstr("RELEASE_LIFECYCLE_STATE_"))=\([.activeArtifacts[]?.versionCode] | join(","))"] | join(" ")' <<<"$published")
+    printf '%s\t%s\t%s\n' "$track" "${configured:--}" "${states:--}"
+  done < <(jq -c '.[]' <<<"$tracks")
+  if [ "$quota" -eq 1 ]; then
+    echo "play-upload: Google Play API quota reached. Retry after it resets." >&2
+  fi
+  if [ "$incomplete" -eq 1 ]; then
+    echo "play-upload: incomplete release summary. Check the affected tracks in Play Console." >&2
+    exit 1
+  fi
+  if [ "$found" -eq 1 ]; then
+    echo "play-upload: version $AUDIT_CODE is still listed on at least one track." >&2
+    exit 3
+  fi
+  echo "play-upload: version $AUDIT_CODE was absent from all checked tracks."
+  exit 0
+fi
 
 if [ "$MODE" = "next" ]; then
   # Highest version code Play has seen, on any track or as an uploaded bundle.

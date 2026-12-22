@@ -21,6 +21,27 @@ class AppLockTest {
     private val auth = FakeAuth()
     private fun lock() = AppLock(settings, auth) { now }
 
+    @Test fun aServiceCannotShareALockedAccountBeforeTheNextForegroundEvent() = runBlocking {
+        settings.enabled = true
+        val lock = lock()
+        assertFalse(lock.mayShareAccount())
+        assertTrue(lock.unlock())
+        assertTrue(lock.mayShareAccount())
+        lock.onBackground()
+        now += 59_999
+        assertTrue(lock.mayShareAccount())
+        now++
+        assertFalse(lock.mayShareAccount())
+        lock.onForeground()
+        assertFalse(lock.mayShareAccount())
+        assertTrue(lock.unlock())
+        settings.timeoutSeconds = 0
+        lock.onBackground()
+        assertFalse(lock.mayShareAccount())
+        settings.enabled = false
+        assertTrue(lock.mayShareAccount())
+    }
+
     @Test
     fun offByDefaultAndNothingIsEverCovered() {
         val l = lock()

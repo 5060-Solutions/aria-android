@@ -81,7 +81,8 @@ private fun Resources.entry(row: SettingsRow): SettingsEntry {
         SettingsRow.CALL_HANDOFF -> label(R.string.handoff_title, getString(R.string.handoff_ble), getString(R.string.handoff_auto_leave))
         SettingsRow.HOLD_GREETING -> label(R.string.ui_hold_settings_greeting)
         SettingsRow.CALLER_VERIFICATION -> label(R.string.settings_caller_verification)
-        SettingsRow.WATCH_STATUS -> label(R.string.ui_settings_watch, "Wear OS")
+        SettingsRow.WATCH_STATUS -> label(R.string.ui_settings_watch, "Wear OS",
+            getString(R.string.watch_setup_set_up), getString(R.string.watch_set_up_again))
         SettingsRow.WATCH_AUTO_SETUP -> label(R.string.ui_settings_watch_auto)
         SettingsRow.APP_LOCK -> label(R.string.app_lock_title, getString(R.string.app_lock_timeout_title))
         SettingsRow.REQUIRE_ENCRYPTION -> label(R.string.require_encryption_title, "SRTP")

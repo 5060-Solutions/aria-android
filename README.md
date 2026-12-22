@@ -255,6 +255,29 @@ saved the change and requires you to [send it for review in Publishing
 overview](https://support.google.com/googleplay/android-developer/answer/9859654).
 Check the pending changes before submitting them.
 
+After a policy rejection, check for the affected version on every configured
+track, including custom tests. Run the audit when no other release tool is
+using the same Play account. Track discovery opens and discards a temporary
+[Play edit](https://developers.google.com/android-publisher/edits), which
+can invalidate another open edit for that account.
+
+```sh
+scripts/play-upload.sh --audit-version 47
+```
+
+The columns show the track, configured rollouts and release summaries.
+The command exits with 3 when a complete check finds the version, 0 when
+it is absent and 1 when the inspection is incomplete. Check any `UNKNOWN`
+result in Play Console. The audit never uploads a bundle or commits an edit.
+
+Before releasing Wear OS, install the public phone build from Google Play
+and confirm that **Settings → Watch** is available. Check setup on a small
+and a large round watch with notifications both enabled and disabled. After
+reinstalling Aria on a previously paired watch, search phone Settings for
+**Set up again** and confirm the watch name. If discovery fails, tap
+**Refresh** after reconnecting. Verify incoming and outgoing calls on a
+paired device and keep reviewer sign-in steps in Play Console.
+
 The script asks Play for the next version code. With no explicit track, a
 checkout without a release tag goes to internal testing, `v1.2.0-beta.3`
 selects closed testing (`alpha`), and `v1.2.0` creates a production draft.

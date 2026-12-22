@@ -1,7 +1,6 @@
 package com.solutions5060.aria.watch
 
 import android.Manifest
-import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -27,10 +26,14 @@ import com.solutions5060.aria.service.DiagLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 
 /** "Not now" answers, kept in the pairing prefs file (not secret; survives sign-out). */
 class PrefsWatchSetupDismissals(private val prefs: SharedPreferences) : WatchSetupDismissals {
@@ -82,40 +85,19 @@ class PrefsWatchAutoSetupSetting(private val prefs: SharedPreferences) : WatchAu
  * listener while a screen watches it and by the manifest listener service otherwise.
  */
 object WatchPresence {
-    private val _watches = MutableStateFlow<List<WatchNode>>(emptyList())
+    private val discovery = WatchDiscovery()
+    internal val snapshot = discovery.snapshot
 
-    /** Connected watches with Aria. */
-    val watches: StateFlow<List<WatchNode>> = _watches.asStateFlow()
+    val watches = snapshot.map { it.watches }.stateIn(AppScope.scope, SharingStarted.Eagerly, emptyList())
+    val connected = snapshot.map { it.connected }.stateIn(AppScope.scope, SharingStarted.Eagerly, emptyList())
 
-    private val _connected = MutableStateFlow<List<WatchNode>>(emptyList())
-
-    /** Every connected watch, with Aria or not. */
-    val connected: StateFlow<List<WatchNode>> = _connected.asStateFlow()
-
-    /**
-     * Asks the Data Layer again; a failure (no Play services, no Wear OS app) leaves
-     * no watch. Then sets up a watch with Aria if automatic setup is on.
-     */
-    suspend fun refresh(context: Context) {
+    /** A setup request can refresh Settings, but it cannot by itself authorize an account transfer. */
+    suspend fun refresh(context: Context, allowAutomaticSetup: Boolean = true) {
         val appContext = context.applicationContext
         val link = GmsWatchLink(appContext)
-        val withAria = try {
-            link.reachableNodes()
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            emptyList()
-        }
-        val connected = try {
-            link.connectedNodes()
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            emptyList()
-        }
-        _watches.value = withAria
-        // A watch with Aria is connected even when the node list lags behind.
-        _connected.value = connected + withAria.filter { w -> connected.none { it.id == w.id } }
-        if (withAria.isNotEmpty()) {
-            AppScope.scope.launch { WatchPairing.autoSetup(appContext).onWatches(withAria) }
+        val result = discovery.refresh(link::reachableNodes, link::connectedNodes) ?: return
+        if (allowAutomaticSetup && result.watches.isNotEmpty()) {
+            AppScope.scope.launch { WatchPairing.autoSetup(appContext).onWatches(result.watches) }
         }
     }
 
@@ -142,7 +124,7 @@ object WatchInstall {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(PLAY_URI)).addCategory(Intent.CATEGORY_BROWSABLE)
         return try {
             withContext(Dispatchers.IO) {
-                RemoteActivityHelper(appContext).startRemoteActivity(intent, nodeId).get()
+                RemoteActivityHelper(appContext).startRemoteActivity(intent, nodeId).get(4, TimeUnit.SECONDS)
             }
             true
         } catch (e: Exception) {
@@ -158,14 +140,13 @@ class AndroidWatchSetupNotifier(context: Context) : WatchSetupNotifier {
     private val appContext = context.applicationContext
     private val text get() = AppLanguage.localized(appContext)
 
-    override fun offer(watch: WatchNode) {
+    override fun offer(watch: WatchNode): Boolean =
         post(
             builder()
                 .setContentText(bodyFor(watch))
                 .addAction(setUpAction(watch))
                 .setAutoCancel(true),
         )
-    }
 
     override fun settingUp(watch: WatchNode) {
         post(
@@ -258,12 +239,14 @@ class AndroidWatchSetupNotifier(context: Context) : WatchSetupNotifier {
             .build()
     }
 
-    private fun post(builder: NotificationCompat.Builder) {
-        if (!canNotify(appContext)) return
-        try {
+    private fun post(builder: NotificationCompat.Builder): Boolean {
+        if (!canNotify(appContext)) return false
+        return try {
             NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID, builder.build())
+            true
         } catch (e: SecurityException) {
             DiagLog.log("watch", "Watch setup notification not shown: ${e.javaClass.simpleName}")
+            false
         }
     }
 
@@ -307,7 +290,7 @@ class WatchSetupActionReceiver : BroadcastReceiver() {
         // Pairing hands the account to the watch: never from a locked phone. Android 12+
         // asks for the unlock before this runs; older versions are checked here, and the
         // app opens instead, where the home card sets the watch up after the unlock.
-        if (context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == true) {
+        if (!WatchPairing.unlocked(appContext)) {
             runCatching {
                 context.startActivity(
                     Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
