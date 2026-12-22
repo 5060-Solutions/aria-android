@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -19,12 +18,9 @@ import com.solutions5060.aria.wear.voicemail.AudioOutput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 
-class MoveFlowUiTest {
-    @get:Rule
-    val rule = createComposeRule()
+class MoveFlowUiTest : WatchCallScreenTest() {
 
     private val desk = MoveDevice("r1", "Desk phone", "Yealink SIP-T54W", null, online = true, canPlaceCalls = true)
     private val pixel = MoveDevice("r2", "Pixel 9 Pro", null, null, online = true, canPlaceCalls = true, nearby = true)
@@ -58,7 +54,7 @@ class MoveFlowUiTest {
     @Test
     fun moreLeadsWithOneTapMoveToTheNearbyPhone() {
         val actions = FakeActions(listOf(desk, pixel))
-        rule.setContent {
+        showCall {
             WearTheme {
                 InCallScreen(
                     call = active,
@@ -80,7 +76,7 @@ class MoveFlowUiTest {
 
     @Test
     fun aMoveItDidNotAskForRingsAsTakeCall() {
-        rule.setContent {
+        showCall {
             WearTheme {
                 IncomingCallScreen(
                     call = active.copy(phase = WatchCallPhase.Ringing, connectedAtElapsed = null, movingFrom = "Pixel 9 Pro"),
@@ -95,7 +91,7 @@ class MoveFlowUiTest {
 
     @Test
     fun movingHereIsShownWhileThePullIsUnderWay() {
-        rule.setContent {
+        showCall {
             WearTheme {
                 MovingHereScreen(
                     take = WatchCallTake("c9", "+13035550142", "Alexandra Montgomery-Smith", null, "Pixel 9 Pro"),
@@ -110,7 +106,7 @@ class MoveFlowUiTest {
 
     @Test
     fun longNameFitsTwoLinesOnASmallRoundScreen() {
-        rule.setContent {
+        showCall {
             WearTheme {
                 Box(Modifier.size(192.dp)) {
                     IncomingCallScreen(call = active.copy(phase = WatchCallPhase.Ringing, connectedAtElapsed = null), onAnswer = {}, onDecline = {})

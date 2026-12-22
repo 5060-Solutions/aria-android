@@ -1,9 +1,6 @@
 package com.solutions5060.aria.wear.call
 
 import android.graphics.Bitmap
-import android.view.WindowManager
-import androidx.activity.ComponentActivity
-import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
@@ -11,7 +8,6 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -21,28 +17,20 @@ import com.solutions5060.aria.wear.ui.theme.WearTheme
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 
-class WatchIncomingIdentityTest {
-    @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
+class WatchIncomingIdentityTest : WatchCallScreenTest() {
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private fun ring(name: String): WatchCall {
-        val push = CallPush("example", "sip:1002@office.example;transport=tls", name, "https://push.example", null)
+    private fun ring(name: String, uri: String = "sip:1002@office.example;transport=tls"): WatchCall {
+        val push = CallPush("example", uri, name, "https://push.example", null)
         return WatchCallReducer.reduce(null, WatchCallEvent.Push(push), 100L) { false }.call!!
     }
 
     @Test fun theWatchRingAndItsNotificationAgreeForNamesNumbersAndPrivateCalls() {
-        rule.activityRule.scenario.onActivity {
-            it.setShowWhenLocked(true)
-            it.setTurnScreenOn(true)
-            it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
         val caller = mutableStateOf(ring("1002@office.example"))
-        rule.setContent { WearTheme { IncomingCallScreen(caller.value, onAnswer = {}, onDecline = {}) } }
+        showCall { WearTheme { IncomingCallScreen(caller.value, onAnswer = {}, onDecline = {}) } }
 
         checkCaller(caller.value, "1002")
         capture("number")
@@ -56,13 +44,15 @@ class WatchIncomingIdentityTest {
         checkCaller(caller.value, context.getString(R.string.wear_unknown_caller))
         assertAbsent("1002")
         capture("private")
-    }
 
-    // A cold-boot Wear emulator may open the charger UI between two screenshots.
-    private fun foreground() {
-        val scenario = rule.activityRule.scenario
-        if (scenario.state != Lifecycle.State.RESUMED) scenario.moveToState(Lifecycle.State.RESUMED)
-        rule.waitForIdle()
+        rule.runOnIdle { caller.value = ring("voice.example.org", "sip:1002@192.0.2.10") }
+        checkCaller(caller.value, "1002")
+        assertAbsent("voice.example.org")
+        assertAbsent("192.0.2.10")
+
+        rule.runOnIdle { caller.value = ring("5550142", "sip:anonymous@anonymous.invalid") }
+        checkCaller(caller.value, context.getString(R.string.wear_unknown_caller))
+        assertAbsent("5550142")
     }
 
     private fun checkCaller(call: WatchCall, title: String) {
