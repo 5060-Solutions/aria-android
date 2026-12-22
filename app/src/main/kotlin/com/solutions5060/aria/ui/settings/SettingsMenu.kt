@@ -75,6 +75,7 @@ private fun Resources.entry(row: SettingsRow): SettingsEntry {
             getString(R.string.ui_connection_reconnect), getString(R.string.ui_settings_scan_qr),
             getString(R.string.line_accounts), getString(R.string.ui_onboarding_manual),
             getString(R.string.ui_onboarding_open_link), getString(R.string.line_outgoing))
+        SettingsRow.ACCOUNT_TRANSFER -> label(R.string.transfer_title, getString(R.string.transfer_search), "Google")
         SettingsRow.DO_NOT_DISTURB -> label(R.string.settings_dnd, "DND")
         SettingsRow.FORWARDING -> label(R.string.forwarding_title)
         SettingsRow.CALL_HANDOFF -> label(R.string.handoff_title, getString(R.string.handoff_ble), getString(R.string.handoff_auto_leave))

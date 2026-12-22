@@ -79,6 +79,8 @@ internal data class LineCredentials(
     val gatewayDeviceId: String = "",
     val push: String = "",
     val tenantId: String,
+    /** Freshly restored on this phone, waiting for its own PBX and gateway registrations. */
+    val restoring: Boolean = false,
 ) {
     override fun toString() = "LineCredentials(redacted)"
 
@@ -109,6 +111,7 @@ internal data class LineCredentials(
         put("token", token)
         put("gatewayDevice", gatewayDeviceId)
         put("push", push)
+        if (restoring) put("restoring", true)
     }
 
     companion object {
@@ -119,12 +122,19 @@ internal data class LineCredentials(
                 getString("api"), getString("tenant"),
             )
             require(validateProvisioning(config) == null && config.password.isNotEmpty())
-            require(getString("tenantId").isNotBlank() && getString("device").isNotBlank() && getString("token").isNotBlank())
+            val restoring = optBoolean("restoring", false)
+            require(getString("tenantId").isNotBlank())
+            if (restoring) {
+                require(config.apiUrl == com.solutions5060.aria.provisioning.DEFAULT_API_URL)
+                require(lineUUID(getString("tenantId")) != null && getString("gatewayDevice").isEmpty())
+            } else {
+                require(getString("device").isNotBlank() && getString("token").isNotBlank())
+            }
             callingGateway(getString("gateway"))
             LineCredentials(
                 requireNotNull(lineUUID(getString("id"))), config, getString("jwt"),
                 getString("device"), getString("gateway"), getString("token"),
-                getString("gatewayDevice"), getString("push"), getString("tenantId"),
+                getString("gatewayDevice"), getString("push"), getString("tenantId"), restoring,
             )
         }
     }

@@ -109,7 +109,7 @@ internal class AdditionalLine(
     private fun registerPbx() {
         val result = registerDevice(saved.jwt)
         val token = result.gatewayToken ?: requestGatewayToken(saved.jwt, result.deviceId)
-        update { it.copy(token = token) }
+        update { it.copy(token = token, restoring = false) }
         engine?.setGatewayToken(token)
     }
 
@@ -181,7 +181,14 @@ internal class AdditionalLine(
         check(!removed)
         val push = EngineManager.knownPushToken(context).ifBlank { saved.push }
         check(push.isNotBlank())
-        if (saved.deviceId.isBlank()) registerPbx()
+        if (saved.restoring) {
+            // A transferred account has no JWT or PBX device identity on this phone.
+            // Retry from the saved SIP account even after a partial registration.
+            login()
+            registerPbx()
+        } else if (saved.deviceId.isBlank()) {
+            registerPbx()
+        }
         // Still update the gateway if the PBX was temporarily unavailable, then repair the PBX.
         if (saved.push != push) {
             try {

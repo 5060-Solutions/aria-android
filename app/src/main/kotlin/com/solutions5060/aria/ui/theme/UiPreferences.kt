@@ -61,6 +61,10 @@ object UiPreferences {
         )
     }
 
+    internal fun reload(context: Context) {
+        flow(context).value = load(context)
+    }
+
     fun appearance(context: Context): StateFlow<Appearance> = flow(context).asStateFlow()
 
     fun setDynamicColor(context: Context, enabled: Boolean) {

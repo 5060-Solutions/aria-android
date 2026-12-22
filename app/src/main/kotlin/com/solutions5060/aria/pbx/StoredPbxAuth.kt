@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.core.content.edit
 import com.solutions5060.aria.security.SecurePrefs
+import com.solutions5060.aria.service.AccountSetup
 import com.solutions5060.aria.service.EngineManager
 import com.solutions5060.aria.service.PbxApiClient
 
@@ -27,6 +28,7 @@ class StoredPbxAuth(context: Context) : PbxAuth {
             credentials.password,
             prefs.getString("tenant_domain", "") ?: "",
         )
+        check(AccountSetup.acceptsLogin(prefs, login)) { "The restored account has changed." }
         SecurePrefs.putString(appContext, "jwt", login.jwt)
         prefs.edit {
             putString("extension_id", login.extensionId)

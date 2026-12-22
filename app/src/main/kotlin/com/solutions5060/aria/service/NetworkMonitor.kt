@@ -43,6 +43,7 @@ class NetworkMonitor(
             Log.i(TAG, if (online) "Network available" else "No default network")
             DiagLog.log("network", if (online) "default network available" else "no default network")
             GatewayConnection.onConnectivity(context.applicationContext, online)
+            if (online) AccountTransfer.changed(context.applicationContext)
         },
         onSnapshot = { NetworkStatus.update(it) },
         // The link properties (and their DNS servers) may land after the change was reported.

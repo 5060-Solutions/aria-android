@@ -28,6 +28,7 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         // Debug builds only: `--es aria.fixture <scene>` shows sample data (see Fixtures).
         Fixtures.installFrom(intent)
+        com.solutions5060.aria.service.AccountTransfer.onLaunch(this)
         // aria://provision, tel: and sip: links; not again after a configuration change.
         // A task reopened from Recents is relaunched with its original intent:
         // that link was handled then and must not prompt again.

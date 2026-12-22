@@ -58,6 +58,7 @@ object Fixtures {
     /** `--es aria.fixture <scene>`: see [FixtureScene.id]. */
     const val EXTRA_SCENE = "aria.fixture"
     const val EXTRA_LINES = "aria.fixture.lines"
+    const val EXTRA_TRANSFER = "aria.fixture.transfer"
 
     val phoneLines = kotlinx.coroutines.flow.MutableStateFlow(com.solutions5060.aria.service.CallingAccounts())
 
@@ -152,7 +153,7 @@ object Fixtures {
                 sheet = intent.getStringExtra(EXTRA_SHEET),
                 holdForMe = !intent.getBooleanExtra(EXTRA_NO_HOLD_FOR_ME, false) &&
                     (scene == FixtureScene.IN_CALL_HOLD_FOR_ME || scene == FixtureScene.HOLD_WAITING || scene == FixtureScene.INCOMING_HOLD_RETURN),
-            ),
+            ).copy(transfer = intent.getBooleanExtra(EXTRA_TRANSFER, false)),
         )
         return true
     }
@@ -234,6 +235,7 @@ data class FixtureSet(
     /** The seat's other devices, as the Move call sheet lists them. */
     val moveTargets: List<MoveDevice> = emptyList(),
     val multipleLines: Boolean = false,
+    val transfer: Boolean = false,
 ) {
     /** The sheet open over the scene: an explicit `aria.fixture.sheet`, else the one the scene is about. */
     val openSheet: String?

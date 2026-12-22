@@ -114,10 +114,14 @@ class AriaUiTest {
     }
 
     /** Launches a fixture scene and checks that no runtime permission dialog came up with it. */
-    private fun launch(scene: String, tab: String? = null, noHoldForMe: Boolean = false, lines: Boolean = false) {
+    private fun launch(
+        scene: String, tab: String? = null, noHoldForMe: Boolean = false,
+        lines: Boolean = false, transfer: Boolean = false,
+    ) {
         val intent = Intent(context, MainActivity::class.java)
             .putExtra(Fixtures.EXTRA_SCENE, scene)
             .putExtra(Fixtures.EXTRA_LINES, lines)
+            .putExtra(Fixtures.EXTRA_TRANSFER, transfer)
             .putExtra(Fixtures.EXTRA_NO_HOLD_FOR_ME, noHoldForMe)
         tab?.let { intent.putExtra(Fixtures.EXTRA_TAB, it) }
         scenario = ActivityScenario.launch(intent)
@@ -308,6 +312,30 @@ class AriaUiTest {
         compose.onNodeWithText("1002").assertIsDisplayed()
         compose.onNodeWithText("@", substring = true).assertDoesNotExist()
         assertNull(Fixtures.phoneLines.value.outboundId)
+        keepFixture("incoming-on-support")
+    }
+
+    @Test
+    fun restoreOnANewPhoneIsSearchableUnderAccount() {
+        launch("main", tab = "settings", transfer = true)
+        val search = compose.onNodeWithTag(SettingsTags.SEARCH)
+        search.performTextInput(str(R.string.transfer_title))
+        compose.onNodeWithTag(SettingsTags.group(SettingsGroup.ACCOUNT)).assertIsDisplayed()
+        search.performImeAction()
+        compose.onNodeWithTag("automatic_account_transfer").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.transfer_cloud)).assertIsDisplayed()
+        keepFixture("restore-on-a-new-phone")
+    }
+
+    /** Only export test fixtures to Gradle's instrumentation output directory. */
+    private fun keepFixture(file: String) {
+        check(Fixtures.active)
+        val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        compose.waitForIdle()
+        device.waitForIdle()
+        val output = java.io.File(dir, "$file.png")
+        output.parentFile?.mkdirs()
+        assertTrue(device.takeScreenshot(output))
     }
 
     private fun openSettingsPage(group: SettingsGroup) {
