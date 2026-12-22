@@ -160,6 +160,24 @@ class LargestFontSizeTest {
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }
 
+    @Test
+    fun incomingCallsPendingFitsTheRoundWatchInEveryLanguage() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        for (language in listOf("en", "de", "es", "fr")) {
+            val context = app.createConfigurationContext(
+                Configuration(app.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) },
+            )
+            withScreen("home_waiting_for_push", language) {
+                rule.onNodeWithText(context.getString(R.string.wear_status_waiting_for_push), useUnmergedTree = true)
+                    .assertIsDisplayed()
+                rule.onNodeWithText(context.getString(R.string.wear_status_ready), substring = true).assertDoesNotExist()
+                val problems = textProblems(language, fixed = true)
+                assertTrue(problems.joinToString("\n"), problems.isEmpty())
+                keepSetupFixture("$language-watch-pending")
+            }
+        }
+    }
+
     /** Only the debug gallery's synthetic data is ever captured here. */
     private fun keepSetupFixture(name: String) {
         val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return

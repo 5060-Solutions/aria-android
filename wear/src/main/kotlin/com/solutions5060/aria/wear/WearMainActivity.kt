@@ -15,10 +15,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.solutions5060.aria.wear.call.WatchEmergency
 import com.solutions5060.aria.wear.messages.WatchMessageNotifier
+import com.solutions5060.aria.wear.service.WatchPush
 import com.solutions5060.aria.wear.status.WatchStatus
 import com.solutions5060.aria.wear.ui.StartRoute
 import com.solutions5060.aria.wear.ui.WearNav
 import com.solutions5060.aria.wear.ui.theme.WearTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class WearMainActivity : ComponentActivity() {
@@ -35,7 +37,7 @@ class WearMainActivity : ComponentActivity() {
     /** A screen a tile or complication tap asked for; only the four known routes are accepted. */
     private var openRoute by mutableStateOf<String?>(null)
 
-    // Incoming calls ring as notifications: without this permission the watch could never ring.
+    // Ask for notifications so missed calls and messages can reach the watch too.
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,6 +73,7 @@ class WearMainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        lifecycleScope.launch(Dispatchers.IO) { WatchPush.resumePending(applicationContext) }
         // Colleagues' names and photos, current each time the app comes to the front.
         lifecycleScope.launch { com.solutions5060.aria.wear.directory.WatchDirectory.refresh(this@WearMainActivity) }
     }

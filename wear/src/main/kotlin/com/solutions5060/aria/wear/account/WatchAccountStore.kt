@@ -6,6 +6,7 @@ import com.solutions5060.aria.provisioning.DEFAULT_SIP_TRANSPORT
 import com.solutions5060.aria.provisioning.defaultSipPort
 import com.solutions5060.aria.security.SecurePrefs
 import com.solutions5060.aria.service.EnginePrefs
+import com.solutions5060.aria.service.GatewayDeviceIds
 import com.solutions5060.aria.service.PbxApiClient
 import com.solutions5060.aria.watch.WatchAccountPayload
 import uniffi.aria_mobile.SipCredentials
@@ -114,6 +115,14 @@ class WatchAccountStore internal constructor(
         get() = secureString(KEY_FCM_TOKEN)
         set(value) = secure.putString(KEY_FCM_TOKEN, value)
 
+    /** Only the real gateway id, never the PBX id used as a fallback for older clients. */
+    val gatewayDeviceId: String? get() = plainString(GatewayDeviceIds.KEY_GATEWAY)
+
+    /** A registration without FCM, or a token change that has not reached both servers yet. */
+    var pushSyncPending: Boolean
+        get() = plain.getString(KEY_PUSH_PENDING) == "1"
+        set(value) = plain.putString(KEY_PUSH_PENDING, if (value) "1" else null)
+
     /** The transport and port the PBX reported at registration. */
     fun saveTransport(transport: String, port: Int) {
         plain.putString(KEY_TRANSPORT, transport)
@@ -198,6 +207,7 @@ class WatchAccountStore internal constructor(
         const val KEY_FCM_TOKEN = "fcm_token"
 
         // Watch-only keys.
+        const val KEY_PUSH_PENDING = "watch_push_pending"
         const val KEY_HELD_GENERATION = "watch_held_generation"
         const val KEY_NEEDS_PAIRING = "watch_needs_pairing"
         const val KEY_LAST_UNPAIRED = "watch_last_unpaired_generation"

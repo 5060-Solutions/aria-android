@@ -346,6 +346,11 @@ class ScreenGalleryActivity : ComponentActivity() {
                 onOpen = {},
                 onMoveHere = {},
             )
+            "home_waiting_for_push" -> HomeScreen(
+                state = HomeState(WatchLineStatus.WAITING_FOR_PUSH, WatchGlance(0, 0, 0)),
+                onOpen = {},
+                onMoveHere = {},
+            )
             "home_offline" -> HomeScreen(
                 state = HomeState(WatchLineStatus.NOT_REGISTERED, WatchGlance(0, 0, 0)),
                 onOpen = {},

@@ -55,7 +55,6 @@ import com.solutions5060.aria.wear.settings.LanguageRoute
 import com.solutions5060.aria.wear.settings.SettingsRoute
 import com.solutions5060.aria.wear.voicemail.VoicemailDetailScreen
 import com.solutions5060.aria.wear.voicemail.VoicemailListScreen
-import com.solutions5060.aria.wear.status.WatchLineStatus
 import com.solutions5060.aria.wear.status.WatchStatus
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
@@ -269,7 +268,7 @@ fun WearNav(
                     model.start(number, MoveDevice(deviceId, label, null, null, online = true, canPlaceCalls = true))
                 }
                 // "Talk on the watch?" only when the watch can take the call and it is not an emergency number.
-                val tryWatch = (watch == WatchLineStatus.READY && !WatchEmergency.isEmergency(number))
+                val tryWatch = (watch.canDial && !WatchEmergency.isEmergency(number))
                 RemoteCallScreen(
                     state = state,
                     onTryWatch = if (tryWatch) {

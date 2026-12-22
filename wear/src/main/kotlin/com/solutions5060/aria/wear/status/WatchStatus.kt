@@ -3,8 +3,6 @@ package com.solutions5060.aria.wear.status
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import com.solutions5060.aria.service.EnginePrefs
-import com.solutions5060.aria.service.GatewayDeviceIds
 import com.solutions5060.aria.wear.account.WatchAccountStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,18 +10,30 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
-enum class WatchLineStatus { READY, NO_NETWORK, NOT_REGISTERED, NEEDS_PAIRING, UNPAIRED }
+enum class WatchLineStatus {
+    READY, WAITING_FOR_PUSH, NO_NETWORK, NOT_REGISTERED, NEEDS_PAIRING, UNPAIRED;
+
+    /** An outgoing call uses the authenticated gateway session and does not require a push. */
+    val canDial: Boolean get() = this == READY || this == WAITING_FOR_PUSH
+}
 
 /** Whether the watch can take calls on its own, for the home screen. */
 object WatchStatus {
     private val _current = MutableStateFlow(WatchLineStatus.UNPAIRED)
     val current: StateFlow<WatchLineStatus> = _current.asStateFlow()
 
-    fun of(paired: Boolean, needsPairing: Boolean, gatewayDeviceId: String?, online: Boolean): WatchLineStatus = when {
+    fun of(
+        paired: Boolean,
+        needsPairing: Boolean,
+        gatewayDeviceId: String?,
+        online: Boolean,
+        incomingReady: Boolean = true,
+    ): WatchLineStatus = when {
         !paired -> WatchLineStatus.UNPAIRED
         needsPairing -> WatchLineStatus.NEEDS_PAIRING
         !online -> WatchLineStatus.NO_NETWORK
-        gatewayDeviceId == null -> WatchLineStatus.NOT_REGISTERED
+        gatewayDeviceId.isNullOrBlank() -> WatchLineStatus.NOT_REGISTERED
+        !incomingReady -> WatchLineStatus.WAITING_FOR_PUSH
         else -> WatchLineStatus.READY
     }
 
@@ -39,10 +49,10 @@ object WatchStatus {
         val appContext = context.applicationContext
         val store = WatchAccountStore(appContext)
         val paired = store.account() != null
-        // The gateway's own id only: GatewayDeviceIds.gateway() falls back to the PBX's.
-        val gatewayId = appContext.getSharedPreferences(EnginePrefs.NAME, Context.MODE_PRIVATE)
-            .getString(GatewayDeviceIds.KEY_GATEWAY, null)?.ifEmpty { null }
-        _current.value = of(paired, store.needsPairing, gatewayId, isOnline(appContext))
+        _current.value = of(
+            paired, store.needsPairing, store.gatewayDeviceId, isOnline(appContext),
+            incomingReady = !store.pushSyncPending && !store.pushToken.isNullOrBlank(),
+        )
     }
 
     /** The PBX refused the saved account: remembered across restarts until the phone sets the watch up again. */

@@ -22,6 +22,7 @@
     <string name="wear_channel_voicemail">Messagerie vocale</string>
     <string name="wear_status_ready">Prêt</string>
     <string name="wear_status_no_network">Pas de connexion</string>
+    <string name="wear_status_waiting_for_push">Activation des appels entrants</string>
     <string name="wear_status_not_registered">Appels impossibles sur la montre</string>
     <string name="wear_status_needs_pairing">Configurez-la de nouveau depuis votre téléphone</string>
     <string name="wear_sign_out">Se déconnecter</string>

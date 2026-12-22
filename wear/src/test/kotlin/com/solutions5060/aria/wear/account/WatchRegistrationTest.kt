@@ -3,12 +3,16 @@ package com.solutions5060.aria.wear.account
 import com.solutions5060.aria.service.DeviceIdentity
 import com.solutions5060.aria.service.PbxApiClient
 import com.solutions5060.aria.watch.WatchPairError
+import com.solutions5060.aria.watch.WatchPairResult
+import com.solutions5060.aria.wear.service.WatchPushSync
 import com.solutions5060.aria.wear.service.WatchEngine
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -20,6 +24,7 @@ class WatchRegistrationTest {
     private class FakeGateway(private val failure: Exception? = null) : WatchGateway {
         var calls = 0
         var lastToken: String? = null
+        var lastPush: String? = null
         var lastUrl: String? = null
         override fun register(
             gatewayUrl: String,
@@ -30,6 +35,7 @@ class WatchRegistrationTest {
             calls++
             lastUrl = gatewayUrl
             lastToken = gatewayToken
+            lastPush = pushToken
             failure?.let { throw it }
             return "g1"
         }
@@ -112,10 +118,87 @@ class WatchRegistrationTest {
     }
 
     @Test
-    fun emptyPushTokenIsNoPushToken() {
+    fun pairWithoutFcmRepliesOnceThenUpdatesTheSameDevice() {
         pushToken = ""
+        pbx.enqueue(loginOk)
+        pbx.enqueue(registerOk())
+        val replies = mutableListOf<WatchPairResult>()
+        val handler = WatchPairingHandler(store, { registration().register() }, store::wipe, { replies += it })
+        handler.onPair(testPayload(generation = 300).toBytes())
+        assertEquals(listOf(WatchPairResult(300, "d1", null)), replies)
+        assertEquals("gt", gateway.lastToken)
+        assertEquals("", gateway.lastPush)
+        assertTrue(store.pushSyncPending)
+        assertNull(store.pushToken)
+        pbx.takeRequest()
+        val first = pbx.takeRequest()
+        assertEquals("Bearer jwt", first.getHeader("Authorization"))
+        val body = JSONObject(first.body.readUtf8())
+        assertEquals("", body.getString("push_token"))
+        assertEquals("wearos", body.getString("platform"))
+
+        val deliveries = mutableListOf<String>()
+        val sync = WatchPushSync(
+            store, { pushToken },
+            { id, token -> client().updatePushToken(store.jwt()!!, id, token) },
+            { deliveries += it; true },
+        )
+        assertFalse(sync.run())
+        assertEquals(2, pbx.requestCount)
+        pbx.enqueue(MockResponse().setResponseCode(204))
+        pushToken = "fcm-1"
+        assertTrue(sync.run())
+        val put = pbx.takeRequest()
+        assertEquals("PUT", put.method)
+        assertEquals("/api/v1/devices/d1/push-token", put.path)
+        assertEquals("Bearer jwt", put.getHeader("Authorization"))
+        assertEquals("fcm-1", JSONObject(put.body.readUtf8()).getString("push_token"))
+        assertFalse(store.pushSyncPending)
+        assertEquals("fcm-1", store.pushToken)
+        assertEquals("d1", store.pbxDeviceId)
+        assertTrue(sync.run())
+        assertEquals(listOf("fcm-1"), deliveries)
+        assertEquals(3, pbx.requestCount)
+        assertEquals(1, replies.size)
+    }
+
+    @Test
+    fun emptyTokenCannotBypassSignIn() {
+        pushToken = ""
+        pbx.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
+        assertEquals(WatchRegistrationResult.NeedsPairing, registration().register())
+        assertEquals(0, gateway.calls)
+        assertTrue(store.needsPairing)
+    }
+
+    @Test
+    fun emptyTokenDoesNotBypassGateway() {
+        pushToken = ""
+        pbx.enqueue(loginOk)
+        pbx.enqueue(registerOk())
+        val result = registration(FakeGateway(IOException("down"))).register()
+        assertEquals(WatchRegistrationResult.Failed(WatchPairError.NETWORK), result)
+        assertTrue(store.pushSyncPending)
+    }
+
+    @Test
+    fun legacyServerThatRequiresPushDoesNotRegisterGateway() {
+        pushToken = ""
+        pbx.enqueue(loginOk)
+        pbx.enqueue(MockResponse().setResponseCode(400).setBody("{}"))
         assertEquals(WatchRegistrationResult.NoPushToken, registration().register())
-        assertEquals(0, pbx.requestCount)
+        assertEquals(0, gateway.calls)
+    }
+
+    @Test
+    fun firebaseTimeoutKeepsAnExistingToken() {
+        pushToken = ""
+        store.pushToken = "old"
+        pbx.enqueue(loginOk)
+        pbx.enqueue(registerOk())
+        assertEquals(WatchRegistrationResult.Registered("d1", "g1"), registration().register())
+        assertEquals("old", gateway.lastPush)
+        assertFalse(store.pushSyncPending)
     }
 
     @Test

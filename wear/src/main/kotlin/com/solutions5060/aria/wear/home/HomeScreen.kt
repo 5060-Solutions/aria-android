@@ -226,6 +226,7 @@ private fun StatusRow(status: WatchLineStatus) {
 
 internal fun statusText(status: WatchLineStatus): Int = when (status) {
     WatchLineStatus.READY -> R.string.wear_status_ready
+    WatchLineStatus.WAITING_FOR_PUSH -> R.string.wear_status_waiting_for_push
     WatchLineStatus.NO_NETWORK -> R.string.wear_status_no_network
     WatchLineStatus.NOT_REGISTERED -> R.string.wear_status_not_registered
     WatchLineStatus.NEEDS_PAIRING, WatchLineStatus.UNPAIRED -> R.string.wear_status_needs_pairing

@@ -276,7 +276,9 @@ Aria for Wear OS 4+ needs a paired Android phone for setup. After setup, the wat
 1. Install or update Aria on your Android phone and your watch from the same Google Play channel. Sign in on the phone and unlock Aria. The watch uses your primary account.
 2. Open Aria on the watch. If the phone needs the companion app, tap **Open Play** to open its listing on the phone. If the watch asks you to reconnect, check the phone connection first.
 3. Leave **Set up watches automatically** on for automatic setup. To start it yourself, tap **Set up** on the watch and approve the Aria notification on the phone. You can also open **Settings → Watch** on the phone and tap **Set up**.
-4. When the watch shows Home, check the line and place a test call. A new phone has to establish its own watch pairing.
+4. On Home, **Incoming calls pending** means the watch is paired and can dial while it sets up incoming call alerts. Keep it online and allow notifications. Once it says **Ready**, test an incoming call with the phone out of range.
+
+A new phone has to establish its own watch pairing. The watch keeps its own device registration while it sets up alerts, including if Aria closes and opens again.
 
 For local builds, both apps must have the same application ID and signing certificate. A debug watch app cannot connect to a Play-signed phone app.
 

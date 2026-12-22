@@ -17,6 +17,7 @@ import com.solutions5060.aria.wear.call.WatchCallManager
 import com.solutions5060.aria.wear.settings.WatchLanguage
 import com.solutions5060.aria.watch.WatchPairResult
 import com.solutions5060.aria.watch.WatchSetupAnswer
+import com.solutions5060.aria.wear.account.WatchAccountChanges
 import com.solutions5060.aria.wear.account.WatchSetup
 import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchPairingHandler
@@ -37,11 +38,16 @@ class WearListenerService : WearableListenerService() {
             return
         }
         if (event.path != WatchPaths.PAIR) return
-        handler { result ->
-            if (result.error == null) WatchSetup.paired()
-            reply(event.sourceNodeId, result)
-        }.onPair(event.data)
-        WatchStatus.refresh(this)
+        runBlocking {
+            WatchAccountChanges.serialized {
+                handler { result ->
+                    if (result.error == null) WatchSetup.paired()
+                    reply(event.sourceNodeId, result)
+                    if (result.error == null) WatchPush.resumePending(applicationContext)
+                }.onPair(event.data)
+                WatchStatus.refresh(applicationContext)
+            }
+        }
     }
 
     override fun onDataChanged(events: DataEventBuffer) {
@@ -54,7 +60,9 @@ class WearListenerService : WearableListenerService() {
                     item.data?.let { PhoneSettings.fromBytes(it) }?.let { WatchLanguage.onPhoneSettings(this, it) }
                 }
                 WatchPaths.PAIRING_STATE -> if (event.type == DataEvent.TYPE_CHANGED) {
-                    item.data?.let { handler { }.onPairingState(it) }
+                    item.data?.let { bytes ->
+                        runBlocking { WatchAccountChanges.serialized { handler { }.onPairingState(bytes) } }
+                    }
                 }
             }
         }

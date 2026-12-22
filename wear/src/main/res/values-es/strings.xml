@@ -22,6 +22,7 @@
     <string name="wear_channel_voicemail">Buzón de voz</string>
     <string name="wear_status_ready">Listo</string>
     <string name="wear_status_no_network">Sin conexión</string>
+    <string name="wear_status_waiting_for_push">Activando llamadas entrantes</string>
     <string name="wear_status_not_registered">No se pueden recibir llamadas en el reloj</string>
     <string name="wear_status_needs_pairing">Configúralo de nuevo desde tu teléfono</string>
     <string name="wear_sign_out">Cerrar sesión</string>

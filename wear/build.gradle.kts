@@ -139,6 +139,7 @@ tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.co
 dependencies {
     // The UniFFI bindings, native libraries and audio bridge; exposes :shared via api
     implementation(project(":engine"))
+    implementation(libs.work.runtime.ktx)
 
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
