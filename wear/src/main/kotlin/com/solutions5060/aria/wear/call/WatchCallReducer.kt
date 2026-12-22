@@ -1,5 +1,6 @@
 package com.solutions5060.aria.wear.call
 
+import com.solutions5060.aria.call.IncomingIdentity
 import com.solutions5060.aria.move.MoveDecision
 import com.solutions5060.aria.originate.ReferOutcome
 import uniffi.aria_mobile.CallState
@@ -85,7 +86,9 @@ object WatchCallReducer {
         // A move this watch asked for that already failed or timed out: refused, never rung or missed.
         if (move == MoveDecision.Reject) return WatchCallUpdate(current, listOf(WatchCallEffect.RejectBusy(push.callToken)))
         val remote = push.originate?.to ?: CallPush.number(push.callerUri)
-        val name = if (push.originate != null) null else push.callerName
+        val caller = if (push.originate == null) IncomingIdentity(push.callerUri, push.callerName) else null
+        val name = caller?.name
+        val visibleNumber = push.originate?.to ?: caller?.number
         if (live != null) {
             // One call at a time: the second caller hears busy and the user sees a missed call ("while on
             // another call" unless the call here was only ringing). A move is refused too, but its call goes
@@ -96,7 +99,10 @@ object WatchCallReducer {
                 if (push.moveId != null) {
                     listOf(busy)
                 } else {
-                    listOf(busy, WatchCallEffect.PostMissed(remote, name, returning = push.returning && push.originate == null, onAnotherCall = live.phase != WatchCallPhase.Ringing))
+                    listOf(busy, WatchCallEffect.PostMissed(
+                        remote, name, returning = push.returning && push.originate == null,
+                        onAnotherCall = live.phase != WatchCallPhase.Ringing, visibleNumber = visibleNumber,
+                    ))
                 },
             )
         }
@@ -106,6 +112,7 @@ object WatchCallReducer {
             callToken = push.callToken,
             remote = remote,
             remoteName = name,
+            visibleNumber = visibleNumber,
             direction = WatchCallDirection.INCOMING,
             phase = WatchCallPhase.Ringing,
             originate = push.originate,
@@ -258,7 +265,7 @@ object WatchCallReducer {
         val ended = call.copy(phase = WatchCallPhase.Ended(reason))
         val effects = mutableListOf<WatchCallEffect>()
         val destination = call.originate?.to ?: call.remote
-        val offer = destination.isNotBlank() && !isEmergency(destination)
+        val offer = call.visibleNumber != null && destination.isNotBlank() && !isEmergency(destination)
         if (call.phase == WatchCallPhase.Ringing) {
             effects += WatchCallEffect.StopRinging
             // Only the user's Answer asks for the microphone: a refusal is the watch failing them, not a missed call.
@@ -266,7 +273,11 @@ object WatchCallReducer {
             // The originate ring is the user's own call starting, never a missed call; nor is a move,
             // whose call was already answered on another device.
             val moving = call.movingFrom != null || call.movedHere
-            if (reason in MISSED && call.originate == null && !moving) effects += WatchCallEffect.PostMissed(call.remote, call.remoteName, call.returning)
+            if (reason in MISSED && call.originate == null && !moving) {
+                effects += WatchCallEffect.PostMissed(
+                    call.remote, call.remoteName, call.returning, visibleNumber = call.visibleNumber,
+                )
+            }
             return WatchCallUpdate(ended, effects)
         }
         effects += WatchCallEffect.StopForeground

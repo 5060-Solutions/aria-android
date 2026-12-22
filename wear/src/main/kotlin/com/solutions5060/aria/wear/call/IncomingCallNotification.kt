@@ -12,8 +12,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.content.ContextCompat
+import com.solutions5060.aria.call.IncomingIdentity
 import com.solutions5060.aria.originate.OriginateCall
-import com.solutions5060.aria.ui.components.PhoneFormat
 import com.solutions5060.aria.wear.R
 import com.solutions5060.aria.wear.directory.WatchDirectory
 import com.solutions5060.aria.wear.WatchNotifications
@@ -46,11 +46,13 @@ object IncomingCallNotification {
      */
     fun title(context: Context, call: WatchCall): String = call.originate?.let {
         context.getString(R.string.wear_your_call_to, OriginateCall.shownNumber(it.to))
-    } ?: companyName(context, call.remote)
-        ?: call.remoteName ?: PhoneFormat.display(call.remote).ifBlank { context.getString(R.string.wear_unknown_caller) }
+    } ?: callerTitle(context, call.visibleNumber, call.remoteName)
 
-    private fun companyName(context: Context, remote: String): String? =
-        WatchDirectory.match(context, remote)?.displayName?.takeIf { it.isNotBlank() }
+    private fun callerTitle(context: Context, number: String?, name: String?): String {
+        val company = number?.let { WatchDirectory.match(context, it)?.displayName }
+        return IncomingIdentity(number.orEmpty(), name).title(company = company)
+            ?: context.getString(R.string.wear_unknown_caller)
+    }
 
     /**
      * Posted even without POST_NOTIFICATIONS: a self-managed call's CallStyle ring is
@@ -59,7 +61,8 @@ object IncomingCallNotification {
     fun show(context: Context, call: WatchCall) {
         val name = title(context, call)
         // A colleague's photo, when the watch has it already.
-        val photo = WatchDirectory.match(context, call.remote)?.takeIf { call.originate == null }
+        val photo = call.visibleNumber?.takeIf { call.originate == null }
+            ?.let { WatchDirectory.match(context, it) }
             ?.let { WatchDirectory.cachedBitmap(context, it) }
         val person = Person.Builder()
             .setName(name)
@@ -143,7 +146,7 @@ object IncomingCallNotification {
     fun missedTitle(onAnotherCall: Boolean): Int =
         if (onAnotherCall) R.string.wear_missed_while_on_another_call else R.string.wear_missed_call
 
-    fun postMissed(context: Context, remote: String, remoteName: String?, onAnotherCall: Boolean = false) {
+    fun postMissed(context: Context, remote: String?, remoteName: String?, onAnotherCall: Boolean = false) {
         if (!canNotify(context)) return
         val open = PendingIntent.getActivity(
             context,
@@ -151,7 +154,7 @@ object IncomingCallNotification {
             Intent(context, WearMainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             FLAGS,
         )
-        val who = companyName(context, remote) ?: remoteName ?: PhoneFormat.display(remote).ifBlank { context.getString(R.string.wear_unknown_caller) }
+        val who = callerTitle(context, remote, remoteName)
         val notification = NotificationCompat.Builder(context, WatchNotifications.CHANNEL_MISSED)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(context.getString(missedTitle(onAnotherCall)))

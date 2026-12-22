@@ -58,6 +58,8 @@ data class WatchCall(
      * caller is the far party, and the ring says "Your call is coming back".
      */
     val returning: Boolean = false,
+    /** Only this number can be displayed or looked up. Keep [remote] for call control. */
+    val visibleNumber: String? = remote,
 ) {
     val isLive: Boolean get() = phase !is WatchCallPhase.Ended
 }
@@ -109,6 +111,7 @@ sealed interface WatchCallEffect {
         val remoteName: String?,
         val returning: Boolean = false,
         val onAnotherCall: Boolean = false,
+        val visibleNumber: String? = remote,
     ) : WatchCallEffect
     /** A call coming back from [remote] was answered (here or elsewhere): its next unanswered return is a new miss. */
     data class ReleaseMissed(val remote: String) : WatchCallEffect

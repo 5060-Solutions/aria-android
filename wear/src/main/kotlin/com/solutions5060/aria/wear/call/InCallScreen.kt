@@ -226,7 +226,8 @@ private fun ControlsPane(
                         val from = call.movingFrom?.ifBlank { null } ?: stringResource(R.string.wear_another_device)
                         MovedChip(stringResource(R.string.wear_moved_from, from), short = from)
                     }
-                    call.remoteName != null && call.originate == null -> CallSubline(PhoneFormat.display(call.remote))
+                    call.remoteName != null && call.originate == null && call.visibleNumber != null ->
+                        CallSubline(PhoneFormat.display(call.visibleNumber))
                 }
             }
             Spacer(Modifier.height(if (small) 2.dp else 8.dp))
@@ -323,7 +324,7 @@ private fun EndedPane(
     val reason = (call.phase as? WatchCallPhase.Ended)?.reason
     val name = if (call.originate != null) PhoneFormat.display(call.originate.to) else IncomingCallNotification.title(context, call)
     AriaScreen {
-        item { CallAvatar(name = call.remoteName, number = call.remote, size = 36.dp) }
+        item { CallAvatar(name = call.remoteName, number = call.visibleNumber.orEmpty(), size = 36.dp) }
         item { CallerName(name) }
         if (reason != null) {
             item {

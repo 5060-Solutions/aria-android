@@ -27,6 +27,51 @@ class WatchCallReducerTest {
     private fun push(token: String = "token1", originate: OriginatePush? = null) =
         CallPush(token, "sip:+13035550100@pbx.example.com", "Alex", "https://push.example.com", originate)
 
+    @Test fun aUriOrDomainInTheNameDoesNotReachTheRingOrMissedCall() {
+        val uri = "sip:1002@pbx.example.com:5061;transport=tls"
+        for (name in listOf(uri, "1002@pbx.example.com", "pbx.example.com", "PBX.example.com:5061", "1002")) {
+            val payload = push().copy(callerUri = uri, callerName = name, returning = true)
+            val call = reduce(null, WatchCallEvent.Push(payload)).call!!
+            assertTrue(call.returning)
+            assertEquals("1002", call.remote)
+            assertEquals("1002", call.visibleNumber)
+            assertNull(call.remoteName)
+            assertEquals(uri, payload.callerUri)
+            val missed = reduce(call, WatchCallEvent.Failed(WatchEndReason.NO_NETWORK)).effects
+                .filterIsInstance<WatchCallEffect.PostMissed>().single()
+            assertTrue(missed.returning)
+            assertEquals("1002", missed.visibleNumber)
+            assertNull(missed.remoteName)
+        }
+    }
+
+    @Test fun keepTheNameAndDisplayNumberWithoutChangingTheCallAddress() {
+        val uri = "SIPS:1002@pbx.example.com;transport=tls?subject=Test"
+        val payload = push().copy(callerUri = uri, callerName = "\"Alex\" <$uri>")
+        val call = reduce(null, WatchCallEvent.Push(payload)).call!!
+        assertEquals("Alex", call.remoteName)
+        assertEquals("1002", call.visibleNumber)
+        assertEquals(CallPush.number(uri), call.remote)
+        assertEquals(uri, payload.callerUri)
+    }
+
+    @Test fun privateCallCanBeAnsweredButNeverShowsTheNumberOrOffersToDialIt() {
+        val privateCall = push("hidden").copy(callerUri = "sip:101@pbx.example.com", callerName = "Withheld")
+        val ring = reduce(null, WatchCallEvent.Push(privateCall)).call!!
+        assertEquals("101", ring.remote)
+        assertNull(ring.remoteName)
+        assertNull(ring.visibleNumber)
+        assertTrue(reduce(ring, WatchCallEvent.Answer).call!!.isLive)
+        val fail = reduce(ring, WatchCallEvent.Failed(WatchEndReason.NO_MICROPHONE))
+        assertFalse(fail.effects.any { it is WatchCallEffect.OfferOtherMode })
+        val busy = reduce(active(), WatchCallEvent.Push(privateCall))
+        val missed = busy.effects.filterIsInstance<WatchCallEffect.PostMissed>().single()
+        assertTrue(missed.onAnotherCall)
+        assertEquals("101", missed.remote)
+        assertNull(missed.visibleNumber)
+        assertNull(missed.remoteName)
+    }
+
     private fun ringing(token: String = "token1", originate: OriginatePush? = null): WatchCall =
         reduce(null, WatchCallEvent.Push(push(token, originate))).call!!
 
