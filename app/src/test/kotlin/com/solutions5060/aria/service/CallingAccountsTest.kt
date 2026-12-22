@@ -21,6 +21,16 @@ class CallingAccountsTest {
     private val primary = CallingAccount("a7e6247d-ef15-4b81-8f12-5bec08657188", "Desk", "1001", "one.example", true)
     private val second = CallingAccount("58ac95aa-8675-4bb7-932c-6b2d1c7f73f1", "Desk", "1001", "two.example", false)
     private val both = CallingAccounts(listOf(primary, second))
+
+    @Test
+    fun shortOutgoingLabelsAreUnambiguousWithoutRepeatingTheDomain() {
+        val other = second.copy(number = "2085", name = "Support")
+        val accounts = CallingAccounts(listOf(primary, other))
+        assertEquals("Support · 2085", accounts.outgoingLabel(other.id))
+        assertEquals("Desk · 1001", accounts.outgoingLabel(null))
+        assertEquals(second.address, both.outgoingLabel(second.id))
+        assertNull(CallingAccounts(listOf(primary)).outgoingLabel(null))
+    }
     private val config = ProvisioningCredentials(
         "sip.example", 5061, "1001", "test secret", "Desk", "tls", "*97", "https://api.example", "two.example",
     )

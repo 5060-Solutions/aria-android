@@ -64,6 +64,51 @@ class ListsLogicTest {
         assertEquals(listOf(other), HistoryGrouping.callsWith(other, calls))
     }
 
+    @Test
+    fun withheldRowsDoNotResolveLocalNamesOrGroupWithAVisibleCall() {
+        val known = entry("public", 100, uri = "sip:+15552014410@office.example")
+        val hidden = known.copy(id = "hidden", remoteName = "Private")
+        val unknown = hidden.copy(id = "another")
+        val saved = listOf(known, hidden, unknown)
+        assertNull(hidden.dialNumber)
+        assertNull(hidden.callbackAddress)
+        assertEquals("Unknown", com.solutions5060.aria.ui.history.nameFor(hidden, contacts))
+        assertEquals("Amelia Chen", com.solutions5060.aria.ui.history.nameFor(known, contacts))
+        assertEquals(listOf(hidden), HistoryGrouping.callsWith(hidden, saved))
+        assertEquals(listOf(known), HistoryGrouping.callsWith(known, saved))
+    }
+
+    @Test
+    fun historyAndDetailsUseTheSamePublicNumberAndHideForwardingHosts() {
+        val forwarded = entry("public", 100, uri = "SIPS:204@192.0.2.10:5061;transport=tls")
+            .copy(remoteName = "office.example")
+        assertEquals("204", forwarded.dialNumber)
+        assertEquals("204", forwarded.displayName)
+        assertEquals("204", com.solutions5060.aria.ui.history.nameFor(forwarded, contacts))
+        assertNull(forwarded.copy(remoteName = "Withheld").dialNumber)
+        assertNull(forwarded.copy(remoteUri = "anonymous@office.example", remoteName = "204").dialNumber)
+    }
+
+    @Test
+    fun callbacksStayOnTheReceivingAccountEvenWhenTheDialerUsesAnotherLine() {
+        val record = entry("a", 1, uri = "Desk <SIPS:204@OFFICE.EXAMPLE:5061;transport=tls?Subject=a>")
+        assertNull(record.callbackLine("sales"))
+        assertEquals("support", record.copy(lineId = "support").callbackLine("sales"))
+        assertEquals("sales", record.copy(direction = "outbound").callbackLine("sales"))
+        assertEquals("sips:204@office.example:5061", record.callbackAddress)
+        assertEquals("sip:204@elsewhere.example", record.copy(remoteUri = "204@elsewhere.example").callbackAddress)
+        assertEquals("204", record.copy(remoteUri = "sip:204").callbackAddress)
+        assertNull(record.copy(remoteUri = "sip:204@office.example\r\nInjected: x").callbackAddress)
+        assertNull(record.copy(remoteName = "Private").callbackAddress)
+    }
+
+    @Test
+    fun aSecureCallbackDoesNotPickUpASecondDomain() {
+        val uri = "sips:204@office.example:5061"
+        assertEquals(uri, com.solutions5060.aria.call.CallStateMapping.dialAddress(uri, "sales.example"))
+        assertEquals("sip:204@sales.example", com.solutions5060.aria.call.CallStateMapping.dialAddress("204", "sales.example"))
+    }
+
     private val contacts = listOf(
         Contact("Zoë Müller", "+1 555 000 1111", "Mobile", contactId = 3),
         Contact("Amelia Chen", "+1 (555) 201-4410", "Mobile", starred = true, contactId = 1),

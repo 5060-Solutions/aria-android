@@ -26,6 +26,12 @@ class WatchRecentCallsTest {
 
     private fun build(history: List<CallHistoryEntry>) = WatchRecentCalls.from(history, "acme.example.com", "101")
 
+    @Test fun withheldNumbersAreNeverSentToTheWatchForOutcomeMatching() {
+        val hidden = entry("a").copy(remoteName = "Withheld")
+        val forwarded = entry("b", uri = "sip:204@anonymous.invalid")
+        assertTrue(build(listOf(hidden, forwarded)).calls.isEmpty())
+    }
+
     @Test fun secondaryCallsAreNotPublishedToThePrimaryWatch() {
         assertTrue(build(listOf(entry("a").copy(lineId = "other"))).calls.isEmpty())
     }

@@ -6,6 +6,17 @@ import org.junit.Test
 import uniffi.aria_mobile.CallDirection
 
 class ContactNamesTest {
+    @Test
+    fun callerPrivacySurvivesConflictingPushOfferAndConnectedNames() {
+        val uri = "sip:204@office"
+        val announced = IncomingCaller(uri, "Pat")
+        assertEquals("Pat", announced.updatedName("Dana", fillOnly = true))
+        assertEquals("Dana", announced.updatedName("Dana", fillOnly = false))
+        assertEquals("Private", announced.updatedName("Private", fillOnly = true))
+        val hidden = IncomingCaller(uri, "Private")
+        assertEquals("Private", hidden.updatedName("Dana", fillOnly = false))
+        assertEquals("Private", hidden.updatedName("204", fillOnly = true))
+    }
 
     @Test
     fun phoneNumbersAreLookedUp() {
@@ -52,6 +63,15 @@ class ContactNamesTest {
         assertEquals("Ann", known.title())
         assertEquals("(415) 555-0142", known.formattedNumber)
         assertEquals(known.formattedNumber, IncomingCaller("+14155550142@office.example", "+1 415 555 0142").title())
+    }
+
+    @Test
+    fun aCallbackDoesNotPutTheProxyOrTheNetworkNameBackOnScreen() {
+        val uri = "sips:204@192.0.2.10:5061"
+        val call = CallUiState("k", "id", uri, "office.example", CallDirection.OUTBOUND, CallPhase.ACTIVE)
+        assertEquals(uri, call.remoteUri)
+        assertEquals("204", call.displayName)
+        assertEquals("Dana", call.copy(contactName = "Dana").displayName)
     }
 
     @Test

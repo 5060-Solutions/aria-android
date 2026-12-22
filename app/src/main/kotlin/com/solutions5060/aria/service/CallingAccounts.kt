@@ -49,6 +49,16 @@ data class CallingAccounts(
         return Txt.get(R.string.line_ordinal, "Line %1\$d", index + 1)
     }
 
+    /** Use the extension shown in the dialer. Keep the account address for
+     * outgoing calls only when different accounts share that extension. */
+    fun outgoingLabel(route: String?): String? {
+        if (!multiple) return null
+        val line = lines.firstOrNull { it.route == route } ?: return null
+        if (lines.any { it.id != line.id && it.number == line.number }) return line.address
+        val name = incomingLabel(route)
+        return if (name == null || name == line.number) line.number else "$name · " + line.number
+    }
+
     /** A legacy push is unambiguous only while there is just one account on the phone. */
     fun recipient(id: String?): CallingAccount? {
         if (id == null) return lines.singleOrNull()?.takeIf { it.primary }

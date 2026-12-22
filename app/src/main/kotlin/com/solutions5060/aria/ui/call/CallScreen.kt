@@ -968,13 +968,15 @@ private fun CallerAvatar(call: CallUiState, animate: Boolean, compact: Boolean) 
                 .rotate(rotation)
                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f), MaterialShapes.Cookie12Sided.toShape()),
         )
+        val hidden = call.direction == uniffi.aria_mobile.CallDirection.INBOUND &&
+            com.solutions5060.aria.call.IncomingCaller(call.remoteUri, call.remoteName).isWithheld
         Avatar(
-            name = if (call.inConference) null else call.displayName,
-            key = call.remoteUri,
+            name = if (call.inConference || hidden) null else call.displayName,
+            key = if (hidden) "" else call.remoteUri,
             size = size,
             // A colleague's directory photo, unless a personal contact named the caller.
             photo = com.solutions5060.aria.ui.components.rememberDirectoryPhoto(
-                call.company?.takeIf { !call.inConference && call.contactName.isNullOrBlank() },
+                call.company?.takeIf { !call.inConference && !hidden && call.contactName.isNullOrBlank() },
                 com.solutions5060.aria.directory.DirectoryRepository.MEDIUM,
             ),
         )

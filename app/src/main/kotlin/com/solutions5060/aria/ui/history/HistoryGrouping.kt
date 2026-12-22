@@ -37,6 +37,9 @@ object HistoryGrouping {
     enum class RelativeDay { Today, Yesterday }
 
     /** Every call with the same dialable number as [entry], newest first (the info sheet). */
-    fun callsWith(entry: CallHistoryEntry, entries: List<CallHistoryEntry>): List<CallHistoryEntry> =
-        entries.filter { it.lineId == entry.lineId && it.dialNumber == entry.dialNumber }.sortedByDescending { it.timestamp }
+    fun callsWith(entry: CallHistoryEntry, entries: List<CallHistoryEntry>): List<CallHistoryEntry> {
+        // Two private calls may have come from completely different people.
+        val number = entry.dialNumber ?: return listOf(entry)
+        return entries.filter { it.lineId == entry.lineId && it.dialNumber == number }.sortedByDescending { it.timestamp }
+    }
 }

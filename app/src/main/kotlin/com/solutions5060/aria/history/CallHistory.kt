@@ -3,10 +3,12 @@ package com.solutions5060.aria.history
 import android.content.Context
 import com.solutions5060.aria.security.AtRestKeys
 import com.solutions5060.aria.security.PrefsStringStore
+import com.solutions5060.aria.provisioning.DeepLinks
 import com.solutions5060.aria.security.SealedStringStore
 import com.solutions5060.aria.R
 import com.solutions5060.aria.Txt
 import com.solutions5060.aria.call.CallerVerification
+import com.solutions5060.aria.call.IncomingIdentity
 import com.solutions5060.aria.call.EndReason
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,10 +47,34 @@ data class CallHistoryEntry(
     /** Null for the signed-in account, including entries saved before multiple accounts. */
     val lineId: String? = null,
 ) {
-    val displayName: String get() = remoteName ?: remoteUri
+    /** Keep the original fields for matching server records. Withheld parties have
+     * neither a directory lookup key nor a dial target, including on older rows. */
+    internal val incoming = if (direction == "inbound") IncomingIdentity(remoteUri, remoteName) else null
+    val dialNumber: String? = if (incoming != null) incoming.number
+        else remoteUri.removePrefix("sips:").removePrefix("sip:").substringBefore("@").takeIf { it.isNotBlank() }
 
-    /** The number to dial to call back: the URI's user part. */
-    val dialNumber: String get() = remoteUri.removePrefix("sip:").substringBefore("@")
+    /** The label is only the user part. Keep the destination of a public incoming
+     * address, never its display text, parameters or headers. Some PBX rows have
+     * only an extension. Those go through the account that took the call. */
+    internal val callbackAddress: String? = dialNumber?.let { user ->
+        if (incoming == null) return@let user
+        val address = remoteUri.substringAfter('<').substringBefore('>').trim()
+        if ('@' !in address) return@let user
+        val uri = if (':' in address.substringBefore('@')) address else "sip:$address"
+        val target = DeepLinks.dialTarget(uri)?.takeIf { it.startsWith("sip:") } ?: return@let null
+        if (uri.startsWith("sips:", ignoreCase = true)) "sips:" + target.removePrefix("sip:") else target
+    }
+
+    internal fun callbackLine(selected: String?): String? = if (incoming != null) lineId else selected
+
+    internal val displayLabel = when {
+        incoming != null -> incoming.name
+        '@' in remoteUri -> IncomingIdentity(remoteUri, remoteName).name
+        else -> remoteName
+    }
+    val displayName: String get() = if (incoming != null) {
+        incoming.title() ?: Txt.get(R.string.caller_unknown, "Unknown")
+    } else displayLabel ?: dialNumber ?: Txt.get(R.string.caller_unknown, "Unknown")
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)

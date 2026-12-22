@@ -20,6 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WatchIncomingIdentityTest : WatchCallScreenTest() {
+    private val runDirectory = "aria-${java.util.UUID.randomUUID()}"
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
@@ -69,7 +70,7 @@ class WatchIncomingIdentityTest : WatchCallScreenTest() {
 
     private fun capture(label: String) {
         val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
-        val output = File(dir, "wear-incoming-$label.png")
+        val output = File(dir, "$runDirectory/wear-incoming-$label.png")
         output.parentFile?.mkdirs()
         foreground()
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()

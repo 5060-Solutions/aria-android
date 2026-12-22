@@ -1,5 +1,6 @@
 package com.solutions5060.aria.wear.recents
 
+import com.solutions5060.aria.call.IncomingIdentity
 import com.solutions5060.aria.pbx.ServerCall
 import com.solutions5060.aria.watch.RecentOutcome
 import com.solutions5060.aria.wear.R
@@ -37,13 +38,16 @@ object Recents {
         val uri = if (outgoing) call.toUri else call.fromUri
         val user = userPart(uri)
         val cleaned = numberField?.let(::clean)?.ifEmpty { null }
-        val dialable = (cleaned ?: user)?.takeUnless { it.equals("anonymous", ignoreCase = true) }
+        val incoming = if (outgoing) null else IncomingIdentity.fromRecord(uri, call.fromName, cleaned ?: user)
+        val number = if (incoming != null) incoming.number.orEmpty() else cleaned ?: user ?: uri
+        val dialable = if (incoming != null) incoming.number
+            else (cleaned ?: user)?.takeUnless { it.equals("anonymous", ignoreCase = true) }
         // Every outcome is about a call that rang the phone: an outgoing record is another call.
         val outcome = if (outgoing) null else outcomes[call.id]
         RecentCall(
             id = call.id,
-            name = if (outgoing) call.toName else call.fromName,
-            number = cleaned ?: user ?: uri,
+            name = if (outgoing) call.toName else incoming?.name,
+            number = number,
             dialable = dialable?.ifEmpty { null },
             direction = if (outgoing) RecentDirection.OUT else RecentDirection.IN,
             missed = outcome?.missed ?: (!outgoing && call.answeredAt == null && call.disposition != "answered"),
@@ -83,7 +87,7 @@ object Recents {
         var s = uri.trim()
         val lt = s.indexOf('<')
         if (lt >= 0) s = s.substring(lt + 1).substringBefore('>')
-        s = s.removePrefix("sips:").removePrefix("sip:").removePrefix("tel:")
+        if (s.substringBefore(':').lowercase() in listOf("sips", "sip", "tel")) s = s.substringAfter(':')
         s = decode(s.substringBefore('@').substringBefore(';'))
         return s.ifEmpty { null }
     }
