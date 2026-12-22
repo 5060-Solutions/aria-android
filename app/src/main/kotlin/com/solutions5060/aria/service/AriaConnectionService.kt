@@ -62,15 +62,15 @@ class AriaConnectionService : ConnectionService() {
         Log.i(TAG, "Creating incoming connection")
 
         val connection = AriaConnection().apply {
+            val caller = IncomingCaller(callerUri, callerName)
             setAddress(
                 Uri.fromParts("sip", callerUri.removePrefix("sip:"), null),
-                TelecomManager.PRESENTATION_ALLOWED
+                if (caller.number == null) TelecomManager.PRESENTATION_RESTRICTED else TelecomManager.PRESENTATION_ALLOWED,
             )
             // The originate ring is the PBX placing the user's own call: never a colleague's name.
             val originate = extras?.getString(CallManager.EXTRA_ORIGINATE_TO) != null
             val route = extras?.getString(CallManager.EXTRA_LINE)
             val label = IncomingCaller.receiving(PhoneLines.accounts.value.incomingLabel(route))
-            val caller = IncomingCaller(callerUri, callerName)
             val name = if (originate) null else caller.number?.let {
                 CallerIdNames.nameFor(this@AriaConnectionService, it, route)
             }

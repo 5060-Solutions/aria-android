@@ -9,15 +9,17 @@ internal class IncomingCaller(uri: String, network: String?) {
     private val address = uri.substringAfter('<').substringBefore('>').trim()
     private val host = address.substringAfter('@', "").takeWhile { it !in ";?" }
     private val user = address.replaceFirst(scheme, "").takeWhile { it !in "@;?:" }.trim()
+    private fun displayPart(value: String?) = value?.substringBefore('<')?.trim()?.trim('"')?.trim()
+
     private val name = cleanName(network)
     val number = user.takeUnless {
-        it.lowercase() in hidden || network?.trim()?.lowercase() in hiddenNames
+        it.lowercase() in hidden || displayPart(network)?.lowercase() in hiddenNames
     }
     val formattedNumber get() = number?.let { PhoneFormat.display(it) }
 
     /** PBXs sometimes put a second copy of the URI in the name field. */
     fun cleanName(raw: String?): String? {
-        val text = raw?.substringBefore('<')?.trim()?.trim('"')?.trim() ?: return null
+        val text = displayPart(raw) ?: return null
         if (text.lowercase() in hidden || '@' in text || scheme.containsMatchIn(text) ||
             text.equals(host, true) || text.equals(host.substringBefore(':'), true) || text == user ||
             (text.all { it.isDigit() || it in "+-. ()" } && text.filter(Char::isDigit) == user.filter(Char::isDigit))

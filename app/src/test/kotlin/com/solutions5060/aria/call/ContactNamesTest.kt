@@ -42,7 +42,9 @@ class ContactNamesTest {
     @Test
     fun withheldNumbersStayHiddenAndNamedCallersKeepTheDisplayNumber() {
         for (caller in listOf(IncomingCaller("sip:anonymous@anonymous.invalid", null),
-            IncomingCaller("sip:101@office.example", "Private"), IncomingCaller("@office.example", null))) {
+            IncomingCaller("sip:101@office.example", "Private"),
+            IncomingCaller("sip:101@office.example", "\"Withheld\" <sip:101@office.example>"),
+            IncomingCaller("@office.example", null))) {
             assertEquals("Unknown", caller.title("This contact should not show"))
             assertNull(caller.formattedNumber)
         }

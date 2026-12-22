@@ -1221,10 +1221,13 @@ object CallManager {
         // The engine names an offered call after its token, so a caller who
         // hangs up before we answer can be matched before accept.
         if (token.isNotEmpty()) rec.callId = "incoming-$token"
-        // Before the incoming-call notification is posted, so it shows the name.
-        rec.contactName = ContactNames.nameFor(appContext, callerUri)
-        // The originate ring comes from the PBX, not from a colleague.
-        if (rec.originateTo == null && rec.lineId == null) rec.company = com.solutions5060.aria.directory.CompanyDirectory.match(appContext, callerUri)
+        // Respect withheld numbers before a directory match can reveal a name or photo.
+        IncomingCaller(callerUri, callerName).number?.let { number ->
+            rec.contactName = ContactNames.nameFor(appContext, number)
+            if (rec.originateTo == null && rec.lineId == null) {
+                rec.company = com.solutions5060.aria.directory.CompanyDirectory.match(appContext, number)
+            }
+        }
         // The PBX's own display text for this ring is not the far party's name: the far party is the number
         // being called, which the title shows as "Your call to …".
         rec.originateTo?.let { rec.remoteName = com.solutions5060.aria.originate.OriginateCall.shownNumber(it) }
