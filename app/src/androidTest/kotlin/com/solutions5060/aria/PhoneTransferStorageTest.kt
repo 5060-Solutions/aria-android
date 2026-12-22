@@ -21,6 +21,7 @@ import com.solutions5060.aria.service.RestoredAccounts
 import com.solutions5060.aria.service.SavedCallingAccounts
 import com.solutions5060.aria.service.TransferPreferences
 import com.solutions5060.aria.service.TransferProtection
+import com.solutions5060.aria.watch.PrefsWatchAutoSetupSetting
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -137,6 +138,7 @@ class PhoneTransferStorageTest {
         assertFalse(secure.contains(PhoneLines.KEY))
         assertFalse(AccountSetup.provisioned(new))
         assertTrue(new.getSharedPreferences("aria_ui_prefs", 0).all.isEmpty())
+        assertTrue(new.getSharedPreferences("aria_watch_pairing", 0).all.isEmpty())
         assertEquals(RestoreOutcome.SAVED, AccountSetup.install(new, secure, accounts, marker, deviceSecure = true))
         assertTrue(AccountSetup.provisioned(new))
     }
@@ -172,7 +174,38 @@ class PhoneTransferStorageTest {
         assertFalse(encrypted().contains(PhoneLines.KEY))
     }
 
+    @Test fun restoreHonorsWatchOptOutWithoutCopyingTheWatchIdentity() {
+        val old = device("old").getSharedPreferences("aria_watch_pairing", 0)
+        assertTrue(old.edit().putBoolean("auto_setup", false).putBoolean("paired", true)
+            .putString("watch_name", "old-watch").putString("node_id", "old-node")
+            .putString("device_id", "old-pairing").putLong("generation", 42).commit())
+        val backup = marker()
+        val new = device("new")
+        val destination = new.getSharedPreferences("aria_watch_pairing", 0)
+        val cached = PrefsWatchAutoSetupSetting(destination)
+        assertTrue(cached.enabled.value)
+        val accounts = RestoredAccounts(keyId, listOf(line(owner)), TransferProtection(false, false))
+        assertEquals(RestoreOutcome.SAVED, AccountSetup.install(new, encrypted(), accounts, backup, deviceSecure = true))
+        assertEquals(mapOf("auto_setup" to false), destination.all)
+        cached.reload()
+        assertFalse(cached.enabled.value)
+        assertFalse(PrefsWatchAutoSetupSetting(destination).enabled.value)
+    }
+
+    @Test fun anEarlierBackupCannotUndoTheNewPhonesWatchOptOut() {
+        val old = device("old").getSharedPreferences("aria_watch_pairing", 0)
+        assertTrue(old.edit().putBoolean("auto_setup", true).commit())
+        val new = device("new")
+        val destination = new.getSharedPreferences("aria_watch_pairing", 0)
+        assertTrue(destination.edit().putBoolean("auto_setup", false).putString("node_id", "new-node").commit())
+        val accounts = RestoredAccounts(keyId, listOf(line(owner)), TransferProtection(false, false))
+        assertEquals(RestoreOutcome.SAVED, AccountSetup.install(new, encrypted(), accounts, marker(), deviceSecure = true))
+        assertFalse(destination.getBoolean("auto_setup", true))
+        assertEquals("new-node", destination.getString("node_id", null))
+    }
+
     @Test fun keyOnlyRestoreEnforcesSecurityAndSkipsUnrelatedPreferences() {
+        assertTrue(device("old").getSharedPreferences("aria_watch_pairing", 0).edit().putBoolean("auto_setup", false).commit())
         val accounts = RestoredAccounts("b3RoZXI", listOf(line(owner)), TransferProtection(true, true))
         val new = device("other")
         val secure = encrypted()
@@ -184,5 +217,6 @@ class PhoneTransferStorageTest {
         assertFalse(prefs.contains("video_calls"))
         assertFalse(secure.contains(PhoneLines.KEY))
         assertTrue(new.getSharedPreferences("aria_ui_prefs", 0).all.isEmpty())
+        assertTrue(new.getSharedPreferences("aria_watch_pairing", 0).all.isEmpty())
     }
 }

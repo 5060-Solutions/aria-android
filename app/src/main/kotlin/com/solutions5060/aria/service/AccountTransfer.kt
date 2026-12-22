@@ -13,6 +13,7 @@ import com.solutions5060.aria.AppScope
 import com.solutions5060.aria.fixtures.Fixtures
 import com.solutions5060.aria.provisioning.DEFAULT_API_URL
 import com.solutions5060.aria.security.SecurePrefs
+import com.solutions5060.aria.watch.PrefsWatchAutoSetupSetting
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -181,10 +182,11 @@ internal object AccountTransfer {
         if (preferencesChanged == null) {
             val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
                 if (key in setOf("app_lock_enabled", "require_encryption", "video_calls", "codec_order",
-                        "app_lock_timeout_secs", "theme_mode", "dynamic_color", "show_caller_verification", "light", "strong")) changed(app)
+                        "app_lock_timeout_secs", "theme_mode", "dynamic_color", "show_caller_verification", "light", "strong",
+                        PrefsWatchAutoSetupSetting.KEY)) changed(app)
             }
             preferencesChanged = listener
-            listOf(EngineManager.PREFS_NAME, "aria_ui_prefs", "voice_quality").forEach {
+            listOf(EngineManager.PREFS_NAME, "aria_ui_prefs", "voice_quality", PrefsWatchAutoSetupSetting.FILE).forEach {
                 app.getSharedPreferences(it, Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(listener)
             }
         }
