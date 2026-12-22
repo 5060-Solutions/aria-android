@@ -56,6 +56,7 @@ class LargestFontSizeTest {
     @get:Rule
     val rule = createEmptyComposeRule()
 
+    private val runDirectory = "aria-${java.util.UUID.randomUUID()}"
     private var previousScale: String? = null
 
     @Before
@@ -181,7 +182,7 @@ class LargestFontSizeTest {
     /** Only the debug gallery's synthetic data is ever captured here. */
     private fun keepSetupFixture(name: String) {
         val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
-        val output = File(dir, "$name.png")
+        val output = File(dir, "$runDirectory/$name.png")
         output.parentFile?.mkdirs()
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
         output.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
@@ -223,27 +224,35 @@ class LargestFontSizeTest {
             .putExtra("screen", screen)
             .putExtra("language", language)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        ActivityScenario.launch<ScreenGalleryActivity>(intent).use { scenario ->
-            scenario.onActivity {
-                it.setTurnScreenOn(true)
-                it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                assertEquals("font scale on $screen", LARGEST.toFloat(), it.resources.configuration.fontScale, 0.001f)
-            }
-            // The Wear charging overlay can take the foreground during a cold boot.
-            // Bring the gallery back once before measuring it. Never retry an assertion.
-            rule.waitForIdle()
-            var resumed = false
-            rule.waitUntil(timeoutMillis = 5_000) {
-                if (!resumed && scenario.state == Lifecycle.State.CREATED) {
-                    scenario.moveToState(Lifecycle.State.RESUMED)
-                    resumed = true
+        repeat(2) { attempt ->
+            ActivityScenario.launch<ScreenGalleryActivity>(intent).use { scenario ->
+                scenario.onActivity {
+                    it.setTurnScreenOn(true)
+                    it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    assertEquals("font scale on $screen", LARGEST.toFloat(), it.resources.configuration.fontScale, 0.001f)
                 }
-                scenario.state == Lifecycle.State.RESUMED &&
-                    rule.onAllNodes(isRoot()).fetchSemanticsNodes(atLeastOneRootRequired = false)
-                        .any { !it.boundsInRoot.isEmpty }
+                // The Wear charging screen can interrupt a cold boot before or
+                // during inspection. Moving a stopped activity to RESUMED can
+                // stall behind it. Close and reopen the fixture at most once.
+                fun interrupted() = attempt == 0 && when (scenario.state) {
+                    Lifecycle.State.CREATED, Lifecycle.State.STARTED -> true
+                    else -> false
+                }
+                rule.waitForIdle()
+                rule.waitUntil(timeoutMillis = 5_000) {
+                    interrupted() || (scenario.state == Lifecycle.State.RESUMED &&
+                        rule.onAllNodes(isRoot()).fetchSemanticsNodes(atLeastOneRootRequired = false)
+                            .any { !it.boundsInRoot.isEmpty })
+                }
+                if (interrupted()) return@use
+                try {
+                    inspect()
+                    return
+                } catch (e: IllegalStateException) {
+                    // Never retry a layout assertion or a missing foreground root.
+                    if (!interrupted() || e.message?.startsWith("No compose hierarchies") != true) throw e
+                }
             }
-            rule.waitForIdle()
-            inspect()
         }
     }
 
