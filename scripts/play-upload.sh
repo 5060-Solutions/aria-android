@@ -124,11 +124,31 @@ api() { # method url [curl args...]
   curl -sS --fail-with-body -X "$method" -H "Authorization: Bearer $TOKEN" "$@" "$url"
 }
 
+# Empty Play tracks can return HTTP 204 instead of a JSON object. Require a
+# complete transfer and an explicit status before reporting an empty track.
+release_summary() {
+  local data body status result=0
+  data=$(api GET "$API/tracks/$1/releases" --write-out $'\n%{http_code}') || result=$?
+  [[ "$data" = *$'\n'* ]] || return 1
+  status="${data##*$'\n'}"
+  body="${data%$'\n'*}"
+  if [ "$result" -ne 0 ]; then
+    # Keep the API error for the audit's quota check.
+    printf '%s' "$body"
+    return "$result"
+  fi
+  case "$status" in
+    204) [ -z "$body" ] && printf '{}' ;;
+    200) [[ "$body" =~ [^[:space:]] ]] && printf '%s' "$body" ;;
+    *) return 1 ;;
+  esac
+}
+
 if [ "$MODE" = read ]; then
   # Edits show rollout configuration. Release summaries describe review and
   # publication and can include an older live version beside a pending one.
   track_path=$(jq -nr --arg track "$TRACK" '$track | @uri')
-  response=$(api GET "$API/tracks/$track_path/releases") || {
+  response=$(release_summary "$track_path") || {
     echo "play-upload: could not read release status for $TRACK" >&2
     exit 1
   }
@@ -183,9 +203,9 @@ if [ "$MODE" = audit ]; then
     fi
     # A completed rollout may have been rejected. Conversely an earlier
     # version can still be published beside the configured replacement.
-    if [ "$quota" -eq 1 ] || ! response=$(api GET "$API/tracks/$path/releases"); then
+    if [ "$quota" -eq 1 ] || ! response=$(release_summary "$path"); then
       # Avoid spending time and additional requests on a known quota failure.
-      if jq -e '.error.message // "" | test("quota|rate limit"; "i")' <<<"${response:-}" >/dev/null 2>&1; then
+      if jq -e '(.error.code == 429) or ((.error.message // "") | test("quota|rate limit"; "i"))' <<<"${response:-}" >/dev/null 2>&1; then
         quota=1
       fi
       printf '%s\t%s\tUNKNOWN\n' "$track" "${configured:--}"

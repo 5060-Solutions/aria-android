@@ -102,13 +102,20 @@ set -euo pipefail
 if [ "$2" = https://example.invalid/token ]; then echo '{"access_token":"fake"}'; exit 0; fi
 url=${!#}
 echo "$4 $url" >> "$PLAY_LOG"
+if [ "$4" = GET ] && [[ "$url" = */tracks/*/releases ]]; then
+  # Curl appends --write-out after the body, including on --fail-with-body.
+  if [[ " $* " = *" --write-out "* ]]; then
+    code=200
+    trap 'printf "\n%s" "$code"' EXIT
+  fi
+fi
 case "$4 $url" in
   'GET '*/edits/one/tracks)
     case "${CASE:-}" in
       invalid) echo '{"tracks":[{"track":"wear:production"},{"track":"wear:production"}]}' ;;
       wrong) echo '{"tracks":[{"track":"alpha"}]}' ;;
       unavailable) echo '{"tracks":[{"track":"production"}]}' ;;
-      limited) echo '{"tracks":[{"track":"internal"},{"track":"wear:production"}]}' ;;
+      limited|too_many) echo '{"tracks":[{"track":"internal"},{"track":"wear:production"}]}' ;;
       truncated) echo '{"tracks":[{"track":"internal"}]}' ;;
       *) echo '{"tracks":[
         {"track":"wear:production","releases":[{"status":"completed","versionCodes":["42"]}]},
@@ -124,7 +131,12 @@ case "$4 $url" in
     ]}' ;;
   'GET '*/tracks/internal/releases)
     case "${CASE:-}" in
-      limited) echo '{"error":{"code":403,"message":"Quota exceeded"}}'; exit 22 ;;
+      no_content) code=204 ;;
+      blank_ok) : ;;
+      invalid_204) code=204; echo '{"releases":[]}' ;;
+      interrupted) echo '{"releases":[]}'; exit 18 ;;
+      too_many) code=429; echo '{"error":{"code":429}}'; exit 22 ;;
+      limited) code=403; echo '{"error":{"code":403,"message":"Quota exceeded"}}'; exit 22 ;;
       truncated) jq -nc '{releases:[range(20) | {track:"internal",releaseLifecycleState:"PUBLISHED",activeArtifacts:[{versionCode:.}]}]}' ;;
       *) echo '{}' ;;
     esac ;;
@@ -171,6 +183,17 @@ expect_error 'could not read release status' scripts/play-upload.sh --release-st
 [ "$(wc -l < "$PLAY_LOG")" -eq 5 ]
 if grep -qv '^GET .*/tracks/.*/releases$' "$PLAY_LOG"; then exit 1; fi
 
+# Play returns 204 for tracks that have no release summaries. An empty
+# 200 or a failed download is inconclusive, even with a plausible body.
+out=$(CASE=no_content scripts/play-upload.sh --release-status --track internal)
+grep -q 'No releases listed for internal' <<<"$out"
+out=$(CASE=no_content scripts/play-upload.sh --audit-version 99)
+grep -q $'internal\t-\t-$' <<<"$out"
+for failure in blank_ok invalid_204 interrupted; do
+  CASE="$failure" expect_error 'could not read release status' scripts/play-upload.sh --release-status --track internal
+  CASE="$failure" expect_error 'incomplete release summary' scripts/play-upload.sh --audit-version 99
+done
+
 # The audit follows all form factors and custom test tracks. A draft,
 # rejected submission or older published release must all be visible.
 : > "$PLAY_LOG"
@@ -196,9 +219,10 @@ CASE=wrong expect_error 'incomplete release summary' scripts/play-upload.sh --au
 CASE=unavailable expect_error 'incomplete release summary' scripts/play-upload.sh --audit-version 47
 CASE=truncated expect_error 'incomplete release summary' scripts/play-upload.sh --audit-version 47
 CASE=limited expect_error 'API quota reached' scripts/play-upload.sh --audit-version 47
+CASE=too_many expect_error 'API quota reached' scripts/play-upload.sh --audit-version 47
 [ "$(grep -c '^GET .*/tracks/wear%3Aproduction/releases$' "$PLAY_LOG")" -eq 4 ]
-[ "$(grep -c '^POST .*/edits$' "$PLAY_LOG")" -eq 9 ]
-[ "$(grep -c '^DELETE .*/edits/one$' "$PLAY_LOG")" -eq 9 ]
+[ "$(grep -c '^POST .*/edits$' "$PLAY_LOG")" -eq 10 ]
+[ "$(grep -c '^DELETE .*/edits/one$' "$PLAY_LOG")" -eq 10 ]
 if grep -E 'PUT |:commit|/bundles' "$PLAY_LOG"; then exit 1; fi
 : > "$PLAY_LOG"
 
