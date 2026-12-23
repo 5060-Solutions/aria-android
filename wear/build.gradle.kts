@@ -52,7 +52,7 @@ android {
         }
 
         // Instrumented Compose UI tests (src/androidTest).
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "com.solutions5060.aria.wear.WearTestRunner"
     }
 
     signingConfigs {

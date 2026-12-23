@@ -2,41 +2,28 @@ package com.solutions5060.aria.call
 
 import com.solutions5060.aria.R
 import com.solutions5060.aria.Txt
-import com.solutions5060.aria.ui.components.PhoneFormat
 
-/** Display only. Telecom, callbacks and the engine keep the original address. */
-internal class IncomingCaller(uri: String, network: String?) {
-    private val address = uri.substringAfter('<').substringBefore('>').trim()
-    private val host = address.substringAfter('@', "").takeWhile { it !in ";?" }
-    private val user = address.replaceFirst(scheme, "").takeWhile { it !in "@;?:" }.trim()
-    private fun displayPart(value: String?) = value?.substringBefore('<')?.trim()?.trim('"')?.trim()
+/** Localized phone labels. Wear OS uses the same identity rules and its own strings. */
+internal class IncomingCaller(private val uri: String, private val network: String?) {
+    private val incoming = IncomingIdentity(uri, network)
+    val isWithheld = incoming.isWithheld
+    val number = incoming.number
+    val formattedNumber get() = incoming.formattedNumber
+    fun cleanName(raw: String?) = incoming.cleanName(raw)
 
-    private val name = cleanName(network)
-    val number = user.takeUnless {
-        it.lowercase() in hidden || displayPart(network)?.lowercase() in hiddenNames
-    }
-    val formattedNumber get() = number?.let { PhoneFormat.display(it) }
-
-    /** PBXs sometimes put a second copy of the URI in the name field. */
-    fun cleanName(raw: String?): String? {
-        val text = displayPart(raw) ?: return null
-        if (text.lowercase() in hidden || '@' in text || scheme.containsMatchIn(text) ||
-            text.equals(host, true) || text.equals(host.substringBefore(':'), true) || text == user ||
-            (text.all { it.isDigit() || it in "+-. ()" } && text.filter(Char::isDigit) == user.filter(Char::isDigit))
-        ) return null
-        return text
+    /** A privacy instruction can arrive in the push, the offer or a later call
+     * update. A subsequent display name must never reverse that instruction. */
+    fun updatedName(next: String, fillOnly: Boolean): String? = when {
+        isWithheld || next.isBlank() -> network
+        !fillOnly || network.isNullOrBlank() -> next
+        IncomingIdentity(uri, next).isWithheld -> next
+        else -> network
     }
 
-    fun title(contact: String? = null, company: String? = null): String {
-        if (number == null) return name ?: Txt.get(R.string.caller_unknown, "Unknown")
-        return cleanName(contact) ?: cleanName(company) ?: name ?: PhoneFormat.display(number)
-    }
+    fun title(contact: String? = null, company: String? = null): String =
+        incoming.title(contact, company) ?: Txt.get(R.string.caller_unknown, "Unknown")
 
     companion object {
-        private val scheme = Regex("^(sips?|tel):", RegexOption.IGNORE_CASE)
-        private val hiddenNames = setOf("anonymous", "restricted", "private", "withheld", "unknown", "unknown caller", "unavailable")
-        private val hidden = hiddenNames + ""
-
         fun receiving(line: String?) = line?.let { Txt.get(R.string.line_incoming, "On %1\$s", it) }
     }
 }

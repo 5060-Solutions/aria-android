@@ -766,7 +766,7 @@ private fun MainApp(
                     )
                 }
                 composable("history") {
-                    HistoryScreen(onCall = { number -> placeCall(number) })
+                    HistoryScreen(onCall = { target, line -> placeCall(target, line = line) })
                 }
                 composable("voicemail") {
                     VoicemailScreen(onCall = { number -> placeCall(number) }, onAccess = { placeCall(it, line = null) })

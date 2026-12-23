@@ -767,7 +767,7 @@ object WatchCallManager {
             is WatchCallEffect.ReleaseMissed -> ReturningMissedNotices.release(effect.remote)
             is WatchCallEffect.PostMissed ->
                 if (!effect.returning || ReturningMissedNotices.claim(effect.remote)) {
-                    IncomingCallNotification.postMissed(context, effect.remote, effect.remoteName, effect.onAnotherCall)
+                    IncomingCallNotification.postMissed(context, effect.visibleNumber, effect.remoteName, effect.onAnotherCall)
                 }
             WatchCallEffect.StartForeground -> WatchCallService.start(context)
             WatchCallEffect.StopForeground -> WatchCallService.stop(context)

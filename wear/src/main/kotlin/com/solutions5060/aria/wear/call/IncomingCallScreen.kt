@@ -1,6 +1,7 @@
 package com.solutions5060.aria.wear.call
 
 import com.solutions5060.aria.wear.directory.WatchDirectory
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -53,7 +54,7 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
     val scheme = MaterialTheme.colorScheme
     val moving = call.movingFrom != null
     val from = call.movingFrom?.ifBlank { null } ?: stringResource(R.string.wear_another_device)
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(scheme.background)) {
         val side = maxWidth
         // The whole "Moving call from <device>" runs down the side and over the avatar on both
         // watch sizes: the curve says "Moving call" and the device goes on its own line below the name.
@@ -76,12 +77,12 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
             ) {
                 if (!(moving || call.returning) || hasRoomForCallArtwork(side)) {
                     // A colleague's directory photo and name (never on the originate ring, which is the user's own call).
-                    val colleague = remember(call.remote, call.originate) {
-                        if (call.originate == null) WatchDirectory.match(context, call.remote) else null
+                    val colleague = remember(call.visibleNumber, call.originate) {
+                        call.visibleNumber?.takeIf { call.originate == null }?.let { WatchDirectory.match(context, it) }
                     }
                     CallAvatar(
                         name = colleague?.displayName ?: call.remoteName,
-                        number = call.remote,
+                        number = call.visibleNumber.orEmpty(),
                         size = if (side < SMALL_SCREEN) 34.dp else 40.dp,
                         ringed = !moving,
                         moving = moving,
@@ -89,7 +90,8 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
                     )
                     Spacer(Modifier.height(4.dp))
                 }
-                CallerName(IncomingCallNotification.title(context, call), Modifier.weight(1f, fill = false))
+                val caller = IncomingCallNotification.title(context, call)
+                CallerName(caller, Modifier.weight(1f, fill = false))
                 val start = call.originalStartMillis
                 if (moving) CallSubline(stringResource(R.string.wear_moving_here_from, from), color = scheme.primary)
                 if (call.returning && !moving) CallSubline(stringResource(R.string.wear_call_coming_back), color = scheme.primary)
@@ -101,7 +103,10 @@ fun IncomingCallScreen(call: WatchCall, onAnswer: () -> Unit, onDecline: () -> U
                         // Keep the duration visible even when its translation or an hour count is long.
                         CallSubline(if (fitsOneLine(label, style, side * 0.76f, minSize = 13.sp)) label else elapsed)
                     }
-                    call.originate == null && IncomingCallNotification.title(context, call) != PhoneFormat.display(call.remote) -> CallSubline(PhoneFormat.display(call.remote))
+                    call.originate == null && call.visibleNumber != null -> {
+                        val number = PhoneFormat.display(call.visibleNumber)
+                        if (caller != number) CallSubline(number)
+                    }
                 }
             }
             Spacer(Modifier.height(6.dp))

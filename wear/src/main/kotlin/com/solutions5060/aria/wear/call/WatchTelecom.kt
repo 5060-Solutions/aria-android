@@ -71,8 +71,12 @@ class WatchTelecom(context: Context) {
         register()
         if (!registered) return
         val attributes = CallAttributesCompat(
-            displayName = call.remoteName ?: call.remote,
-            address = Uri.fromParts("sip", call.remote, null),
+            displayName = if (call.direction == WatchCallDirection.INCOMING) {
+                IncomingCallNotification.title(appContext, call)
+            } else {
+                call.remoteName ?: call.remote
+            },
+            address = Uri.fromParts("sip", call.visibleNumber ?: "anonymous", null),
             direction = if (call.direction == WatchCallDirection.INCOMING) {
                 CallAttributesCompat.DIRECTION_INCOMING
             } else {

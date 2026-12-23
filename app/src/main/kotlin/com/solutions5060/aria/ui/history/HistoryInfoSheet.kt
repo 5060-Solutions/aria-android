@@ -52,7 +52,10 @@ internal fun ColumnScope.CallInfoContent(
     onCall: () -> Unit,
 ) {
     val context = LocalContext.current
-    val name = entry.remoteName ?: PhoneFormat.display(entry.dialNumber)
+    val number = entry.dialNumber
+    val caller = entry.incoming
+    val label = entry.displayLabel
+    val name = label ?: number?.let { PhoneFormat.display(it) } ?: entry.displayName
     val accounts by com.solutions5060.aria.service.PhoneLines.displayedAccounts.collectAsState()
     run {
         Row(
@@ -61,18 +64,18 @@ internal fun ColumnScope.CallInfoContent(
             modifier = Modifier.padding(bottom = Spacing.xs),
         ) {
             val country by DialCountry.state.collectAsState()
-            val flag = remember(entry.dialNumber, country) {
-                CountryFlags.forNumber(entry.dialNumber, country)?.let { CountryFlags.flag(it) }
+            val flag = remember(number, country) {
+                number?.let { CountryFlags.forNumber(it, country) }?.let { CountryFlags.flag(it) }
             }
-            Avatar(entry.remoteName, key = entry.remoteUri, flag = flag)
+            Avatar(label, key = number ?: entry.id, flag = flag)
             Column {
                 Text(name, style = MaterialTheme.typography.titleMedium)
-                accounts.label(entry.lineId)?.let {
+                (if (caller != null) accounts.incomingLabel(entry.lineId) else accounts.outgoingLabel(entry.lineId))?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (entry.remoteName != null) {
+                if (label != null && number != null) {
                     Text(
-                        PhoneFormat.display(entry.dialNumber),
+                        PhoneFormat.display(number),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -93,7 +96,7 @@ internal fun ColumnScope.CallInfoContent(
                 )
             }
         }
-        AriaButton(
+        if (entry.callbackAddress != null) AriaButton(
             text = stringResource(R.string.ui_history_call_name, name),
             onClick = onCall,
             icon = AriaIcons.Call,

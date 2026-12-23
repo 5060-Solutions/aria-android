@@ -67,7 +67,7 @@ private fun RecentRow(call: RecentCall, onOpenNumber: (String, String?) -> Unit)
     val context = LocalContext.current
     val directory by WatchDirectory.state.collectAsStateWithLifecycle()
     // A colleague by the company directory's name and photo.
-    val company = remember(call.number, directory) { WatchDirectory.match(context, call.number) }
+    val company = remember(dialable, directory) { dialable?.let { WatchDirectory.match(context, it) } }
     val name = company?.displayName ?: call.name
     val label = when {
         !name.isNullOrEmpty() -> name

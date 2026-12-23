@@ -84,7 +84,7 @@ import java.util.Date
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryScreen(onCall: (String) -> Unit) {
+fun HistoryScreen(onCall: (String, String?) -> Unit) {
     // Call parties and times are personal data: keep them out of screenshots
     // and the recents thumbnail.
     SecureWindow()
@@ -116,6 +116,11 @@ fun HistoryScreen(onCall: (String) -> Unit) {
     val deletedMessage = stringResource(R.string.ui_history_deleted)
     val undo = stringResource(R.string.ui_undo)
 
+    fun call(entry: CallHistoryEntry) {
+        val target = entry.callbackAddress ?: return
+        onCall(target, entry.callbackLine(PhoneLines.displayedAccounts.value.outboundId))
+    }
+
     fun delete(entry: CallHistoryEntry) {
         deleted = deleted + entry.id
         scope.launch {
@@ -136,13 +141,14 @@ fun HistoryScreen(onCall: (String) -> Unit) {
     val shownId = if (twoPane) selectedOrFirst(info?.id, days.flatMap { day -> day.entries.map { it.id } }) else null
     // Back returns from a chosen call to the newest before it leaves the tab.
     BackHandler(enabled = twoPane && info != null && info?.id != newestId) { info = null }
-    info?.takeIf { !twoPane }?.let { entry ->
+    // A sync can mark an already-open call private. Read its current row.
+    info?.takeIf { !twoPane }?.let { selected -> history.firstOrNull { it.id == selected.id } }?.let { entry ->
         CallInfoSheet(
             entry = entry,
             calls = HistoryGrouping.callsWith(entry, history),
             onCall = {
                 info = null
-                onCall(entry.dialNumber)
+                call(entry)
             },
             onDismiss = { info = null },
         )
@@ -193,19 +199,20 @@ fun HistoryScreen(onCall: (String) -> Unit) {
                             DayHeader(day.date, today)
                         }
                         items(day.entries, key = { it.id }) { entry ->
-                            val company = remember(entry.lineId, entry.remoteUri, directory) {
-                                if (entry.lineId == null) {
-                                    com.solutions5060.aria.directory.CompanyDirectory.match(context, entry.remoteUri)
+                            val number = entry.dialNumber
+                            val company = remember(entry.lineId, number, directory) {
+                                if (entry.lineId == null && number != null) {
+                                    com.solutions5060.aria.directory.CompanyDirectory.match(context, number)
                                 } else null
                             }
-                            val contactName = remember(entry.dialNumber, contacts) {
-                                com.solutions5060.aria.ui.contacts.ContactsSource.match(entry.dialNumber, contacts)?.name
+                            val contactName = remember(number, contacts) {
+                                number?.let { com.solutions5060.aria.ui.contacts.ContactsSource.match(it, contacts)?.name }
                             }
                             SwipeableHistoryRow(
                                 entry = entry,
                                 name = nameFor(entry, contacts, company),
                                 photo = com.solutions5060.aria.directory.CallerLabel.photoOf(contactName, company),
-                                onCall = { onCall(entry.dialNumber) },
+                                onCall = { call(entry) },
                                 onDelete = { delete(entry) },
                                 onInfo = { info = entry },
                                 selected = entry.id == shownId,
@@ -228,7 +235,7 @@ fun HistoryScreen(onCall: (String) -> Unit) {
                             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.screen),
                             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                         ) {
-                            CallInfoContent(shown, HistoryGrouping.callsWith(shown, history)) { onCall(shown.dialNumber) }
+                            CallInfoContent(shown, HistoryGrouping.callsWith(shown, history)) { call(shown) }
                         }
                     } else {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -317,9 +324,10 @@ private fun SwipeableHistoryRow(
     val delete = stringResource(R.string.ui_delete)
     SwipeToDismissBox(
         state = state,
+        enableDismissFromStartToEnd = entry.callbackAddress != null,
         modifier = modifier.semantics {
-            customActions = listOf(
-                CustomAccessibilityAction(callBack) { onCall(); true },
+            customActions = listOfNotNull(
+                entry.callbackAddress?.let { CustomAccessibilityAction(callBack) { onCall(); true } },
                 CustomAccessibilityAction(delete) { onDelete(); true },
             )
         },
@@ -377,7 +385,9 @@ private fun HistoryRow(
     val (icon, tint) = directionIcon(entry)
     val missed = entry.missed || entry.rejected
     val accounts by PhoneLines.displayedAccounts.collectAsState()
-    val line = accounts.lines.firstOrNull { accounts.multiple && it.route == entry.lineId }?.let { accounts.shortLabel(it) }
+    val line = if (entry.incoming != null) accounts.incomingLabel(entry.lineId) else {
+        accounts.lines.firstOrNull { accounts.multiple && it.route == entry.lineId }?.let { accounts.shortLabel(it) }
+    }
     val time = remember(entry.timestamp) { DateFormat.getTimeFormat(context).format(Date(entry.timestamp)) }
     // Only for those who asked to see what the network says about a caller ID.
     val callerBadge = CallerVerificationSetting.badgeToShow(
@@ -386,7 +396,7 @@ private fun HistoryRow(
     )
     val country by com.solutions5060.aria.pbx.DialCountry.state.collectAsState()
     val flag = remember(entry.dialNumber, country) {
-        com.solutions5060.aria.ui.components.CountryFlags.forNumber(entry.dialNumber, country)
+        entry.dialNumber?.let { com.solutions5060.aria.ui.components.CountryFlags.forNumber(it, country) }
             ?.let { com.solutions5060.aria.ui.components.CountryFlags.flag(it) }
     }
     BoxWithConstraints {
@@ -405,8 +415,8 @@ private fun HistoryRow(
             supportingIconDescription = directionLabel(entry),
             leading = {
                 Avatar(
-                    name,
-                    key = entry.remoteUri,
+                    name.takeUnless { entry.incoming?.isWithheld == true },
+                    key = entry.dialNumber ?: entry.id,
                     flag = flag.takeIf { photo == null },
                     photo = com.solutions5060.aria.ui.components.rememberDirectoryPhoto(photo),
                 )
@@ -429,8 +439,9 @@ private fun HistoryRow(
                     )
                 }
             },
-            onClick = onCall,
-            onClickLabel = stringResource(R.string.ui_history_call_back),
+            onClick = if (entry.callbackAddress == null) onInfo else onCall,
+            onClickLabel = if (entry.callbackAddress == null) stringResource(R.string.ui_history_details, name)
+                else stringResource(R.string.ui_history_call_back),
             containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         )
     }
@@ -441,9 +452,14 @@ internal fun nameFor(
     entry: CallHistoryEntry,
     contacts: List<com.solutions5060.aria.ui.contacts.Contact>,
     company: com.solutions5060.aria.directory.DirectoryEntry? = null,
-): String = com.solutions5060.aria.directory.CallerLabel.name(
-    contact = com.solutions5060.aria.ui.contacts.ContactsSource.match(entry.dialNumber, contacts)?.name,
-    company = company,
-    network = entry.remoteName,
-    number = com.solutions5060.aria.ui.components.PhoneFormat.display(entry.dialNumber),
-)
+): String {
+    val number = entry.dialNumber ?: return entry.displayName
+    val contact = com.solutions5060.aria.ui.contacts.ContactsSource.match(number, contacts)?.name
+    entry.incoming?.let { return it.title(contact, company?.displayName) ?: entry.displayName }
+    return com.solutions5060.aria.directory.CallerLabel.name(
+        contact = contact,
+        company = company,
+        network = entry.displayLabel,
+        number = com.solutions5060.aria.ui.components.PhoneFormat.display(number),
+    )
+}

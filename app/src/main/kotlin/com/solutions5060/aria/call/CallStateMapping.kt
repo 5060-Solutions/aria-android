@@ -356,6 +356,11 @@ object CallStateMapping {
         return trimmed.filter { it.isDigit() || it == '+' || it == '*' || it == '#' }
     }
 
+    /** Keep complete public SIP destinations intact, including a secure scheme. */
+    fun dialAddress(number: String, domain: String): String =
+        if (number.startsWith("sip:", ignoreCase = true) || number.startsWith("sips:", ignoreCase = true)) number
+        else "sip:$number@$domain"
+
     fun formatElapsed(seconds: Long): String {
         val safe = seconds.coerceAtLeast(0)
         return "%02d:%02d".format(java.util.Locale.ROOT, safe / 60, safe % 60)

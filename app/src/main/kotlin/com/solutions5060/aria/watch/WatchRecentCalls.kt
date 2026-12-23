@@ -14,7 +14,7 @@ object WatchRecentCalls {
             tenantDomain = tenantDomain,
             extension = extension,
             calls = history
-                .filter { it.lineId == null && it.direction == "inbound" }
+                .filter { it.lineId == null && it.direction == "inbound" && it.dialNumber != null }
                 .sortedByDescending { it.timestamp }
                 .take(PhoneRecentCalls.MAX_CALLS)
                 .map { PhoneRecentCall(ServerHistory.partyKey(it.remoteUri), it.timestamp, outcome(it)) },

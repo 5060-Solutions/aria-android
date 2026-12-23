@@ -2,6 +2,7 @@ package com.solutions5060.aria.history
 
 import android.content.Context
 import android.util.Log
+import com.solutions5060.aria.call.IncomingIdentity
 import com.solutions5060.aria.pbx.SelfServiceRepository
 import com.solutions5060.aria.pbx.from
 import com.solutions5060.aria.pbx.ServerCall
@@ -34,8 +35,19 @@ object ServerHistory {
             "inbound" -> false
             else -> numberOf(call.fromNumber, call.fromUri) == ownExtension
         }
-        val number = if (outbound) numberOf(call.toNumber, call.toUri) else numberOf(call.fromNumber, call.fromUri)
-        val name = if (outbound) call.toName else call.fromName
+        val caller = if (outbound) null else IncomingIdentity.fromRecord(call.fromUri, call.fromName, call.fromNumber)
+        // Keep a match key even for a private call so a named local row cannot
+        // survive beside it. The privacy marker prevents display and callback.
+        val number = when {
+            caller == null -> numberOf(call.toNumber, call.toUri)
+            caller.isWithheld -> numberOf(call.fromNumber, call.fromUri)
+            else -> caller.number.orEmpty()
+        }
+        val name = when {
+            caller == null -> call.toName
+            caller.isWithheld -> "Private"
+            else -> caller.name
+        }
         val answered = call.disposition == "answered" || call.answeredAt != null
         return CallHistoryEntry(
             id = "pbx-${call.id}",
@@ -69,7 +81,11 @@ object ServerHistory {
             if (match != null) {
                 remaining.remove(match)
                 result += match.copy(
-                    remoteName = if (match.remoteName.isNullOrBlank() && !entry.remoteName.isNullOrBlank()) entry.remoteName else match.remoteName,
+                    remoteName = when {
+                        entry.incoming?.isWithheld == true -> entry.remoteName
+                        match.remoteName.isNullOrBlank() && !entry.remoteName.isNullOrBlank() -> entry.remoteName
+                        else -> match.remoteName
+                    },
                     callerVerification = match.callerVerification ?: entry.callerVerification,
                 )
             } else {

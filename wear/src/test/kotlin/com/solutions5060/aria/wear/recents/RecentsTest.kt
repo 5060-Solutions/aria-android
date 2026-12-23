@@ -59,6 +59,30 @@ class RecentsTest {
         assertEquals("alice", named.dialable)
     }
 
+    @Test fun withheldRecordsDoNotFeedTheMissedNameOrCallback() {
+        val public = call(fromUri = "sip:204@office", fromNumber = "204", fromName = "Dana")
+        val privateCalls = listOf(
+            public.copy(fromUri = "sip:anonymous@office"),
+            public.copy(fromUri = "sip:204@anonymous.invalid"),
+            public.copy(fromUri = "Restricted <sip:204@office>"),
+            public.copy(fromName = "Withheld"),
+            public.copy(fromNumber = "anonymous"),
+        )
+        for (recent in Recents.from(privateCalls, "101")) {
+            assertNull(recent.name)
+            assertEquals("", recent.number)
+            assertNull(recent.dialable)
+        }
+    }
+
+    @Test fun forwardedRecordsHideDomainsAndPreserveTheCallableUser() {
+        val record = call(fromUri = "Desk <SIPS:204@192.0.2.10:5061>", fromName = "office.example")
+        val recent = Recents.from(listOf(record), "101").single()
+        assertNull(recent.name)
+        assertEquals("204", recent.number)
+        assertEquals("204", recent.dialable)
+    }
+
     @Test fun anonymousIsNotDialable() {
         val r = Recents.from(listOf(call(fromUri = "sip:anonymous@anonymous.invalid")), "101").single()
         assertNull(r.dialable)
