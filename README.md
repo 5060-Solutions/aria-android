@@ -271,7 +271,16 @@ draft, complete that rollout in Play Console.
 
 ### Wear OS
 
-The `:wear` module is a standalone Wear OS 4+ app (same package and signing key as the phone app). It talks to the PBX directly and has no AI features. The PBX must accept the platform `wearos` before sign-in on the watch works.
+Aria for Wear OS 4+ needs a paired Android phone for setup. After setup, the watch registers directly with your PBX. The PBX must support `wearos`. AI Voice runs on the phone.
+
+1. Install or update Aria on your Android phone and your watch from the same Google Play channel. Sign in on the phone and unlock Aria. The watch uses your primary account.
+2. Open Aria on the watch. If the phone needs the companion app, tap **Open Play** to open its listing on the phone. If the watch asks you to reconnect, check the phone connection first.
+3. Leave **Set up watches automatically** on for automatic setup. To start it yourself, tap **Set up** on the watch and approve the Aria notification on the phone. You can also open **Settings → Watch** on the phone and tap **Set up**.
+4. On Home, **Incoming calls pending** means the watch is paired and can dial while it sets up incoming call alerts. Keep it online and allow notifications. Once it says **Ready**, test an incoming call with the phone out of range.
+
+A new phone has to establish its own watch pairing. The watch keeps its own device registration while it sets up alerts, including if Aria closes and opens again.
+
+For local builds, both apps must have the same application ID and signing certificate. A debug watch app cannot connect to a Play-signed phone app.
 
 ```sh
 ./gradlew :wear:assembleDebug     # wear/build/outputs/apk/debug/wear-debug.apk
@@ -290,6 +299,8 @@ To release, run the same script with `--wear`. It uses the `wear:` tracks (`wear
 scripts/play-release.sh --wear --dry-run
 scripts/play-release.sh --wear --track internal
 ```
+
+Publish the compatible phone app before rolling out the watch. Check the actual Play downloads on a paired phone and watch, including a clean install and a phone update.
 
 The uploader checks for a watch manifest and the native calling engine on both ARM targets before opening a Play edit. To check a built bundle offline, run `python3 scripts/verify-wear-bundle.py wear/build/outputs/bundle/release/wear-release.aab`.
 

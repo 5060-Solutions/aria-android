@@ -17,7 +17,8 @@ class WatchSetupAskerTest {
     private val sent = mutableListOf<Pair<String, String>>()
 
     private val asker = WatchSetupAsker(
-        phoneNode = { phone },
+        findPhone = { phone?.let { SetupPhone(it, supportsSetup = true) } },
+        openPlay = { error("No Play action expected") },
         send = { node, path, _ ->
             if (sendFails) throw java.io.IOException("gone")
             sent += node to path
@@ -30,76 +31,76 @@ class WatchSetupAskerTest {
     }
 
     @Test fun asksThePhoneAppOverTheDataLayer() = runTest {
-        val job = launch { asker.ask() }
+        val job = launch { asker.ask(SetupAsk.IDLE) }
         runCurrent()
         assertEquals(listOf("phone-1" to WatchPaths.SETUP_REQUEST), sent)
         assertEquals(SetupAsk.SENDING, asker.state.value)
-        asker.onAnswer(WatchSetupAnswer.NOTIFIED)
+        asker.onAnswer("phone-1", WatchSetupAnswer.NOTIFIED)
         job.join()
         assertEquals(SetupAsk.CHECK_PHONE, asker.state.value)
     }
 
     @Test fun aPhoneThatCannotNotifySaysOpenThePhone() = runTest {
-        val job = launch { asker.ask() }
+        val job = launch { asker.ask(SetupAsk.IDLE) }
         runCurrent()
-        asker.onAnswer(WatchSetupAnswer.OPEN_PHONE)
+        asker.onAnswer("phone-1", WatchSetupAnswer.OPEN_PHONE)
         job.join()
         assertEquals(SetupAsk.OPEN_PHONE, asker.state.value)
     }
 
     @Test fun noPhoneWithAriaInReach() = runTest {
         phone = null
-        asker.ask()
+        asker.ask(SetupAsk.IDLE)
         assertEquals(SetupAsk.NO_PHONE, asker.state.value)
         assertEquals(emptyList<Pair<String, String>>(), sent)
     }
 
     @Test fun aFailedSendIsNoPhone() = runTest {
         sendFails = true
-        asker.ask()
+        asker.ask(SetupAsk.IDLE)
         assertEquals(SetupAsk.NO_PHONE, asker.state.value)
     }
 
     @Test fun noAnswerFallsBackToOpenThePhone() = runTest {
         // An older phone app ignores the request.
-        val job = launch { asker.ask() }
+        val job = launch { asker.ask(SetupAsk.IDLE) }
         advanceTimeBy(10_001L)
         job.join()
         assertEquals(SetupAsk.OPEN_PHONE, asker.state.value)
     }
 
     @Test fun aLateAnswerStillUpdatesTheScreen() = runTest {
-        val job = launch { asker.ask() }
+        val job = launch { asker.ask(SetupAsk.IDLE) }
         advanceTimeBy(10_001L)
         job.join()
-        asker.onAnswer(WatchSetupAnswer.NOTIFIED)
+        asker.onAnswer("phone-1", WatchSetupAnswer.NOTIFIED)
         assertEquals(SetupAsk.CHECK_PHONE, asker.state.value)
     }
 
     @Test fun anAnswerNobodyAskedForIsIgnored() {
-        asker.onAnswer(WatchSetupAnswer.NOTIFIED)
+        asker.onAnswer("phone-1", WatchSetupAnswer.NOTIFIED)
         assertEquals(SetupAsk.IDLE, asker.state.value)
     }
 
     @Test fun aSecondTapWhileSendingDoesNotSendTwice() = runTest {
-        val first = launch { asker.ask() }
+        val first = launch { asker.ask(SetupAsk.IDLE) }
         runCurrent()
-        asker.ask()
+        asker.ask(SetupAsk.IDLE)
         assertEquals(1, sent.size)
-        asker.onAnswer(WatchSetupAnswer.NOTIFIED)
+        asker.onAnswer("phone-1", WatchSetupAnswer.NOTIFIED)
         first.join()
     }
 
     @Test fun leavingTheScreenMidWaitLetsTheWatchAskAgain() = runTest {
-        val job = launch { asker.ask() }
+        val job = launch { asker.ask(SetupAsk.IDLE) }
         runCurrent()
         job.cancel()
         job.join()
         assertEquals(SetupAsk.IDLE, asker.state.value)
-        val again = launch { asker.ask() }
+        val again = launch { asker.ask(SetupAsk.IDLE) }
         runCurrent()
         assertEquals(2, sent.size)
-        asker.onAnswer(WatchSetupAnswer.NOTIFIED)
+        asker.onAnswer("phone-1", WatchSetupAnswer.NOTIFIED)
         again.join()
         assertEquals(SetupAsk.CHECK_PHONE, asker.state.value)
     }

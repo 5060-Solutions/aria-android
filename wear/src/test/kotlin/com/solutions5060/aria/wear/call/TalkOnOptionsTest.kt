@@ -34,6 +34,7 @@ class TalkOnOptionsTest {
     @Test
     fun watchReasonsFollowTheLineStatus() {
         fun reason(s: WatchLineStatus) = TalkOnOptions.build("102", s, emptyList(), null)[0].reason
+        assertEquals(null, reason(WatchLineStatus.WAITING_FOR_PUSH))
         assertEquals(TalkOnReason.NOT_REGISTERED, reason(WatchLineStatus.NOT_REGISTERED))
         assertEquals(TalkOnReason.NEEDS_PAIRING, reason(WatchLineStatus.NEEDS_PAIRING))
         assertEquals(TalkOnReason.NEEDS_PAIRING, reason(WatchLineStatus.UNPAIRED))

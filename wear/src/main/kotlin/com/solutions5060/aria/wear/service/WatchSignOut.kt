@@ -14,6 +14,7 @@ import com.solutions5060.aria.watch.WatchAccountPayload
 import com.solutions5060.aria.watch.WatchPairingState
 import com.solutions5060.aria.watch.WatchPaths
 import com.solutions5060.aria.wear.WatchScope
+import com.solutions5060.aria.wear.account.WatchAccountChanges
 import com.solutions5060.aria.wear.account.WatchAccountStore
 import com.solutions5060.aria.wear.account.WatchPbxAuth
 import com.solutions5060.aria.wear.glance.GlanceUpdates
@@ -34,8 +35,11 @@ object WatchSignOut {
      * effort, and once started it runs to the end even if the caller is canceled (the screen that asked
      * went away during the gateway wait): the credentials never stay behind.
      */
-    suspend fun signOut(context: Context) {
-        val appContext = context.applicationContext
+    suspend fun signOut(context: Context) = withContext(NonCancellable) {
+        WatchAccountChanges.serialized { signOutLocked(context.applicationContext) }
+    }
+
+    private suspend fun signOutLocked(appContext: Context) {
         val store = WatchAccountStore(appContext)
         signOutSteps(
             unregister = {
