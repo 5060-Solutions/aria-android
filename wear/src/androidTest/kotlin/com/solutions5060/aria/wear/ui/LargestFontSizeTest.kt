@@ -1,12 +1,22 @@
 package com.solutions5060.aria.wear.ui
 
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.view.WindowManager
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
+import androidx.lifecycle.Lifecycle
+import java.io.File
+import java.util.Locale
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -46,6 +56,7 @@ class LargestFontSizeTest {
     @get:Rule
     val rule = createEmptyComposeRule()
 
+    private val runDirectory = "aria-${java.util.UUID.randomUUID()}"
     private var previousScale: String? = null
 
     @Before
@@ -105,29 +116,76 @@ class LargestFontSizeTest {
 
     @Test
     fun setupShowsTheCurrentStepAtFullSizeWithoutScrolling() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
         val steps = mapOf(
             "setup" to R.string.wear_pair_from_phone_body,
             "setup_sending" to R.string.wear_setup_sending,
             "setup_no_phone" to R.string.wear_setup_no_phone,
             "setup_check_phone" to R.string.wear_setup_check_phone,
             "setup_open_phone" to R.string.wear_setup_open_phone,
+            "setup_needs_app" to R.string.wear_setup_needs_app,
+            "setup_opening_play" to R.string.wear_setup_opening_play,
+            "setup_play_opened" to R.string.wear_setup_play_opened,
+            "setup_play_failed" to R.string.wear_setup_play_failed,
+            "setup_link_error" to R.string.wear_setup_link_error,
         )
-        for ((screen, id) in steps) {
-            withScreen(screen) {
-                val step = rule.onNodeWithText(context.getString(id), useUnmergedTree = true)
-                    .assertIsDisplayed().fetchSemanticsNode()
-                val bounds = step.boundsInRoot
-                // A fully laid-out step can shrink almost to a dot at the edge of a scaling list.
-                assertTrue("$screen step is scaled out of view", bounds.height >= step.size.height * 0.95f)
-                val label = context.getString(R.string.wear_setup_request)
-                val action = rule.onNode(hasText(label) or hasContentDescription(label))
-                    .assertIsDisplayed().fetchSemanticsNode()
-                assertTrue("$screen overlaps setup", bounds.bottom <= action.boundsInRoot.top)
-                val problems = textProblems(screen, fixed = true)
-                assertTrue(problems.joinToString("\n"), problems.isEmpty())
+        val problems = mutableSetOf<String>()
+        for (language in listOf("en", "de", "es", "fr")) {
+            val context = app.createConfigurationContext(
+                Configuration(app.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) },
+            )
+            for ((screen, id) in steps) {
+                withScreen(screen, language) {
+                    val step = rule.onNodeWithText(context.getString(id), useUnmergedTree = true)
+                        .assertIsDisplayed().fetchSemanticsNode()
+                    val bounds = step.boundsInRoot
+                    // A paragraph may fit in the layout and still be scaled almost to a dot by a list.
+                    assertTrue("$language $screen step is scaled out of view", bounds.height >= step.size.height * 0.95f)
+                    val label = context.getString(when (screen) {
+                        "setup", "setup_sending", "setup_play_opened" -> R.string.wear_setup_request
+                        "setup_needs_app", "setup_opening_play" -> R.string.wear_setup_get_app
+                        else -> R.string.wear_setup_retry
+                    })
+                    // A phone glyph alone can't distinguish opening Play from requesting setup.
+                    val action = rule.onNodeWithText(label).assertIsDisplayed()
+                    when (screen) {
+                        "setup_sending", "setup_opening_play" -> action.assertIsNotEnabled()
+                        else -> action.assertIsEnabled()
+                    }
+                    assertTrue("$language $screen overlaps setup", bounds.bottom <= action.fetchSemanticsNode().boundsInRoot.top)
+                    problems += textProblems(screen, fixed = true).map { "$language $it" }
+                    keepSetupFixture("$language-$screen")
+                }
             }
         }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    @Test
+    fun incomingCallsPendingFitsTheRoundWatchInEveryLanguage() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        for (language in listOf("en", "de", "es", "fr")) {
+            val context = app.createConfigurationContext(
+                Configuration(app.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) },
+            )
+            withScreen("home_waiting_for_push", language) {
+                rule.onNodeWithText(context.getString(R.string.wear_status_waiting_for_push), useUnmergedTree = true)
+                    .assertIsDisplayed()
+                rule.onNodeWithText(context.getString(R.string.wear_status_ready), substring = true).assertDoesNotExist()
+                val problems = textProblems(language, fixed = true)
+                assertTrue(problems.joinToString("\n"), problems.isEmpty())
+                keepSetupFixture("$language-watch-pending")
+            }
+        }
+    }
+
+    /** Only the debug gallery's synthetic data is ever captured here. */
+    private fun keepSetupFixture(name: String) {
+        val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        val output = File(dir, "$runDirectory/$name.png")
+        output.parentFile?.mkdirs()
+        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        output.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
     @Test
@@ -160,17 +218,41 @@ class LargestFontSizeTest {
         }
     }
 
-    private fun withScreen(screen: String, inspect: () -> Unit) {
+    private fun withScreen(screen: String, language: String? = null, inspect: () -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val intent = Intent(context, ScreenGalleryActivity::class.java)
             .putExtra("screen", screen)
+            .putExtra("language", language)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        ActivityScenario.launch<ScreenGalleryActivity>(intent).use { scenario ->
-            scenario.onActivity {
-                assertEquals("font scale on $screen", LARGEST.toFloat(), it.resources.configuration.fontScale, 0.001f)
+        repeat(2) { attempt ->
+            ActivityScenario.launch<ScreenGalleryActivity>(intent).use { scenario ->
+                scenario.onActivity {
+                    it.setTurnScreenOn(true)
+                    it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    assertEquals("font scale on $screen", LARGEST.toFloat(), it.resources.configuration.fontScale, 0.001f)
+                }
+                // The Wear charging screen can interrupt a cold boot before or
+                // during inspection. Moving a stopped activity to RESUMED can
+                // stall behind it. Close and reopen the fixture at most once.
+                fun interrupted() = attempt == 0 && when (scenario.state) {
+                    Lifecycle.State.CREATED, Lifecycle.State.STARTED -> true
+                    else -> false
+                }
+                rule.waitForIdle()
+                rule.waitUntil(timeoutMillis = 5_000) {
+                    interrupted() || (scenario.state == Lifecycle.State.RESUMED &&
+                        rule.onAllNodes(isRoot()).fetchSemanticsNodes(atLeastOneRootRequired = false)
+                            .any { !it.boundsInRoot.isEmpty })
+                }
+                if (interrupted()) return@use
+                try {
+                    inspect()
+                    return
+                } catch (e: IllegalStateException) {
+                    // Never retry a layout assertion or a missing foreground root.
+                    if (!interrupted() || e.message?.startsWith("No compose hierarchies") != true) throw e
+                }
             }
-            rule.waitForIdle()
-            inspect()
         }
     }
 

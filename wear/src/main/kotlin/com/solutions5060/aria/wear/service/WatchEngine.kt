@@ -23,6 +23,7 @@ import uniffi.aria_mobile.AriaMobileEngine
 import uniffi.aria_mobile.AudioCodec
 import uniffi.aria_mobile.DeviceRegistration
 import uniffi.aria_mobile.GatewayConfig
+import uniffi.aria_mobile.MobileEventHandler
 import uniffi.aria_mobile.MobileException
 import uniffi.aria_mobile.SipCredentials
 
@@ -38,6 +39,8 @@ object WatchEngine {
 
     /** The fixed codec order on the watch. */
     internal val CODECS = listOf(AudioCodec.OPUS, AudioCodec.PCMU, AudioCodec.PCMA)
+
+    private var registrations: WatchGatewayRegistrations? = null
 
     @Volatile
     private var engine: AriaMobileEngine? = null
@@ -56,13 +59,21 @@ object WatchEngine {
         val store = WatchAccountStore(appContext)
         val credentials = store.sipCredentials() ?: return null
         val token = store.gatewayToken ?: return null
-        val pushToken = store.pushToken ?: return null
+        // An authenticated watch can place calls before Firebase gives it a delivery token.
+        val pushToken = store.pushToken.orEmpty()
         return try {
             start(appContext, store.gatewayUrl ?: WearPlatform.DEFAULT_GATEWAY_URL, token, credentials, pushToken).first
         } catch (e: Exception) {
             Log.w(TAG, "Engine not started: ${e.javaClass.simpleName}")
             null
         }
+    }
+
+    /** The PBX has accepted the saved token. A cold start includes it in the registration. */
+    @Synchronized
+    internal fun updatePush(context: Context, token: String): Boolean {
+        val running = engine ?: return ensureEngine(context) != null
+        return withAuthRetry(context) { GatewayDeviceIds.of(context).updatePushToken(running, token) }
     }
 
     /** Registers through a fresh engine, which then stays as the running one. */
@@ -107,6 +118,8 @@ object WatchEngine {
     /** Drops the running engine. */
     @Synchronized
     fun reset() {
+        registrations?.stop()
+        registrations = null
         audioBridge?.stop()
         engine = null
         audioBridge = null
@@ -142,7 +155,14 @@ object WatchEngine {
         DnsServers.apply(context, newEngine)
         val bridge = AudioBridge(context)
         newEngine.setAudioBridge(bridge)
-        newEngine.setEventHandler(WatchCallManager.eventHandler)
+        val registrations = WatchGatewayRegistrations(GatewayDeviceIds.of(context))
+        val calls = WatchCallManager.eventHandler
+        newEngine.setEventHandler(object : MobileEventHandler by calls {
+            override fun onRegistrationChanged(deviceId: String, status: String, error: String?) {
+                registrations.changed(deviceId, status)
+                calls.onRegistrationChanged(deviceId, status, error)
+            }
+        })
         newEngine.setCodecPreferences(CODECS)
         val tokens = tokenRenewal(context)
         val seen = tokens.generation
@@ -155,14 +175,17 @@ object WatchEngine {
                 val fresh = tokens.renewBlocking(seen) ?: throw e
                 newEngine.setGatewayToken(fresh)
                 newEngine.registerDevice(registration(credentials, pushToken, identity))
-            }
+            }.also { check(it.deviceId.isNotBlank()) { "No gateway device id" } }
         } catch (e: Exception) {
             // Never installed: release it instead of dropping it.
             bridge.stop()
-            runCatching { newEngine.close() }
+            runCatching { newEngine.close() }.exceptionOrNull()?.let {
+                Log.w(TAG, "Engine close failed: ${it.javaClass.simpleName}")
+            }
             throw e
         }
-        GatewayDeviceIds.of(context).onRegistered(response.deviceId)
+        registrations.start(response.deviceId)
+        this.registrations = registrations
         engine = newEngine
         audioBridge = bridge
         WatchStatus.refresh(context)
@@ -189,6 +212,31 @@ object WatchEngine {
                 }
             },
         ).also { renewal = it }
+    }
+}
+
+/**
+ * The delivery token can change the gateway id (and SIP instance) without changing the PBX device.
+ * Each engine owns its callbacks. A retired engine cannot write its old id over the next account.
+ */
+internal class WatchGatewayRegistrations(private val ids: GatewayDeviceIds) {
+    private var active = false
+
+    @Synchronized
+    fun start(deviceId: String) {
+        ids.onRegistered(deviceId)
+        active = true
+    }
+
+    @Synchronized
+    fun changed(deviceId: String, status: String) {
+        if (active && status == "registered") ids.onRegistered(deviceId)
+    }
+
+    @Synchronized
+    fun stop() {
+        active = false
+        ids.clear()
     }
 }
 

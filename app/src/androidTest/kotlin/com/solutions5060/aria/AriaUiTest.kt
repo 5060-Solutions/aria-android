@@ -283,19 +283,27 @@ class AriaUiTest {
 
     @Test
     fun chooseFromTheDialerThenRemoveThatLineInSettings() {
-        launch("main", lines = true)
+        launch("main", lines = true, transfer = true)
         val other = Fixtures.phoneLines.value.lines.last()
         compose.onNodeWithTag("outgoing_line_dialer").assertIsDisplayed().performClick()
         compose.onNodeWithText(str(R.string.line_explainer)).assertIsDisplayed()
         compose.onNodeWithTag("outgoing_line_" + other.id).performClick()
         compose.onNodeWithText(str(R.string.line_from, other.number)).assertIsDisplayed()
+        compose.waitForIdle()
+        captureFixture("outgoing-support")
         compose.onNodeWithTag("outgoing_line_dialer").performClick()
         compose.onNodeWithTag("outgoing_line_" + other.id).assertIsSelected()
+        compose.waitForIdle()
+        captureFixture("choose-outgoing")
         device.pressBack()
         compose.waitForIdle()
         tab(R.string.ui_tab_settings).performClick()
         openSettingsPage(SettingsGroup.ACCOUNT)
         compose.onNodeWithTag("outgoing_line_settings").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("automatic_account_transfer").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.transfer_cloud)).assertIsDisplayed()
+        compose.waitForIdle()
+        captureFixture("multiple-accounts")
         compose.onNodeWithTag("remove_line_" + other.id).performScrollTo().performClick()
         compose.onNodeWithText(str(R.string.line_remove_body, other.address)).assertIsDisplayed()
         compose.onNode(hasText(str(R.string.line_remove)) and hasClickAction()).performClick()
@@ -312,7 +320,21 @@ class AriaUiTest {
         compose.onNodeWithText("1002").assertIsDisplayed()
         compose.onNodeWithText("@", substring = true).assertDoesNotExist()
         assertNull(Fixtures.phoneLines.value.outboundId)
-        keepFixture("incoming-on-support")
+        compose.waitForIdle()
+        captureFixture("incoming-on-support")
+    }
+
+    @Test
+    fun publicCallbackShowsTheExtensionAndOutgoingLineWithoutDomains() {
+        launch("in-call", lines = true)
+        compose.onNodeWithText(str(R.string.line_from, "Support · 2085")).assertIsDisplayed()
+        compose.onNodeWithText("204").assertIsDisplayed()
+        for (address in listOf("@", "office.example", "support.example.com", "sips:")) {
+            compose.onNodeWithText(address, substring = true).assertDoesNotExist()
+        }
+        assertNull(Fixtures.phoneLines.value.outboundId)
+        compose.waitForIdle()
+        captureFixture("support-callback")
     }
 
     @Test
@@ -324,18 +346,8 @@ class AriaUiTest {
         search.performImeAction()
         compose.onNodeWithTag("automatic_account_transfer").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(str(R.string.transfer_cloud)).assertIsDisplayed()
-        keepFixture("restore-on-a-new-phone")
-    }
-
-    /** Only export test fixtures to Gradle's instrumentation output directory. */
-    private fun keepFixture(file: String) {
-        check(Fixtures.active)
-        val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
         compose.waitForIdle()
-        device.waitForIdle()
-        val output = java.io.File(dir, "$file.png")
-        output.parentFile?.mkdirs()
-        assertTrue(device.takeScreenshot(output))
+        captureFixture("restore-on-a-new-phone")
     }
 
     private fun openSettingsPage(group: SettingsGroup) {

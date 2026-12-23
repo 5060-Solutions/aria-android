@@ -49,6 +49,16 @@ class WatchPairingHandlerTest {
     }
 
     @Test
+    fun delayedPairCannotReplaceANewerAccount() {
+        store.save(testPayload(generation = 101, extension = "202"))
+        handler.onPair(testPayload(generation = 100).toBytes())
+        assertEquals(listOf(WatchPairResult(100, null, WatchPairError.REJECTED)), replies)
+        assertEquals("202", store.account()?.extension)
+        assertEquals(101L, store.heldGeneration)
+        assertEquals(0, wipes)
+    }
+
+    @Test
     fun pairForAnotherAccountWipesFirst() {
         store.save(testPayload(generation = 50, extension = "202"))
         handler.onPair(testPayload(generation = 100).toBytes())
@@ -81,11 +91,11 @@ class WatchPairingHandlerTest {
     }
 
     @Test
-    fun noPushTokenKeepsTheAccount() {
+    fun legacyServerThatRequiresPushEndsTheAttempt() {
         result = WatchRegistrationResult.NoPushToken
         handler.onPair(testPayload().toBytes())
         assertEquals(listOf(WatchPairResult(100, null, WatchPairError.PUSH_UNAVAILABLE)), replies)
-        assertTrue(store.account() != null)
+        assertNull(store.account())
     }
 
     @Test

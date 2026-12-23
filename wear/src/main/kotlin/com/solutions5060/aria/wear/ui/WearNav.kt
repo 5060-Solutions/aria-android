@@ -3,6 +3,9 @@ package com.solutions5060.aria.wear.ui
 import androidx.compose.runtime.remember
 import com.solutions5060.aria.wear.account.SetupAsk
 import com.solutions5060.aria.wear.account.WatchSetup
+import com.solutions5060.aria.wear.account.WatchSetupAsker
+import com.solutions5060.aria.wear.service.WatchPhoneLink
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.Composable
 import com.solutions5060.aria.wear.ui.components.AriaTimeText
 import androidx.compose.foundation.layout.Box
@@ -52,7 +55,6 @@ import com.solutions5060.aria.wear.settings.LanguageRoute
 import com.solutions5060.aria.wear.settings.SettingsRoute
 import com.solutions5060.aria.wear.voicemail.VoicemailDetailScreen
 import com.solutions5060.aria.wear.voicemail.VoicemailListScreen
-import com.solutions5060.aria.wear.status.WatchLineStatus
 import com.solutions5060.aria.wear.status.WatchStatus
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
@@ -266,7 +268,7 @@ fun WearNav(
                     model.start(number, MoveDevice(deviceId, label, null, null, online = true, canPlaceCalls = true))
                 }
                 // "Talk on the watch?" only when the watch can take the call and it is not an emergency number.
-                val tryWatch = (watch == WatchLineStatus.READY && !WatchEmergency.isEmergency(number))
+                val tryWatch = (watch.canDial && !WatchEmergency.isEmergency(number))
                 RemoteCallScreen(
                     state = state,
                     onTryWatch = if (tryWatch) {
@@ -380,14 +382,23 @@ private fun placeholderArguments(route: String) =
 @Composable
 private fun PairFromPhoneScreen() {
     val context = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
     val asker = remember { WatchSetup.asker(context) }
-    val ask by asker.state.collectAsStateWithLifecycle()
-    PairFromPhoneContent(
-        ask = ask,
-        // Sends a request only: the phone asks the user, and pairing waits for their tap there.
-        onSetUp = { if (ask != SetupAsk.SENDING) scope.launch { asker.ask() } },
-    )
+    PairFromPhoneScreen(asker) { refresh -> WatchPhoneLink.onPhoneAppChanged(context, refresh) }
+}
+
+@Composable
+internal fun PairFromPhoneScreen(asker: WatchSetupAsker, listen: (() -> Unit) -> (() -> Unit)) {
+    val scope = rememberCoroutineScope()
+    // Capture what was drawn, even if discovery changes the state before the tap runs.
+    val displayed = asker.state.collectAsStateWithLifecycle().value
+    LifecycleResumeEffect(asker) {
+        val unsubscribe = runCatching {
+            listen { scope.launch { asker.refresh() } }
+        }.getOrNull()
+        scope.launch { asker.refresh() }
+        onPauseOrDispose { unsubscribe?.invoke() }
+    }
+    PairFromPhoneContent(ask = displayed, onSetUp = { scope.launch { asker.ask(displayed) } })
 }
 
 /** Keep the instructions between the curved title and the action, even on a small watch. */
@@ -414,9 +425,14 @@ fun PairFromPhoneContent(ask: SetupAsk, onSetUp: () -> Unit) {
                 )
             }
             AriaEdgeButton(
-                text = stringResource(R.string.wear_setup_request),
+                text = stringResource(when (ask) {
+                    SetupAsk.IDLE, SetupAsk.SENDING, SetupAsk.PLAY_OPENED -> R.string.wear_setup_request
+                    SetupAsk.NEEDS_APP, SetupAsk.OPENING_PLAY -> R.string.wear_setup_get_app
+                    else -> R.string.wear_setup_retry
+                }),
                 icon = Icons.Filled.PhoneAndroid,
                 onClick = onSetUp,
+                enabled = ask != SetupAsk.SENDING && ask != SetupAsk.OPENING_PLAY,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -429,4 +445,9 @@ private fun setupAskText(ask: SetupAsk): Int = when (ask) {
     SetupAsk.CHECK_PHONE -> R.string.wear_setup_check_phone
     SetupAsk.OPEN_PHONE -> R.string.wear_setup_open_phone
     SetupAsk.NO_PHONE -> R.string.wear_setup_no_phone
+    SetupAsk.NEEDS_APP -> R.string.wear_setup_needs_app
+    SetupAsk.OPENING_PLAY -> R.string.wear_setup_opening_play
+    SetupAsk.PLAY_OPENED -> R.string.wear_setup_play_opened
+    SetupAsk.PLAY_FAILED -> R.string.wear_setup_play_failed
+    SetupAsk.LINK_ERROR -> R.string.wear_setup_link_error
 }

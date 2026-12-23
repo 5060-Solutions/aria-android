@@ -77,7 +77,7 @@ class AriaTileService : TileService() {
 
     private fun refreshInBackground(context: Context) {
         val status = WatchStatus.current.value
-        if (status != WatchLineStatus.READY && status != WatchLineStatus.NOT_REGISTERED) return
+        if (!status.canDial && status != WatchLineStatus.NOT_REGISTERED) return
         // One refresh at a time, however many redraws the system asks for.
         if (!running.compareAndSet(false, true)) return
         WatchScope.scope.launch {

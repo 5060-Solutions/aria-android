@@ -24,6 +24,36 @@ class ServerHistoryTest {
         CallHistoryEntry(id, "sip:$remote@pbx", name, direction, at, 0, missed)
 
     @Test
+    fun importedPrivacyWinsOverALocalNameAndSeparateNumber() {
+        val visible = server("1", "inbound", "204", "101", "no_answer", fromName = "Dana")
+        val row = local("L1", "204", "inbound", t0, name = "Dana", missed = true)
+        for (call in listOf(
+            visible.copy(fromUri = "sip:anonymous@pbx"),
+            visible.copy(fromName = "Private"),
+            visible.copy(fromUri = "sip:204@anonymous.invalid"),
+            visible.copy(fromUri = "Withheld <sip:204@pbx>"),
+        )) {
+            val imported = ServerHistory.entryFor(call, "101")!!
+            assertEquals(null, imported.dialNumber)
+            val merged = ServerHistory.merge(listOf(row), listOf(call), "101").single()
+            assertEquals(row.id, merged.id)
+            assertEquals(null, merged.dialNumber)
+            assertEquals("Unknown", merged.displayName)
+        }
+        val hidden = row.copy(remoteName = "Restricted")
+        assertEquals(null, ServerHistory.merge(listOf(hidden), listOf(visible), "101").single().dialNumber)
+    }
+
+    @Test
+    fun importedForwardedCallStillShowsItsExtension() {
+        val call = server("1", "inbound", "204", "101", "no_answer", fromName = "office.example")
+            .copy(fromUri = "Desk <SIPS:204@192.0.2.10:5061>", fromNumber = null)
+        val row = ServerHistory.entryFor(call, "101")!!
+        assertEquals("204", row.dialNumber)
+        assertEquals("204", row.displayName)
+    }
+
+    @Test
     fun sameCallerAtTheSameTimeOnAnotherAccountIsNotThePrimaryPbxCall() {
         val original = local("L1", "103", "inbound", t0)
         assertEquals(original, CallHistoryEntry.fromJson(original.toJson()))

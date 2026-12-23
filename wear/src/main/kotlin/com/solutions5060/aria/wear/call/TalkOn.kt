@@ -15,7 +15,7 @@ enum class TalkOnReason { NO_NETWORK, NOT_REGISTERED, NEEDS_PAIRING, NOT_A_NUMBE
 data class TalkOnOption(val target: TalkOn, val enabled: Boolean, val reason: TalkOnReason?)
 
 object TalkOnOptions {
-    /** Watch first (disabled with the watch's reason when not READY), then each device that can place calls and is not current/own. */
+    /** Watch first (disabled with the reason when it cannot dial), then each device that can place calls and is not current/own. */
     fun build(
         destination: String,
         watch: WatchLineStatus,
@@ -23,7 +23,7 @@ object TalkOnOptions {
         ownRegistrationId: String?,
     ): List<TalkOnOption> {
         val watchReason = when (watch) {
-            WatchLineStatus.READY -> null
+            WatchLineStatus.READY, WatchLineStatus.WAITING_FOR_PUSH -> null
             WatchLineStatus.NO_NETWORK -> TalkOnReason.NO_NETWORK
             WatchLineStatus.NOT_REGISTERED -> TalkOnReason.NOT_REGISTERED
             WatchLineStatus.NEEDS_PAIRING, WatchLineStatus.UNPAIRED -> TalkOnReason.NEEDS_PAIRING

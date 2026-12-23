@@ -52,7 +52,7 @@ android {
         }
 
         // Instrumented Compose UI tests (src/androidTest).
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "com.solutions5060.aria.wear.WearTestRunner"
     }
 
     signingConfigs {
@@ -139,6 +139,7 @@ tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.co
 dependencies {
     // The UniFFI bindings, native libraries and audio bridge; exposes :shared via api
     implementation(project(":engine"))
+    implementation(libs.work.runtime.ktx)
 
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
@@ -166,6 +167,7 @@ dependencies {
 
     // Data Layer (phone pairing), telecom, voice input, ongoing activity
     implementation(libs.play.services.wearable)
+    implementation(libs.wear.remote.interactions)
     implementation(libs.core.telecom)
     implementation(libs.wear.input)
     implementation(libs.wear.ongoing)

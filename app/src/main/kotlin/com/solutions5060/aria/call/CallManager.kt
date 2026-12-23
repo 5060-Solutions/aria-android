@@ -145,12 +145,12 @@ data class CallUiState(
 ) {
     /** The contact's name, else the company directory's, else the name the network sent, else the user part of the URI. */
     val displayName: String
-        get() = if (direction == CallDirection.INBOUND) {
+        get() = if (direction == CallDirection.INBOUND || '@' in remoteUri) {
             IncomingCaller(remoteUri, remoteName).title(contactName, company?.displayName)
         } else contactName?.takeIf { it.isNotBlank() }
             ?: company?.displayName?.takeIf { it.isNotBlank() }
             ?: remoteName?.takeIf { it.isNotBlank() }
-            ?: remoteUri.removePrefix("sip:").substringBefore("@")
+            ?: remoteUri.removePrefix("sips:").removePrefix("sip:").substringBefore("@")
 }
 
 /**
@@ -355,6 +355,24 @@ object CallManager {
         }
     }
 
+    private fun CallRecord.updateNetworkName(value: String?, fillOnly: Boolean = false): Boolean {
+        if (value.isNullOrBlank() || value == remoteName) return false
+        if (direction == CallDirection.INBOUND && originateTo == null) {
+            val next = IncomingCaller(remoteUri, remoteName).updatedName(value, fillOnly)
+            if (next == remoteName) return false
+            if (IncomingIdentity(remoteUri, next).isWithheld) {
+                contactName = null
+                company = null
+                holdReturnName = null
+            }
+            remoteName = next
+        } else {
+            if (fillOnly && !remoteName.isNullOrBlank()) return false
+            remoteName = value
+        }
+        return true
+    }
+
     private fun liveRecords(): List<CallRecord> = records.values.filter { !it.finished }
 
     private fun uiStates(): List<CallUiState> = records.values.map { it.toUiState() }
@@ -542,10 +560,7 @@ object CallManager {
             mainHandler.post {
                 videoOffers.update(offer.callToken, video)
                 val rec = records.values.firstOrNull { it.callToken == offer.callToken } ?: return@post
-                if (rec.originateTo == null && rec.remoteName.isNullOrBlank() && !offer.callerName.isNullOrBlank()) {
-                    rec.remoteName = offer.callerName
-                    publishAll()
-                }
+                if (rec.originateTo == null && rec.updateNetworkName(offer.callerName, fillOnly = true)) publishAll()
                 offerHoldReturns[offer.callToken]?.takeIf { rec.lineId == null }?.let { hr ->
                     // The offer is the gateway's word; the push may have been first.
                     val wasHoldReturn = rec.holdReturnId != null
@@ -626,7 +641,7 @@ object CallManager {
         }
 
         // A pull's far end is `*11`: it keeps the pulled call's party.
-        if (rec.pullId == null) info.remoteName?.takeIf { it.isNotBlank() }?.let { rec.remoteName = it }
+        if (rec.pullId == null) rec.updateNetworkName(info.remoteName)
         if (info.onHold) rec.reconnecting = false
         // The PBX has swapped the legs: from here on a pull is the user's call, ended or not.
         if (info.state == CallState.CONNECTED) rec.pullConnected = true
@@ -816,7 +831,7 @@ object CallManager {
             ?: return Txt.get(R.string.call_err_no_credentials, "Missing SIP credentials. Scan a QR code in Settings.")
 
         // Normalize: if already a SIP URI, use as-is; otherwise construct one.
-        val sipUri = if (number.startsWith("sip:")) number else "sip:$number@${credentials.domain}"
+        val sipUri = CallStateMapping.dialAddress(number, credentials.domain)
         val rec = CallRecord(
             key = UUID.randomUUID().toString(),
             direction = CallDirection.OUTBOUND,
@@ -852,7 +867,7 @@ object CallManager {
             )
         }
         try {
-            telecom.placeCall(Uri.fromParts("sip", sipUri.removePrefix("sip:"), null), extras)
+            telecom.placeCall(Uri.fromParts("sip", sipUri.substringAfter(':'), null), extras)
         } catch (e: SecurityException) {
             // Telecom refused the account (disabled or not registered). Still
             // place the call rather than fail it; it just has no system
@@ -892,7 +907,7 @@ object CallManager {
             return
         }
         val number = call.remoteNumber.ifBlank { "unknown" }
-        val sipUri = if (number.startsWith("sip:")) number else "sip:$number@${credentials.domain}"
+        val sipUri = CallStateMapping.dialAddress(number, credentials.domain)
         val rec = CallRecord(
             key = UUID.randomUUID().toString(),
             direction = CallDirection.OUTBOUND,
@@ -2171,7 +2186,7 @@ object CallManager {
         key = key,
         lineId = lineId,
         lineLabel = if (direction == CallDirection.INBOUND) PhoneLines.accounts.value.incomingLabel(lineId)
-            else PhoneLines.accounts.value.label(lineId),
+            else PhoneLines.accounts.value.outgoingLabel(lineId),
         callId = callId,
         remoteUri = remoteUri,
         remoteName = remoteName,

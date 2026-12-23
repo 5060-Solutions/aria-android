@@ -424,7 +424,7 @@ object WatchCallManager {
                     failIfCurrent(key, WatchEndReason.ENGINE_UNAVAILABLE)
                     return@launch
                 }
-                WatchLineStatus.READY, WatchLineStatus.NOT_REGISTERED -> Unit
+                WatchLineStatus.READY, WatchLineStatus.WAITING_FOR_PUSH, WatchLineStatus.NOT_REGISTERED -> Unit
             }
             val engine = WatchEngine.ensureEngine(context)
             val credentials = WatchAccountStore(context).sipCredentials()
@@ -767,7 +767,7 @@ object WatchCallManager {
             is WatchCallEffect.ReleaseMissed -> ReturningMissedNotices.release(effect.remote)
             is WatchCallEffect.PostMissed ->
                 if (!effect.returning || ReturningMissedNotices.claim(effect.remote)) {
-                    IncomingCallNotification.postMissed(context, effect.remote, effect.remoteName, effect.onAnotherCall)
+                    IncomingCallNotification.postMissed(context, effect.visibleNumber, effect.remoteName, effect.onAnotherCall)
                 }
             WatchCallEffect.StartForeground -> WatchCallService.start(context)
             WatchCallEffect.StopForeground -> WatchCallService.stop(context)

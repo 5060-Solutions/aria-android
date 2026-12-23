@@ -94,7 +94,8 @@ object Fixtures {
             if (it.direction == CallDirection.INBOUND) {
                 it.copy(lineId = second.id, lineLabel = phoneLines.value.incomingLabel(second.id),
                     remoteUri = "sip:1002@office.example:5061;transport=tls", remoteName = "1002@office.example")
-            } else it.copy(lineId = second.id, lineLabel = second.address)
+            } else it.copy(lineId = second.id, lineLabel = phoneLines.value.outgoingLabel(second.id),
+                remoteUri = "sips:204@office.example:5061", remoteName = "office.example", contactName = null, company = null)
         } else set.calls)
         FakeHoldApi.reset()
         HoldForMeCoordinator.installFixture(

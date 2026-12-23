@@ -22,7 +22,8 @@ class WatchPairingHandler(
     fun onPair(bytes: ByteArray) {
         val payload = WatchAccountPayload.fromBytes(bytes) ?: return
         val generation = payload.generation
-        if (!WatchPairingRules.accept(payload, store.lastUnpairedGeneration)) {
+        // A delayed delivery from an earlier phone must not replace a newer pairing.
+        if (generation < (store.heldGeneration ?: 0L) || !WatchPairingRules.accept(payload, store.lastUnpairedGeneration)) {
             reply(WatchPairResult(generation, null, WatchPairError.REJECTED))
             return
         }
@@ -40,9 +41,11 @@ class WatchPairingHandler(
                 wipe()
                 WatchPairResult(generation, null, WatchPairError.SIGN_IN_FAILED)
             }
-            // The account stays: a push token may arrive and finish the registration.
-            WatchRegistrationResult.NoPushToken ->
+            // On an older PBX a token is mandatory. A failed reply ends this pairing on the phone.
+            WatchRegistrationResult.NoPushToken -> {
+                wipe()
                 WatchPairResult(generation, null, WatchPairError.PUSH_UNAVAILABLE)
+            }
             is WatchRegistrationResult.Failed -> WatchPairResult(generation, null, registration.error)
         }
         // The phone sends an unpaired state on failure, but it can lose the link
