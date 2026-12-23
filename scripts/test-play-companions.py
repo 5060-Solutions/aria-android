@@ -91,6 +91,78 @@ class CompanionCheck(unittest.TestCase):
             self.assertEqual(["/aria/pair", "/aria/setup-request"],
                              check.missing_literals(path, check.PHONE_PATHS + check.WATCH_PATHS))
 
+    def test_checks_the_live_phone_not_a_rejected_or_pending_replacement(self):
+        rows = (
+            "production\tCandidate\t46\tNOT_APPROVED\n"
+            "production\tWaiting\t49\tAPPROVED_NOT_PUBLISHED\tApproved. Publication is pending.\n"
+            "production\tLive\t7\tPUBLISHED\n"
+        )
+        with patch.object(check.subprocess, "run") as cli:
+            cli.return_value.stdout = rows
+            self.assertEqual([7], check.published_phones())
+            args = cli.call_args.args[0]
+            self.assertEqual(["--release-status", "--track", "production"], args[-3:])
+            self.assertTrue(cli.call_args.kwargs["check"])
+            self.assertEqual(check.PACKAGE, cli.call_args.kwargs["env"]["ARIA_PLAY_PACKAGE"])
+
+    def test_an_unpublished_build_cannot_pass_the_production_check(self):
+        report = {"phone": {"versionCode": 46, "issues": []}, "passed": True}
+        with patch.object(check, "published_phones", return_value=[7]):
+            check.require_public_phone(report)
+        self.assertFalse(report["passed"])
+        self.assertIn("46", report["phone"]["issues"][0])
+        self.assertEqual([7], report["publishedPhoneCodes"])
+
+    def test_rollout_lists_all_live_codes_without_clearing_package_failures(self):
+        with patch.object(check.subprocess, "run") as cli:
+            cli.return_value.stdout = "production\tPartial\t48,7\tPUBLISHED\n"
+            report = {"phone": {"versionCode": 48, "issues": []}, "passed": True}
+            check.require_public_phone(report)
+            self.assertTrue(report["passed"])
+            self.assertEqual([7, 48], report["publishedPhoneCodes"])
+            report["passed"] = False
+            check.require_public_phone(report)
+            self.assertFalse(report["passed"])
+
+    def test_no_public_companion_or_incomplete_status_cannot_pass(self):
+        for row in (
+            "", "No releases listed for production.", "production\tOnly\t46\tIN_REVIEW",
+            "internal\tPrivate\t48\tPUBLISHED", "production\tBroken\t\tPUBLISHED",
+            "production\tBroken\t48,X\tPUBLISHED", "production\tBroken\t48\tUNSPECIFIED",
+            "production\tBroken\t48\tPUBLISHED\nbad",
+        ):
+            with self.subTest(row=row), patch.object(check.subprocess, "run") as cli:
+                cli.return_value.stdout = row
+                with self.assertRaises(ValueError):
+                    check.published_phones()
+
+    def test_play_lookup_is_opt_in_and_mismatches_fail_the_command(self):
+        args = ["verify", "phone.apk", "watch.apk", "--sdk", "sdk"]
+        for flags, expected in [([], 0), (["--require-published-phone"], 1)]:
+            report = {"phone": {"versionCode": 46, "issues": []}, "passed": True}
+            with (
+                self.subTest(flags=flags),
+                patch.object(check.sys, "argv", args + flags),
+                patch.object(check, "sdk_tools"),
+                patch.object(check, "compare", return_value=report),
+                patch.object(check, "published_phones", return_value=[7]) as status,
+                patch("builtins.print"),
+            ):
+                self.assertEqual(expected, check.main())
+                self.assertEqual(bool(flags), status.called)
+                self.assertEqual(bool(flags), "publishedPhoneCodes" in report)
+
+    def test_failed_status_request_cannot_fall_back_to_offline_success(self):
+        args = ["verify", "p.apk", "w.apk", "--sdk", "sdk", "--require-published-phone"]
+        with (
+            patch.object(check.sys, "argv", args),
+            patch.object(check, "sdk_tools"),
+            patch.object(check, "compare", return_value={"passed": True}),
+            patch.object(check.subprocess, "run", side_effect=check.subprocess.TimeoutExpired("status", 60)),
+            patch("builtins.print"),
+        ):
+            self.assertEqual(2, check.main())
+
     def test_select_latest_installed_stable_tools_numerically(self):
         with tempfile.TemporaryDirectory() as tmp:
             sdk = Path(tmp)

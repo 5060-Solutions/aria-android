@@ -285,9 +285,20 @@ python3 scripts/verify-play-companions.py phone/base.apk watch/base.apk
 This checks the [Data Layer requirements](https://developer.android.com/training/wearables/data/overview),
 the companion declaration, capabilities, listener filters and message paths.
 Exit 0 means the static checks passed, 1 flags a mismatch and 2 means the
-check could not finish. The check cannot tell which release is public,
-how Android selects a rotated signing key on a specific device, or whether
-the reviewer can sign in. Test setup and calls on paired hardware too.
+check could not finish.
+
+For a Wear submission, run the check again with Play credentials configured.
+This reads the production release summary without creating an edit. It
+rejects a phone APK that is only in testing, in review, or rejected.
+
+```sh
+python3 scripts/verify-play-companions.py phone/base.apk watch/base.apk --require-published-phone
+```
+
+Check every version in `publishedPhoneCodes`. Play can mark a partial or
+halted rollout as [published](https://developers.google.com/android-publisher/api-ref/rest/v3/applications.tracks.releases).
+Confirm that the phone update is available to all intended users before
+submitting the watch. Verify signing key rotation and sign-in on paired hardware.
 
 Before releasing Wear OS, install the public phone build from Google Play
 and confirm that **Settings → Watch** is available. Check setup on a small
