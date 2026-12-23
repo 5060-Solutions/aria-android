@@ -151,6 +151,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val TAG = "HomeViewModel"
         const val DATA_LAYER_WAIT_SECONDS = 3L
-        val ONLINE = setOf(WatchLineStatus.READY, WatchLineStatus.NOT_REGISTERED)
+        val ONLINE = setOf(WatchLineStatus.READY, WatchLineStatus.WAITING_FOR_PUSH, WatchLineStatus.NOT_REGISTERED)
     }
 }

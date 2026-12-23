@@ -424,7 +424,7 @@ object WatchCallManager {
                     failIfCurrent(key, WatchEndReason.ENGINE_UNAVAILABLE)
                     return@launch
                 }
-                WatchLineStatus.READY, WatchLineStatus.NOT_REGISTERED -> Unit
+                WatchLineStatus.READY, WatchLineStatus.WAITING_FOR_PUSH, WatchLineStatus.NOT_REGISTERED -> Unit
             }
             val engine = WatchEngine.ensureEngine(context)
             val credentials = WatchAccountStore(context).sipCredentials()

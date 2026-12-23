@@ -184,6 +184,7 @@ fun AriaEdgeButton(
     onClick: () -> Unit,
     danger: Boolean = false,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     /** A long press (held [LONG_PRESS_MS]); the click that ends it is then ignored. */
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
@@ -192,7 +193,7 @@ fun AriaEdgeButton(
     val currentLongClick by rememberUpdatedState(onLongClick)
     var longFired by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
-    if (onLongClick != null) {
+    if (enabled && onLongClick != null) {
         LaunchedEffect(interactions) {
             var pending: Job? = null
             interactions.interactions.collect { interaction ->
@@ -213,7 +214,7 @@ fun AriaEdgeButton(
         }
     }
     val longAction = onLongClick
-    val longModifier = if (longAction != null) {
+    val longModifier = if (enabled && longAction != null) {
         Modifier.semantics {
             this.onLongClick(label = onLongClickLabel) {
                 longAction()
@@ -232,6 +233,7 @@ fun AriaEdgeButton(
         ButtonDefaults.buttonColors()
     }
     EdgeButton(
+        enabled = enabled,
         onClick = {
             if (longFired) longFired = false else onClick()
         },

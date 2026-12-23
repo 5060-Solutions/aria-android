@@ -23,7 +23,7 @@ sealed interface WatchRegistrationResult {
     /** The saved account can no longer sign in, or the PBX no longer knows this device. */
     data object NeedsPairing : WatchRegistrationResult
 
-    /** Firebase has no token yet; calls cannot ring until one arrives. */
+    /** A legacy server rejected registration while this watch is waiting for Firebase. */
     data object NoPushToken : WatchRegistrationResult
 
     data class Failed(val error: WatchPairError) : WatchRegistrationResult
@@ -51,20 +51,25 @@ class WatchRegistration(
     private val log: (String) -> Unit = { Log.w("WatchRegistration", it) },
 ) {
     fun register(): WatchRegistrationResult {
-        val token = pushToken()
-        if (token.isEmpty()) return WatchRegistrationResult.NoPushToken
-        store.pushToken = token
+        // A new watch can sign in and dial while Firebase provisions incoming calls.
+        // Only the delivery token is optional. Both authenticated registrations still have to succeed.
+        val token = pushToken().ifBlank { store.pushToken.orEmpty() }
+        store.pushSyncPending = true
+        store.pushToken = token.ifEmpty { null }
         return try {
             val jwt = auth.relogin()
             val pbxClient = client()
             val device = try {
                 registerWithPbx(store, pbxClient, jwt, token, identity())
             } catch (e: PbxApiClient.HttpException) {
+                if (e.code == 400 && token.isEmpty()) return WatchRegistrationResult.NoPushToken
                 if (e.code == 400) return WatchRegistrationResult.PlatformUnsupported
                 throw e
             }
-            val gatewayToken = device.gatewayToken?.takeIf { it.isNotEmpty() }
+            if (device.deviceId.isBlank()) return WatchRegistrationResult.Failed(WatchPairError.NETWORK)
+            val gatewayToken = device.gatewayToken?.takeIf { it.isNotBlank() }
                 ?: pbxClient.renewGatewayToken(jwt, device.deviceId)
+            if (gatewayToken.isBlank()) return WatchRegistrationResult.Failed(WatchPairError.SIGN_IN_FAILED)
             store.gatewayToken = gatewayToken
             val credentials = store.sipCredentials() ?: return needsPairing()
             val gatewayId = gateway.register(
@@ -73,6 +78,8 @@ class WatchRegistration(
                 credentials,
                 token,
             )
+            if (gatewayId.isBlank()) return WatchRegistrationResult.Failed(WatchPairError.NETWORK)
+            store.pushSyncPending = token.isEmpty()
             WatchRegistrationResult.Registered(device.deviceId, gatewayId)
         } catch (_: NeedsPairingException) {
             needsPairing()
@@ -109,7 +116,7 @@ class WatchRegistration(
             val client = { PbxApiClient(store.account()?.apiUrl ?: throw NeedsPairingException("No account")) }
             val auth = WatchPbxAuth(store, client) { WatchStatus.markNeedsPairing(appContext) }
             return WatchRegistration(client, auth, store, WatchEngine.gateway(appContext), pushToken = {
-                WatchPush.currentToken(appContext)
+                WatchPush.fetchToken()
             }, identity = { DeviceIdentity.current(appContext) })
         }
 
