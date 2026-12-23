@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect two Google Play base APKs offline. No Play account or attached device is used."""
+"""Inspect Play base APKs offline and optionally check the phone version against live Play production."""
 import argparse
 import json
 import os
@@ -140,17 +140,59 @@ def compare(phone, watch, tools):
     }
 
 
+def published_phones():
+    """Read the production release summary. The edit API also includes rejected builds."""
+    status = Path(__file__).resolve().with_name("play-upload.sh")
+    response = subprocess.run(
+        ["bash", str(status), "--release-status", "--track", "production"],
+        env={**os.environ, "ARIA_PLAY_PACKAGE": PACKAGE},
+        check=True, capture_output=True, text=True, timeout=60,
+    )
+    codes = set()
+    states = {"DRAFT", "NOT_SENT_FOR_REVIEW", "IN_REVIEW", "APPROVED_NOT_PUBLISHED", "NOT_APPROVED", "PUBLISHED"}
+    for line in response.stdout.splitlines():
+        row = line.split("\t")
+        if len(row) not in (4, 5) or row[0] != "production" or row[3] not in states:
+            raise ValueError("Invalid phone production release summary.")
+        if row[3] == "PUBLISHED":
+            for code in row[2].split(","):
+                if not re.fullmatch(r"[1-9][0-9]{0,9}", code) or int(code) > 2_100_000_000:
+                    raise ValueError("Invalid published phone version code.")
+                codes.add(int(code))
+    if not codes:
+        raise ValueError("Play lists no published phone build on production.")
+    return sorted(codes)
+
+
+def require_public_phone(report):
+    codes = published_phones()
+    report["publishedPhoneCodes"] = codes
+    report["scope"] = "Check rollout, other live versions, paired setup, sign-in, push and call audio separately."
+    version = report["phone"]["versionCode"]
+    if version not in codes:
+        report["phone"]["issues"].append(
+            f"Phone {version} is not published on production. Check the live phone APKs {codes} before Wear review."
+        )
+        report["passed"] = False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phone", type=Path, help="Base APK of the publicly available Android phone app")
     parser.add_argument("watch", type=Path, help="Base APK of the candidate Wear OS app")
     sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
     parser.add_argument("--sdk", type=Path, default=sdk)
+    parser.add_argument(
+        "--require-published-phone", action="store_true",
+        help="Read Play production status and require the phone APK version to be published.",
+    )
     args = parser.parse_args()
     if not args.sdk:
         parser.error("Set ANDROID_HOME or use --sdk.")
     try:
         report = compare(args.phone, args.watch, sdk_tools(args.sdk))
+        if args.require_published_phone:
+            require_public_phone(report)
     except (BadZipFile, OSError, ValueError, ET.ParseError, subprocess.SubprocessError) as exc:
         print(f"Could not verify the APKs. {exc}", file=sys.stderr)
         return 2

@@ -38,7 +38,7 @@ class WatchSetupAsker(
     private var revision = 0L
     private var busy = false
     private var refreshPending = false
-    private var currentNode: String? = null
+    private var currentPhone: SetupPhone? = null
 
     /** A slow discovery from a previous resume must not replace a newer result or a phone answer. */
     suspend fun refresh() {
@@ -56,7 +56,7 @@ class WatchSetupAsker(
             synchronized(this) {
                 if (revision == check) {
                     request = null
-                    currentNode = null
+                    currentPhone = null
                     _state.value = SetupAsk.LINK_ERROR
                 }
             }
@@ -64,12 +64,17 @@ class WatchSetupAsker(
         }
         synchronized(this) {
             if (revision != check) return
-            val same = phone != null && phone.id == currentNode
-            currentNode = phone?.id
-            if (!same) request = null
+            val previous = currentPhone
+            val same = phone != null && phone.id == previous?.id
+            // Uninstalling Aria leaves the same phone connected, but invalidates
+            // its notification. A fresh install can answer before it advertises.
+            val removed = same && previous?.supportsSetup == true && phone?.supportsSetup == false
+            currentPhone = phone
+            if (!same || removed) request = null
             val old = _state.value
             _state.value = when {
                 phone == null -> SetupAsk.NO_PHONE
+                removed -> SetupAsk.NEEDS_APP
                 same && old in setOf(SetupAsk.OPEN_PHONE, SetupAsk.CHECK_PHONE) -> old
                 phone.supportsSetup -> SetupAsk.IDLE
                 same && old in setOf(SetupAsk.PLAY_OPENED, SetupAsk.PLAY_FAILED) -> old
@@ -102,12 +107,12 @@ class WatchSetupAsker(
                 _state.value = SetupAsk.NO_PHONE
                 return
             }
-            if (store && (phone.supportsSetup || currentNode != phone.id)) {
+            if (store && (phone.supportsSetup || currentPhone?.id != phone.id)) {
                 _state.value = if (phone.supportsSetup) SetupAsk.IDLE else SetupAsk.NEEDS_APP
-                currentNode = phone.id
+                currentPhone = phone
                 return
             }
-            currentNode = phone.id
+            currentPhone = phone
             if (store) {
                 _state.value = try {
                     openPlay(phone.id)

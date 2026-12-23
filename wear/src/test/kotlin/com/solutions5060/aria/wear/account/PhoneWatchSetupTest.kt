@@ -15,6 +15,9 @@ import com.solutions5060.aria.watch.WatchSetupAnswer
 import com.solutions5060.aria.watch.WatchSetupNotifier
 import com.solutions5060.aria.watch.WatchSetupRequests
 import com.solutions5060.aria.wear.service.WatchPushSync
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -44,6 +47,7 @@ class PhoneWatchSetupTest {
     private var signedIn = true
     private var answer: WatchSetupAnswer? = null
     private var loseReply = false
+    private var heldReply: WatchPairResult? = null
     private var loseState = false
     private val removed = mutableListOf<String>()
     private val messages = mutableListOf<String>()
@@ -98,7 +102,8 @@ class PhoneWatchSetupTest {
         wipe = store::wipe,
         reply = { result ->
             messages += WatchPaths.PAIR_RESULT
-            if (!loseReply) controller.onPairResult(watch.id, checkNotNull(WatchPairResult.fromBytes(result.toBytes())))
+            val received = checkNotNull(WatchPairResult.fromBytes(result.toBytes()))
+            if (loseReply) heldReply = received else controller.onPairResult(watch.id, received)
         },
     )
 
@@ -294,6 +299,41 @@ class PhoneWatchSetupTest {
         controller.pair(watch.id)
         assertTrue(phone.paired)
         assertEquals("retry", store.pbxDeviceId)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun aLateReplyDuringRetryCannotRemoveTheReplacementOrWipeItsAccount() = runTest {
+        // Hold the replies, just as when the phone loses its link after the PBX has
+        // registered the watch. The PBX can return the same device id on retry.
+        loseReply = true
+        val pairing = WatchPairingController(
+            link, phone, { testPayload(generation = it) }, unregisterOnPbx = { removed += it },
+            clock = { 1234L }, pairTimeoutMillis = 200L, scope = this,
+        )
+        accept("same-device")
+        pairing.pair(watch.id)
+        val first = checkNotNull(heldReply)
+        assertNull(store.account())
+        assertFalse(phone.paired)
+
+        accept("same-device")
+        val retry = launch { pairing.pair(watch.id) }
+        runCurrent()
+        val second = checkNotNull(heldReply)
+        assertTrue(second.generation > first.generation)
+        assertEquals(second.generation, store.heldGeneration)
+
+        pairing.onPairResult(watch.id, first)
+        runCurrent()
+        assertEquals("late cleanup must leave the retry signed in", second.generation, store.heldGeneration)
+        pairing.onPairResult(watch.id, second)
+        retry.join()
+        runCurrent()
+        assertTrue(removed.isEmpty())
+        assertTrue(phone.paired)
+        assertEquals(phone.generation, store.heldGeneration)
+        assertEquals("same-device", phone.deviceId)
+        assertEquals(phone.deviceId, store.pbxDeviceId)
     }
 
     @Test fun aLostReplyClearsBothEndsAndARetryCanComplete() = runTest {

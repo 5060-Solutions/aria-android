@@ -88,6 +88,25 @@ class WatchSetupInteractionTest {
         assertEquals(listOf("paired"), requests)
         rule.runOnIdle { asker.onAnswer("paired", WatchSetupAnswer.NOTIFIED) }
         visible(R.string.wear_setup_check_phone)
+
+        // Uninstalling the companion dismisses the phone's notification. Show
+        // installation again, then let the user request a fresh notification.
+        rule.runOnIdle {
+            phone = SetupPhone("paired", false)
+            requireNotNull(onChange).invoke()
+        }
+        visible(R.string.wear_setup_needs_app)
+        visible(R.string.wear_setup_get_app)
+        rule.runOnIdle {
+            phone = SetupPhone("paired", true)
+            requireNotNull(onChange).invoke()
+        }
+        visible(R.string.wear_pair_from_phone_body)
+        visible(R.string.wear_setup_request).performTouchInput { click() }
+        visible(R.string.wear_setup_sending)
+        rule.runOnIdle { asker.onAnswer("paired", WatchSetupAnswer.NOTIFIED) }
+        visible(R.string.wear_setup_check_phone)
+        assertEquals(listOf("paired", "paired"), requests)
         assertEquals(1, listings.size)
     }
 

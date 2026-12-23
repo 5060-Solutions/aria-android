@@ -111,6 +111,11 @@ class WatchPairingController(
 
     private val pairLock = Mutex()
 
+    // A late PBX device ID may also be the ID assigned to the next attempt.
+    // Cleanup must wait for that attempt to settle. Keep this separate from
+    // pairLock so a user tapping during cleanup still starts a real pairing.
+    private val registrationLock = Mutex()
+
     /**
      * Sends the account to the watch and waits for its answer, up to the timeout.
      * [nodeId] picks the watch (the one a card or a setup request named); without
@@ -127,7 +132,7 @@ class WatchPairingController(
             return false
         }
         try {
-            pairLocked(nodeId)
+            registrationLock.withLock { pairLocked(nodeId) }
         } finally {
             pairLock.unlock()
         }
@@ -240,15 +245,17 @@ class WatchPairingController(
             return
         }
         val deviceId = result.deviceId ?: return
-        if (store.paired && store.deviceId == deviceId) return
         scope.launch {
-            try {
-                unregisterOnPbx(deviceId)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                // Best effort; the watch wipes itself when it sees the state below.
+            registrationLock.withLock {
+                if (store.paired && store.deviceId == deviceId) return@withLock
+                try {
+                    unregisterOnPbx(deviceId)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    // Best effort; the watch wipes itself when it sees the state below.
+                }
+                if (!store.paired) publishUnpaired(maxOf(result.generation, store.generation))
             }
-            if (!store.paired) publishUnpaired(maxOf(result.generation, store.generation))
         }
     }
 
