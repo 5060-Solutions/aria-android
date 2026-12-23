@@ -92,6 +92,38 @@ class WatchSetupRecoveryTest {
         assertTrue(requests.isEmpty())
     }
 
+    @Test fun removingThePhoneAppClearsItsAlertAndReinstallRestoresSetup() = runTest {
+        phone = ready
+        val flow = coordinator()
+        flow.refresh()
+        val request = launch { flow.ask(SetupAsk.IDLE) }
+        runCurrent()
+        flow.onAnswer(ready.id, WatchSetupAnswer.NOTIFIED)
+        request.join()
+        assertEquals(SetupAsk.CHECK_PHONE, flow.state.value)
+
+        phone = old
+        flow.refresh()
+        assertEquals(SetupAsk.NEEDS_APP, flow.state.value)
+        phone = ready
+        flow.refresh()
+        assertEquals(SetupAsk.IDLE, flow.state.value)
+        assertTrue(listings.isEmpty())
+        assertEquals(listOf(ready.id), requests)
+    }
+
+    @Test fun aMissingCompanionCannotReviveAnExpiredAlertOnTheSamePhone() = runTest {
+        phone = ready
+        val flow = coordinator()
+        flow.refresh()
+        flow.ask(SetupAsk.IDLE)
+        assertEquals(SetupAsk.OPEN_PHONE, flow.state.value)
+        phone = old
+        flow.refresh()
+        flow.onAnswer(ready.id, WatchSetupAnswer.NOTIFIED)
+        assertEquals(SetupAsk.NEEDS_APP, flow.state.value)
+    }
+
     @Test fun installationMayPrecedeTheCapabilityAnnouncement() = runTest {
         val flow = coordinator()
         flow.refresh()

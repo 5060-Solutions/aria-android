@@ -24,6 +24,7 @@ private class FakeWatchLink(var node: WatchNode? = WatchNode("n1", "Pixel Watch"
     val states = mutableListOf<WatchPairingState>()
     var sendFails = false
 
+    var publishing: suspend (WatchPairingState) -> Unit = {}
     var discovering: suspend () -> Unit = {}
 
     override suspend fun watchNode(): WatchNode? {
@@ -42,6 +43,7 @@ private class FakeWatchLink(var node: WatchNode? = WatchNode("n1", "Pixel Watch"
     }
 
     override suspend fun putState(state: WatchPairingState) {
+        publishing(state)
         states += state
     }
 }
@@ -255,6 +257,46 @@ class WatchPairingControllerTest {
         assertEquals(listOf("dev-w"), unregistered)
         assertEquals(WatchPairingState(generation, false), link.states.last())
         assertEquals(WatchPairingStatus.Failed(WatchPairError.NETWORK), c.status.value)
+    }
+
+    @Test fun aLateReplyDuringRetryRemovesOnlyTheReplacedDevice() = runTest {
+        val c = controller()
+        c.pair()
+        val expired = store.generation
+        link.states.clear()
+
+        val retry = launch { c.pair() }
+        runCurrent()
+        val current = store.generation
+        c.onPairResult("n1", WatchPairResult(expired, "old", null))
+        runCurrent()
+        c.onPairResult("n1", WatchPairResult(current, "current", null))
+        retry.join()
+        runCurrent()
+        assertEquals(listOf("old"), unregistered)
+        assertEquals(listOf(WatchPairingState(current, true)), link.states)
+        assertEquals("current", store.deviceId)
+        assertTrue(store.paired)
+    }
+
+    @Test fun aSetupTapDuringLateCleanupWaitsAndStillPairs() = runTest {
+        val c = controller()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        link.publishing = { if (!it.paired) release.await() }
+        c.onPairResult("n1", WatchPairResult(123L, "old", null))
+        runCurrent()
+        val retry = launch { assertTrue(c.pair()) }
+        runCurrent()
+        val sentWhileCleaning = link.sent.isNotEmpty()
+        release.complete(Unit)
+        runCurrent()
+        c.onPairResult("n1", WatchPairResult(store.generation, "current", null))
+        retry.join()
+
+        assertFalse("a previous unpair must finish before the next handoff", sentWhileCleaning)
+        assertEquals(listOf("old"), unregistered)
+        assertEquals("current", store.deviceId)
+        assertTrue(store.paired)
     }
 
     @Test fun lateErrorResultDoesNothingHarmful() = runTest {
