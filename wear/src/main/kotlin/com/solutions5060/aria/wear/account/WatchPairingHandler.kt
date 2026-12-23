@@ -29,28 +29,20 @@ class WatchPairingHandler(
         }
         if (WatchPairingRules.needsWipeBefore(payload, store.account())) wipe()
         store.save(payload)
-        val registration = register()
-        val result = when (registration) {
+        val result = when (val registration = register()) {
             is WatchRegistrationResult.Registered ->
                 WatchPairResult(generation, registration.pbxDeviceId, null)
-            WatchRegistrationResult.PlatformUnsupported -> {
-                wipe()
+            WatchRegistrationResult.PlatformUnsupported ->
                 WatchPairResult(generation, null, WatchPairError.PLATFORM_UNSUPPORTED)
-            }
-            WatchRegistrationResult.NeedsPairing -> {
-                wipe()
+            WatchRegistrationResult.NeedsPairing ->
                 WatchPairResult(generation, null, WatchPairError.SIGN_IN_FAILED)
-            }
-            // On an older PBX a token is mandatory. A failed reply ends this pairing on the phone.
-            WatchRegistrationResult.NoPushToken -> {
-                wipe()
+            WatchRegistrationResult.NoPushToken ->
                 WatchPairResult(generation, null, WatchPairError.PUSH_UNAVAILABLE)
-            }
             is WatchRegistrationResult.Failed -> WatchPairResult(generation, null, registration.error)
         }
-        // The phone sends an unpaired state on failure, but it can lose the link
-        // before that state arrives. Never open Home on a rejected, half-saved login.
-        if (registration is WatchRegistrationResult.Failed) forget(generation)
+        // A phone that loses the connection cannot confirm the failed attempt.
+        // Forget it here so late delivery cannot sign the watch back in.
+        if (result.error != null) forget(generation)
         reply(result)
     }
 

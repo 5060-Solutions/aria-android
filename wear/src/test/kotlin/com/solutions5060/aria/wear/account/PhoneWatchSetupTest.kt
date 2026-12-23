@@ -14,6 +14,7 @@ import com.solutions5060.aria.watch.WatchPaths
 import com.solutions5060.aria.watch.WatchSetupAnswer
 import com.solutions5060.aria.watch.WatchSetupNotifier
 import com.solutions5060.aria.watch.WatchSetupRequests
+import com.solutions5060.aria.wear.service.WatchPushSync
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -37,6 +38,7 @@ class PhoneWatchSetupTest {
     private val pbx = MockWebServer()
     private val identity = DeviceIdentity("Pixel Watch", "1.0")
     private var gatewayCalls = 0
+    private var watchToken = "watch-push"
     private var posted = false
     private var notifications = true
     private var signedIn = true
@@ -57,8 +59,12 @@ class PhoneWatchSetupTest {
     @Before fun start() = pbx.start()
     @After fun finish() = pbx.shutdown()
 
-    private fun accept(device: String) {
+    private fun login() {
         pbx.enqueue(MockResponse().setBody("""{"token":"jwt","extension_id":"line","tenant_id":"tenant"}"""))
+    }
+
+    private fun accept(device: String) {
+        login()
         pbx.enqueue(MockResponse().setBody(
             """{"device_id":"$device","gateway_url":"https://gw.example.com","gateway_token":"gt","sip_domain":"pbx.example.com"}""",
         ))
@@ -74,7 +80,7 @@ class PhoneWatchSetupTest {
             assertEquals("https://gw.example.com", gatewayUrl)
             assertEquals("gt", gatewayToken)
             assertEquals("101", credentials.username)
-            assertEquals("watch-push", pushToken)
+            assertEquals(watchToken, pushToken)
             gatewayCalls++
             return "gateway-device"
         }
@@ -86,7 +92,7 @@ class PhoneWatchSetupTest {
         store = store,
         register = {
             WatchRegistration(
-                ::client, WatchPbxAuth(store, ::client) {}, store, gateway, { "watch-push" }, { identity },
+                ::client, WatchPbxAuth(store, ::client) {}, store, gateway, { watchToken }, { identity },
             ).register()
         },
         wipe = store::wipe,
@@ -158,6 +164,70 @@ class PhoneWatchSetupTest {
         assertEquals("wearos", body.getString("platform"))
         assertEquals("watch-push", body.getString("push_token"))
         assertFalse(body.has("line_push_token"))
+    }
+
+    @Test fun aDelayedPushTokenCompletesTheSamePhonePairing() = runTest {
+        watchToken = ""
+        accept("delayed")
+        controller.pair(watch.id)
+        val pairedGeneration = phone.generation
+        assertTrue(phone.paired)
+        assertEquals("delayed", phone.deviceId)
+        assertTrue(store.pushSyncPending)
+        assertNull(store.pushToken)
+        val updates = mutableListOf<String>()
+        val sync = WatchPushSync(
+            store, fetch = { watchToken },
+            updatePbx = { id, token -> client().updatePushToken(checkNotNull(store.jwt()), id, token) },
+            updateGateway = { updates += it; true },
+        )
+        assertFalse(sync.run())
+        assertEquals(2, pbx.requestCount)
+        pbx.enqueue(MockResponse().setResponseCode(204))
+        watchToken = "watch-push"
+        assertTrue(sync.run())
+        assertFalse(store.pushSyncPending)
+        assertEquals(listOf("watch-push"), updates)
+        assertEquals(3, pbx.requestCount)
+        pbx.takeRequest() // Login
+        pbx.takeRequest() // Wear registration
+        assertEquals("/api/v1/devices/delayed/push-token", pbx.takeRequest().path)
+        assertEquals(pairedGeneration, store.heldGeneration)
+        assertEquals(pairedGeneration, phone.generation)
+        assertEquals(phone.deviceId, store.pbxDeviceId)
+        assertEquals(1, messages.count { it == WatchPaths.PAIR_RESULT })
+        assertEquals(1, gatewayCalls)
+        assertTrue(phone.paired)
+    }
+
+    @Test fun aLegacyServerRefusalCannotSignTheWatchInLaterWithoutAFreshPhoneRequest() = runTest {
+        watchToken = ""
+        loseState = true
+        login()
+        pbx.enqueue(MockResponse().setResponseCode(400).setBody("{}"))
+        controller.pair(watch.id)
+        assertEquals(WatchPairingStatus.Failed(WatchPairError.PUSH_UNAVAILABLE), controller.status.value)
+        assertFalse(phone.paired)
+        assertNull(store.account())
+        assertEquals(2, pbx.requestCount)
+        val refused = phone.generation
+
+        // The phone's unpair never arrived. A delayed duplicate must not use the new token.
+        watchToken = "watch-push"
+        accept("retry")
+        handler.onPair(testPayload(generation = refused).toBytes())
+        assertEquals(2, pbx.requestCount)
+        assertNull(store.account())
+        assertEquals(0, gatewayCalls)
+        assertEquals(refused, store.lastUnpairedGeneration)
+
+        loseState = false
+        controller.pair(watch.id)
+        assertTrue(phone.paired)
+        assertTrue(phone.generation > refused)
+        assertEquals("retry", phone.deviceId)
+        assertEquals(phone.deviceId, store.pbxDeviceId)
+        assertEquals(1, gatewayCalls)
     }
 
     @Test fun settingsRestoresAReinstalledWatchWithoutNotificationsAndIgnoresTheOldState() = runTest {
