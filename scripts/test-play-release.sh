@@ -20,6 +20,7 @@ if [ "$err" != "play-release: the watch is built without AI features; unset AI" 
   echo "unexpected AI refusal: $err"
   exit 1
 fi
+python3 -B scripts/test-play-companions.py
 echo ok
 
 # Exercise the real scripts with disposable paths. A missing service account
@@ -101,13 +102,44 @@ set -euo pipefail
 if [ "$2" = https://example.invalid/token ]; then echo '{"access_token":"fake"}'; exit 0; fi
 url=${!#}
 echo "$4 $url" >> "$PLAY_LOG"
+if [ "$4" = GET ] && [[ "$url" = */tracks/*/releases ]]; then
+  # Curl appends --write-out after the body, including on --fail-with-body.
+  if [[ " $* " = *" --write-out "* ]]; then
+    code=200
+    trap 'printf "\n%s" "$code"' EXIT
+  fi
+fi
 case "$4 $url" in
+  'GET '*/edits/one/tracks)
+    case "${CASE:-}" in
+      invalid) echo '{"tracks":[{"track":"wear:production"},{"track":"wear:production"}]}' ;;
+      wrong) echo '{"tracks":[{"track":"alpha"}]}' ;;
+      unavailable) echo '{"tracks":[{"track":"production"}]}' ;;
+      limited|too_many) echo '{"tracks":[{"track":"internal"},{"track":"wear:production"}]}' ;;
+      truncated) echo '{"tracks":[{"track":"internal"}]}' ;;
+      *) echo '{"tracks":[
+        {"track":"wear:production","releases":[{"status":"completed","versionCodes":["42"]}]},
+        {"track":"wear:my testers","releases":[{"status":"draft","versionCodes":["47"]}]},
+        {"track":"internal"}
+      ]}' ;;
+    esac ;;
+  'GET '*/tracks/wear%3Amy%20testers/releases) echo '{"releases":[]}' ;;
   'GET '*/tracks/wear%3Aproduction/releases)
     echo '{"releases":[
       {"track":"wear:production","releaseName":"New","activeArtifacts":[{"versionCode":"42"}],"releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_NOT_SENT_FOR_REVIEW"},
       {"track":"wear:production","releaseName":"Current","activeArtifacts":[{"versionCode":"31"}],"releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_PUBLISHED"}
     ]}' ;;
-  'GET '*/tracks/internal/releases) echo '{}' ;;
+  'GET '*/tracks/internal/releases)
+    case "${CASE:-}" in
+      no_content) code=204 ;;
+      blank_ok) : ;;
+      invalid_204) code=204; echo '{"releases":[]}' ;;
+      interrupted) echo '{"releases":[]}'; exit 18 ;;
+      too_many) code=429; echo '{"error":{"code":429}}'; exit 22 ;;
+      limited) code=403; echo '{"error":{"code":403,"message":"Quota exceeded"}}'; exit 22 ;;
+      truncated) jq -nc '{releases:[range(20) | {track:"internal",releaseLifecycleState:"PUBLISHED",activeArtifacts:[{versionCode:.}]}]}' ;;
+      *) echo '{}' ;;
+    esac ;;
   'GET '*/tracks/beta/releases)
     echo '{"releases":[
       {"track":"beta","releaseName":"Next","releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_IN_REVIEW"},
@@ -150,6 +182,49 @@ expect_error 'unexpected release track' scripts/play-upload.sh --release-status 
 expect_error 'could not read release status' scripts/play-upload.sh --release-status --track production
 [ "$(wc -l < "$PLAY_LOG")" -eq 5 ]
 if grep -qv '^GET .*/tracks/.*/releases$' "$PLAY_LOG"; then exit 1; fi
+
+# Play returns 204 for tracks that have no release summaries. An empty
+# 200 or a failed download is inconclusive, even with a plausible body.
+out=$(CASE=no_content scripts/play-upload.sh --release-status --track internal)
+grep -q 'No releases listed for internal' <<<"$out"
+out=$(CASE=no_content scripts/play-upload.sh --audit-version 99)
+grep -q $'internal\t-\t-$' <<<"$out"
+for failure in blank_ok invalid_204 interrupted; do
+  CASE="$failure" expect_error 'could not read release status' scripts/play-upload.sh --release-status --track internal
+  CASE="$failure" expect_error 'incomplete release summary' scripts/play-upload.sh --audit-version 99
+done
+
+# The audit follows all form factors and custom test tracks. A draft,
+# rejected submission or older published release must all be visible.
+: > "$PLAY_LOG"
+expect_error 'usage:' scripts/play-upload.sh --audit-version 47 "$tmp/valid.aab"
+expect_error 'usage:' scripts/play-upload.sh --audit-version -1
+expect_error 'usage:' scripts/play-upload.sh --audit-version 0
+expect_error 'usage:' scripts/play-upload.sh --audit-version 47 --next-version-code
+expect_error 'usage:' scripts/play-upload.sh --audit-version
+[ ! -s "$PLAY_LOG" ]
+out=$(scripts/play-upload.sh --audit-version 99)
+grep -q $'wear:production\tcompleted=42\tNOT_SENT_FOR_REVIEW=42 PUBLISHED=31$' <<<"$out"
+grep -q $'wear:my testers\tdraft=47\t-$' <<<"$out"
+grep -q $'internal\t-\t-$' <<<"$out"
+grep -q 'version 99 was absent' <<<"$out"
+for code in 31 42 47; do
+  rc=0
+  out=$(scripts/play-upload.sh --audit-version "$code" 2>&1) || rc=$?
+  [ "$rc" -eq 3 ]
+  grep -q "version $code is still listed" <<<"$out"
+done
+CASE=invalid expect_error 'incomplete track inventory' scripts/play-upload.sh --audit-version 47
+CASE=wrong expect_error 'incomplete release summary' scripts/play-upload.sh --audit-version 47
+CASE=unavailable expect_error 'incomplete release summary' scripts/play-upload.sh --audit-version 47
+CASE=truncated expect_error 'incomplete release summary' scripts/play-upload.sh --audit-version 47
+CASE=limited expect_error 'API quota reached' scripts/play-upload.sh --audit-version 47
+CASE=too_many expect_error 'API quota reached' scripts/play-upload.sh --audit-version 47
+[ "$(grep -c '^GET .*/tracks/wear%3Aproduction/releases$' "$PLAY_LOG")" -eq 4 ]
+[ "$(grep -c '^POST .*/edits$' "$PLAY_LOG")" -eq 10 ]
+[ "$(grep -c '^DELETE .*/edits/one$' "$PLAY_LOG")" -eq 10 ]
+if grep -E 'PUT |:commit|/bundles' "$PLAY_LOG"; then exit 1; fi
+: > "$PLAY_LOG"
 
 upload=(scripts/play-upload.sh --track wear:production "$tmp/valid.aab")
 out=$(CASE=manual "${upload[@]}")

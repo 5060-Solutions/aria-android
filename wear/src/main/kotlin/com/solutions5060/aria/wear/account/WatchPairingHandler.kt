@@ -32,21 +32,17 @@ class WatchPairingHandler(
         val result = when (val registration = register()) {
             is WatchRegistrationResult.Registered ->
                 WatchPairResult(generation, registration.pbxDeviceId, null)
-            WatchRegistrationResult.PlatformUnsupported -> {
-                wipe()
+            WatchRegistrationResult.PlatformUnsupported ->
                 WatchPairResult(generation, null, WatchPairError.PLATFORM_UNSUPPORTED)
-            }
-            WatchRegistrationResult.NeedsPairing -> {
-                wipe()
+            WatchRegistrationResult.NeedsPairing ->
                 WatchPairResult(generation, null, WatchPairError.SIGN_IN_FAILED)
-            }
-            // On an older PBX a token is mandatory. A failed reply ends this pairing on the phone.
-            WatchRegistrationResult.NoPushToken -> {
-                wipe()
+            WatchRegistrationResult.NoPushToken ->
                 WatchPairResult(generation, null, WatchPairError.PUSH_UNAVAILABLE)
-            }
             is WatchRegistrationResult.Failed -> WatchPairResult(generation, null, registration.error)
         }
+        // A phone that loses the connection cannot confirm the failed attempt.
+        // Forget it here so late delivery cannot sign the watch back in.
+        if (result.error != null) forget(generation)
         reply(result)
     }
 
@@ -54,7 +50,11 @@ class WatchPairingHandler(
         val state = WatchPairingState.fromBytes(bytes) ?: return
         if (!WatchPairingRules.mustWipe(state, store.heldGeneration)) return
         if (store.account() != null) unregisterGateway()
+        forget(state.generation)
+    }
+
+    private fun forget(generation: Long) {
         wipe()
-        store.lastUnpairedGeneration = maxOf(store.lastUnpairedGeneration, state.generation)
+        store.lastUnpairedGeneration = maxOf(store.lastUnpairedGeneration, generation)
     }
 }

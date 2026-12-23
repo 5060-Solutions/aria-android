@@ -64,7 +64,8 @@ sealed interface WatchPairingStatus {
 
     data object Pairing : WatchPairingStatus
 
-    data class Paired(val watchName: String) : WatchPairingStatus
+    /** A failed attempt before delivery can leave the previous pairing intact. */
+    data class Paired(val watchName: String, val setupError: WatchPairError? = null) : WatchPairingStatus
 
     data class Failed(val error: WatchPairError?) : WatchPairingStatus
 }
@@ -78,10 +79,12 @@ class WatchPairingController(
     /** Best effort: tells the PBX the watch is no longer connected (before its device is removed). */
     private val announceUnpaired: suspend (deviceId: String) -> Unit = {},
     private val pairTimeoutMillis: Long = 60_000L,
+    /** A notification can outlive the active login and the phone may lock during discovery. */
+    private val mayShareAccount: () -> Boolean = { true },
     /** Runs the cleanup for a pair result nobody is waiting for, off the caller's thread. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
-    private class Pending(val generation: Long, val result: CompletableDeferred<WatchPairResult>)
+    private class Pending(val nodeId: String, val generation: Long, val result: CompletableDeferred<WatchPairResult>)
 
     @Volatile
     private var pending: Pending? = null
@@ -94,13 +97,16 @@ class WatchPairingController(
 
     /** Looks for a watch again and updates the status; a pairing in progress is left alone. */
     suspend fun refresh() {
-        if (_status.value == WatchPairingStatus.Pairing) return
+        val before = _status.value
+        if (before == WatchPairingStatus.Pairing) return
         val node = nodeOrNull()
-        _status.value = when {
+        val next = when {
             store.paired -> WatchPairingStatus.Paired(store.watchName ?: node?.displayName.orEmpty())
             node == null -> WatchPairingStatus.NoWatch
             else -> WatchPairingStatus.Off
         }
+        // A late discovery must not replace a pairing that started or failed while we waited.
+        _status.compareAndSet(before, next)
     }
 
     private val pairLock = Mutex()
@@ -136,18 +142,32 @@ class WatchPairingController(
         if (node == null) {
             // A named watch that went out of reach is a failure the user can retry; with
             // no watch named, there is simply no watch.
-            _status.value = if (nodeId == null) WatchPairingStatus.NoWatch else WatchPairingStatus.Failed(WatchPairError.NETWORK)
+            _status.value = when {
+                store.paired -> WatchPairingStatus.Paired(store.watchName.orEmpty(), WatchPairError.NETWORK)
+                nodeId == null -> WatchPairingStatus.NoWatch
+                else -> WatchPairingStatus.Failed(WatchPairError.NETWORK)
+            }
+            return
+        }
+        // Do not remove a working device if this phone no longer has permission to send
+        // its account. Check again after the asynchronous removal, just before delivery.
+        if (!mayShareAccount()) {
+            _status.value = if (store.paired) {
+                WatchPairingStatus.Paired(store.watchName.orEmpty(), WatchPairError.SIGN_IN_FAILED)
+            } else {
+                WatchPairingStatus.Failed(WatchPairError.SIGN_IN_FAILED)
+            }
             return
         }
         if (store.paired || store.deviceId != null) unpair()
         val generation = WatchPairingRules.nextGeneration(store.generation, clock())
-        val payload = account(generation)
+        val payload = if (mayShareAccount()) account(generation) else null
         if (payload == null) {
             _status.value = WatchPairingStatus.Failed(WatchPairError.SIGN_IN_FAILED)
             return
         }
         store.generation = generation
-        val waiting = Pending(generation, CompletableDeferred())
+        val waiting = Pending(node.id, generation, CompletableDeferred())
         pending = waiting
         _status.value = WatchPairingStatus.Pairing
         try {
@@ -212,9 +232,10 @@ class WatchPairingController(
      * the phone does not consider paired is cleaned up: the device is removed on
      * the PBX and the watch is told to forget that generation.
      */
-    fun onPairResult(result: WatchPairResult) {
+    fun onPairResult(nodeId: String, result: WatchPairResult) {
         val waiting = pending
         if (waiting != null && waiting.generation == result.generation) {
+            if (waiting.nodeId != nodeId) return
             waiting.result.complete(result)
             return
         }
@@ -271,7 +292,8 @@ class WatchPairingController(
      * The watch signed itself out: turn the switch off, unless a newer pairing exists.
      * Returns true when that unpaired the watch.
      */
-    fun onWatchSignedOut(state: WatchPairingState): Boolean {
+    fun onWatchSignedOut(nodeId: String, state: WatchPairingState): Boolean {
+        if (store.nodeId != null && store.nodeId != nodeId) return false
         if (!store.paired || !WatchPairingRules.mustWipe(state, store.generation)) return false
         val id = store.deviceId
         clearPairing()

@@ -8,12 +8,16 @@ import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 
 /** The Data Layer through Google Play services. */
 class GmsWatchLink(context: Context) : WatchLink {
     private val appContext = context.applicationContext
 
-    private suspend fun <T> Task<T>.await(): T = withContext(Dispatchers.IO) { Tasks.await(this@await) }
+    // The pairing timeout starts after send returns. Limit discovery and each delivery as well.
+    private suspend fun <T> Task<T>.await(): T = withContext(Dispatchers.IO) {
+        Tasks.await(this@await, 4, TimeUnit.SECONDS)
+    }
 
     private suspend fun reachable() = Wearable.getCapabilityClient(appContext)
         .getCapability(WatchPaths.CAPABILITY_WATCH, CapabilityClient.FILTER_REACHABLE)

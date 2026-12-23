@@ -66,10 +66,18 @@ class AppLock(
     private val _locked = MutableStateFlow(settings.enabled)
     val locked: StateFlow<Boolean> = _locked.asStateFlow()
 
-    private var backgroundedAt: Long? = null
+    @Volatile private var backgroundedAt: Long? = null
     private var lastInteraction = now()
 
     val isLocked: Boolean get() = _locked.value
+
+    /** An account handoff can arrive from a service before onForeground has applied the timeout. */
+    internal fun mayShareAccount(): Boolean {
+        if (!settings.enabled) return true
+        if (_locked.value) return false
+        val left = backgroundedAt ?: return true
+        return now() - left < settings.timeoutSeconds * 1000L
+    }
 
     /** Foreground transfer may load the setting after the activity attached. */
     internal fun lockIfEnabled() {
@@ -122,8 +130,8 @@ class AppLock(
 
     fun onForeground() {
         val left = backgroundedAt
-        backgroundedAt = null
         if (settings.enabled && left != null && now() - left >= settings.timeoutSeconds * 1000L) _locked.value = true
+        backgroundedAt = null
         lastInteraction = now()
     }
 

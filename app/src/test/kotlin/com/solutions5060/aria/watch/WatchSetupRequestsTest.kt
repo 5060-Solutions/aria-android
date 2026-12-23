@@ -19,8 +19,10 @@ private class RecordingLink(var nodes: List<WatchNode>) : WatchLink {
 
 private class RecordingNotifier : WatchSetupNotifier {
     val events = mutableListOf<String>()
-    override fun offer(watch: WatchNode) {
+    var delivered = true
+    override fun offer(watch: WatchNode): Boolean {
         events += "offer:${watch.id}:${watch.displayName}"
+        return delivered
     }
     override fun settingUp(watch: WatchNode) {
         events += "setting-up:${watch.id}"
@@ -115,7 +117,14 @@ class WatchSetupRequestsTest {
         pairing = true
         requests.onSetupRequest(pixel.id)
         assertTrue(notifier.events.isEmpty())
-        assertEquals(WatchSetupAnswer.NOTIFIED, answers().single().third)
+        assertEquals(WatchSetupAnswer.OPEN_PHONE, answers().single().third)
+    }
+
+    @Test fun permissionLostWhilePostingSendsTheUserToSettings() = runTest {
+        notifier.delivered = false
+        requests.onSetupRequest(pixel.id)
+        assertEquals(WatchSetupAnswer.OPEN_PHONE, answers().single().third)
+        assertTrue(pairCalls.isEmpty())
     }
 
     @Test fun turnedOffWhileSettingUpClearsTheNotification() = runTest {

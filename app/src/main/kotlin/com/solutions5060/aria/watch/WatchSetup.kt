@@ -1,6 +1,5 @@
 package com.solutions5060.aria.watch
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,10 +21,13 @@ data class WatchSetupCard(
     val installed: Boolean = true,
 )
 
-/** What Settings says about the watch, and the one action it offers. */
+/** What Settings says about the watch and which actions are safe to offer. */
 sealed interface WatchSettingsStatus {
     /** No watch is connected to this phone. */
     data object NoWatch : WatchSettingsStatus
+
+    /** A failed Data Layer query does not mean the app is missing. */
+    data object Unavailable : WatchSettingsStatus
 
     /** A watch is connected but does not have Aria: "Install on watch". */
     data class NotInstalled(val watch: WatchNode) : WatchSettingsStatus
@@ -38,8 +40,13 @@ sealed interface WatchSettingsStatus {
 
     data object SettingUp : WatchSettingsStatus
 
-    /** Paired: "Remove". */
-    data class Paired(val watchName: String) : WatchSettingsStatus
+    /** A reinstalled watch can ask for setup while this phone still remembers its pairing. */
+    data class Paired(
+        val watchName: String,
+        val reconnect: WatchNode? = null,
+        val install: WatchNode? = null,
+        val error: WatchPairError? = null,
+    ) : WatchSettingsStatus
 }
 
 /** When the phone offers to set up a watch, what Settings shows, and when a watch is set up on its own. */
@@ -78,12 +85,24 @@ object WatchSetupRules {
         connected: List<WatchNode>,
         status: WatchPairingStatus,
         signedIn: Boolean = true,
+        pairedNodeId: String? = null,
+        unavailable: Boolean = false,
     ): WatchSettingsStatus {
         when (status) {
-            is WatchPairingStatus.Paired -> return WatchSettingsStatus.Paired(status.watchName)
+            is WatchPairingStatus.Paired -> {
+                val match = watches.firstOrNull { it.id == pairedNodeId }
+                val missing = if (match == null && !unavailable) connected.firstOrNull { it.id == pairedNodeId } else null
+                return WatchSettingsStatus.Paired(
+                    status.watchName,
+                    reconnect = match?.takeIf { signedIn && !unavailable },
+                    install = missing,
+                    error = status.setupError,
+                )
+            }
             WatchPairingStatus.Pairing -> return WatchSettingsStatus.SettingUp
             else -> Unit
         }
+        if (unavailable) return WatchSettingsStatus.Unavailable
         val error = (status as? WatchPairingStatus.Failed)?.let { it.error ?: WatchPairError.NETWORK }
         watches.firstOrNull()?.let {
             // Setting up hands this phone's account over: there is none to hand while signed out.
@@ -152,79 +171,6 @@ class WatchSetupOffer(
 
     /** "Set up": pairs this watch. */
     suspend fun setUp(nodeId: String) = pair(nodeId)
-}
-
-/** The "Set up Aria on your watch?" notification. */
-interface WatchSetupNotifier {
-    /** Asks; its action pairs [watch]. */
-    fun offer(watch: WatchNode)
-
-    fun settingUp(watch: WatchNode)
-
-    fun failed(watch: WatchNode, error: WatchPairError?)
-
-    fun cancel()
-}
-
-/**
- * A watch's "Set up on your phone" request, and the notification action that
- * answers it. The request only posts the notification; pairing waits for the
- * user's tap on the phone.
- */
-class WatchSetupRequests(
-    private val link: WatchLink,
-    private val signedIn: () -> Boolean,
-    /** Whether a notification can be shown (POST_NOTIFICATIONS granted and the app's notifications on). */
-    private val canNotify: () -> Boolean,
-    private val notifier: WatchSetupNotifier,
-    /** Pairs the watch with this node id and returns how it ended. */
-    private val pair: suspend (nodeId: String) -> WatchPairingStatus,
-    /** Whether a pairing is running now; a request then leaves its progress notification alone. */
-    private val pairing: () -> Boolean = { false },
-) {
-    suspend fun onSetupRequest(nodeId: String) {
-        val answer = if (signedIn() && canNotify()) {
-            if (!pairing()) notifier.offer(nodeFor(nodeId))
-            WatchSetupAnswer.NOTIFIED
-        } else {
-            WatchSetupAnswer.OPEN_PHONE
-        }
-        try {
-            link.send(nodeId, WatchPaths.SETUP_REQUEST_RESULT, answer.toBytes())
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            // The watch falls back to "open Aria on your phone" when no answer comes.
-        }
-    }
-
-    /** The notification's "Set up" action. */
-    suspend fun onSetUpTapped(nodeId: String, displayName: String) {
-        val watch = WatchNode(nodeId, displayName)
-        notifier.settingUp(watch)
-        var settled = false
-        try {
-            when (val result = pair(nodeId)) {
-                // Off: the user turned the watch off (or signed out) while it was being set up.
-                is WatchPairingStatus.Paired, WatchPairingStatus.Off -> notifier.cancel()
-                is WatchPairingStatus.Failed -> notifier.failed(watch, result.error)
-                else -> notifier.failed(watch, WatchPairError.NETWORK)
-            }
-            settled = true
-        } finally {
-            // Never leave "Setting up your watch…" behind.
-            if (!settled) notifier.cancel()
-        }
-    }
-
-    private suspend fun nodeFor(nodeId: String): WatchNode {
-        val known = try {
-            link.reachableNodes().firstOrNull { it.id == nodeId }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            null
-        }
-        return known ?: WatchNode(nodeId, "")
-    }
 }
 
 /** Whether a connected watch with Aria is set up without a tap. On unless the user turns it off. */

@@ -80,6 +80,7 @@ class WatchPairingHandlerTest {
         handler.onPair(testPayload().toBytes())
         assertEquals(listOf(WatchPairResult(100, null, WatchPairError.PLATFORM_UNSUPPORTED)), replies)
         assertNull(store.account())
+        assertEquals(100L, store.lastUnpairedGeneration)
     }
 
     @Test
@@ -88,6 +89,7 @@ class WatchPairingHandlerTest {
         handler.onPair(testPayload().toBytes())
         assertEquals(listOf(WatchPairResult(100, null, WatchPairError.SIGN_IN_FAILED)), replies)
         assertNull(store.account())
+        assertEquals(100L, store.lastUnpairedGeneration)
     }
 
     @Test
@@ -96,6 +98,7 @@ class WatchPairingHandlerTest {
         handler.onPair(testPayload().toBytes())
         assertEquals(listOf(WatchPairResult(100, null, WatchPairError.PUSH_UNAVAILABLE)), replies)
         assertNull(store.account())
+        assertEquals(100L, store.lastUnpairedGeneration)
     }
 
     @Test
@@ -103,6 +106,7 @@ class WatchPairingHandlerTest {
         result = WatchRegistrationResult.Failed(WatchPairError.NETWORK)
         handler.onPair(testPayload().toBytes())
         assertEquals(listOf(WatchPairResult(100, null, WatchPairError.NETWORK)), replies)
+        assertEquals(100L, store.lastUnpairedGeneration)
     }
 
     @Test

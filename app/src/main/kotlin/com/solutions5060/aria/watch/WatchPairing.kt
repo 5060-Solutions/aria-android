@@ -12,6 +12,7 @@ import com.solutions5060.aria.pbx.PendingRemoval
 import com.solutions5060.aria.pbx.RemovalReauth
 import com.solutions5060.aria.pbx.StoredPbxAuth
 import com.solutions5060.aria.pbx.of
+import com.solutions5060.aria.security.AppLock
 import com.solutions5060.aria.security.SecurePrefs
 import com.solutions5060.aria.service.DiagLog
 import com.solutions5060.aria.service.EngineManager
@@ -82,6 +83,11 @@ object WatchPairing {
     @Volatile
     private var instance: WatchPairingController? = null
 
+    /** Check both locks even when a setup request arrives through the background service. */
+    internal fun unlocked(context: Context): Boolean =
+        context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false &&
+            AppLock.get(context).mayShareAccount()
+
     /** The process-wide controller. */
     fun controller(context: Context): WatchPairingController {
         val appContext = context.applicationContext
@@ -90,6 +96,7 @@ object WatchPairing {
                 link = GmsWatchLink(appContext),
                 store = PrefsWatchPairingStore(appContext),
                 account = { generation -> accountPayload(appContext, generation) },
+                mayShareAccount = { unlocked(appContext) && currentAccountId(appContext) != null },
                 unregisterOnPbx = { deviceId ->
                     // Never blocks on the answer: a removal the PBX could not take stays pending and is retried in the background.
                     try {
@@ -118,6 +125,11 @@ object WatchPairing {
         val controller = controller(appContext)
         val ran = controller.pair(nodeId)
         val result = controller.status.value
+        // A preflight error preserves the old pairing in Settings but must not
+        // acknowledge a new one or announce a disconnected watch as reachable.
+        if (result is WatchPairingStatus.Paired && result.setupError != null) {
+            return WatchPairingStatus.Failed(result.setupError)
+        }
         // Joined another tap's pairing: that one reports, and it may have been for another watch.
         if (!ran) {
             val sameWatch = nodeId == null || controller.pairedNodeId == nodeId
@@ -189,7 +201,7 @@ object WatchPairing {
                 signedIn = { currentAccountId(appContext) != null },
                 // Pairing hands the account to the watch: never from a locked phone. A watch
                 // found while locked is set up the next time Aria is open.
-                unlocked = { appContext.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != true },
+                unlocked = { unlocked(appContext) },
                 dismissed = { setupOffer(appContext).turnedDown.value },
                 status = { controller(appContext).status.value },
                 pair = { nodeId -> pairAndReport(appContext, nodeId) },
@@ -204,7 +216,7 @@ object WatchPairing {
         return WatchSetupRequests(
             link = GmsWatchLink(appContext),
             signedIn = { currentAccountId(appContext) != null },
-            canNotify = { AndroidWatchSetupNotifier.canNotify(appContext) },
+            canNotify = { unlocked(appContext) && AndroidWatchSetupNotifier.canNotify(appContext) },
             notifier = AndroidWatchSetupNotifier(appContext),
             pair = { nodeId -> pairAndReport(appContext, nodeId) },
             pairing = { controller(appContext).status.value == WatchPairingStatus.Pairing },
