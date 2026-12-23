@@ -13,6 +13,7 @@ import com.solutions5060.aria.AppScope
 import com.solutions5060.aria.fixtures.Fixtures
 import com.solutions5060.aria.provisioning.DEFAULT_API_URL
 import com.solutions5060.aria.security.SecurePrefs
+import com.solutions5060.aria.watch.PrefsWatchAutoSetupSetting
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -44,18 +45,29 @@ internal object AccountTransfer {
     private val scheduled = AtomicBoolean(false)
     @Volatile private var epoch = 0L
     @Volatile private var discoveredAt = -1L
-    @Volatile private var supported: Boolean? = null
+    @Volatile private var playSigned: Boolean? = null
     private var preferencesChanged: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
-    fun available(context: Context): Boolean {
+    // APK signing identity is stable for this process. Play services may still
+    // be updating during Android setup and must be checked on each attempt.
+    private fun trustedInstall(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < 28 || Fixtures.active) return false
-        return supported ?: runCatching {
+        return playSigned ?: runCatching {
             context.packageManager.hasSigningCertificate(
                 context.packageName, Base64.getUrlDecoder().decode(SIGNING_CERTIFICATE), PackageManager.CERT_INPUT_SHA256,
-            ) && GoogleApiAvailabilityLight.getInstance()
-                .isGooglePlayServicesAvailable(context, MIN_PLAY_SERVICES) == ConnectionResult.SUCCESS
-        }.getOrDefault(false).also { supported = it }
+            ).also { playSigned = it }
+        }.getOrDefault(false)
     }
+
+    private fun playStatus(context: Context): Int = runCatching {
+        GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context, MIN_PLAY_SERVICES)
+    }.getOrDefault(ConnectionResult.SERVICE_MISSING)
+
+    private fun available(context: Context): Boolean = trustedInstall(context) && playStatus(context) == ConnectionResult.SUCCESS
+
+    /** Keep manual setup immediate on unsupported phones without a previous backup. */
+    fun shouldCheck(context: Context): Boolean = canRestore(context) &&
+        (RestoreServices.canStart(playStatus(context)) || TransferPreferences.file(context).isFile)
 
     internal fun local(context: Context): SharedPreferences =
         context.getSharedPreferences(LOCAL, Context.MODE_PRIVATE)
@@ -81,7 +93,7 @@ internal object AccountTransfer {
 
     fun enabled(context: Context) = !local(context).getBoolean("disabled", false)
 
-    fun canRestore(context: Context): Boolean = available(context) && enabled(context) &&
+    fun canRestore(context: Context): Boolean = trustedInstall(context) && enabled(context) &&
         !local(context).getBoolean("signedOut", false) && !local(context).getBoolean("manual", false) &&
         !needsClear(context) && !AccountSetup.provisioned(context)
 
@@ -110,6 +122,10 @@ internal object AccountTransfer {
     suspend fun restore(context: Context, retry: Boolean = false): RestoreOutcome = withContext(Dispatchers.IO) {
         if (!canRestore(context)) return@withContext RestoreOutcome.NOT_RESTORED
         val first = epoch
+        // Do not hold the enrollment lock while Android updates Play services.
+        if (!RestoreServices.awaitReady({ first == epoch }) { playStatus(context) }) {
+            return@withContext RestoreOutcome.NOT_RESTORED
+        }
         try {
             serial.withLock {
                 if (first != epoch || !canRestore(context)) return@withLock RestoreOutcome.NOT_RESTORED
@@ -173,7 +189,7 @@ internal object AccountTransfer {
     }
 
     fun onLaunch(context: Context) {
-        if (!available(context)) return
+        if (!trustedInstall(context)) return
         // From now on the activity owns setup, even when it opens from a provisioning link.
         synchronized(AccountSetup) { local(context).edit { remove(RETRY) } }
         applyLanguage(context)
@@ -181,10 +197,11 @@ internal object AccountTransfer {
         if (preferencesChanged == null) {
             val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
                 if (key in setOf("app_lock_enabled", "require_encryption", "video_calls", "codec_order",
-                        "app_lock_timeout_secs", "theme_mode", "dynamic_color", "show_caller_verification", "light", "strong")) changed(app)
+                        "app_lock_timeout_secs", "theme_mode", "dynamic_color", "show_caller_verification", "light", "strong",
+                        PrefsWatchAutoSetupSetting.KEY)) changed(app)
             }
             preferencesChanged = listener
-            listOf(EngineManager.PREFS_NAME, "aria_ui_prefs", "voice_quality").forEach {
+            listOf(EngineManager.PREFS_NAME, "aria_ui_prefs", "voice_quality", PrefsWatchAutoSetupSetting.FILE).forEach {
                 app.getSharedPreferences(it, Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(listener)
             }
         }
@@ -212,7 +229,8 @@ internal object AccountTransfer {
         AppScope.scope.launch {
             delay(600)
             scheduled.set(false)
-            if (!available(app)) return@launch
+            val first = epoch
+            if (!trustedInstall(app) || !RestoreServices.awaitReady({ first == epoch }) { playStatus(app) }) return@launch
             try {
                 serial.withLock { synchronize(app) }
             } catch (e: CancellationException) {
@@ -342,6 +360,7 @@ internal object AccountTransfer {
     private suspend fun clearIfPending(context: Context): Boolean {
         val file = pendingClear(context)
         if (!needsClear(context)) return true
+        if (!available(context)) return false
         val cleared = withTimeoutOrNull(6_000) { PlayRestoreKeys(context).clear() } == true
         if (!cleared || (file.exists() && !file.delete())) return false
         return local(context).commitTransfer { remove("clear") }
@@ -365,7 +384,8 @@ internal object AccountTransfer {
         val app = context.applicationContext
         val local = local(app)
         val disable = !signedOut || !enabled(app)
-        val active = available(app)
+        // Remember to remove an old key even if Play services is temporarily unavailable.
+        val active = trustedInstall(app)
         val account = prefs(app)
         val device = lineUUID(account.getString("device_id", null))
         val token = if (active && cloudAccount(account.getString("api_url", null).orEmpty())) {

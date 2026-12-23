@@ -298,6 +298,21 @@ class RestoreProtocolTest {
         assertFalse(validRestoreId("x".repeat(1400)))
     }
 
+    @Test fun aWatchOptOutIsOptionalAndOnlyABooleanCanDisableIt() {
+        val original = JSONObject(settings().encode())
+        val options = original.getJSONObject("options")
+        assertFalse(options.has("watch_auto_setup"))
+        options.put("watch", JSONObject().put("node_id", "old-node"))
+        for (value in listOf(false, true, "false", 0, JSONObject.NULL)) {
+            options.put("watch_auto_setup", value)
+            val saved = TransferPreferences.parse(original.toString()).encode()
+            assertFalse(saved.contains("old-node"))
+            val cleaned = JSONObject(saved).getJSONObject("options")
+            assertEquals(value == false, cleaned.has("watch_auto_setup"))
+            if (value == false) assertFalse(cleaned.getBoolean("watch_auto_setup"))
+        }
+    }
+
     @Test fun transferMarkerIsStrictlyAllowlistedInBothDirections() = runTest {
         val marker = JSONObject().put("v", 1).put("credential", keyId).put("outbound", second)
             .put("language", "es").put("api_url", "forbidden")
